@@ -1,103 +1,137 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { Button, Card, Select } from './ui.jsx';
+import { Button, Card, Input } from './ui.jsx';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
-import { listar, nombreCompleto, TABLAS } from '../lib/data.js';
+import { nombreCompleto, TABLAS } from '../lib/data.js';
+import { descansoProgramado, tramosCalendario } from '../lib/rotacion.js';
+import { supabase } from '../lib/supabase.js';
 
 const MESES = new Intl.DateTimeFormat('es-VE', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const HOY = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Caracas' });
-const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
-const ESTADOS = {
-  desconocido: { nombre: 'Sin confirmar', corto: '…', estilo: 'bg-slate-900/50 text-slate-400' },
-  libre: { nombre: 'Libre', corto: 'L', estilo: 'bg-emerald-950/60 text-emerald-300' },
-  trabajo: { nombre: 'Trabajando', corto: 'T', estilo: 'bg-amber-950/60 text-amber-300' },
-  pendiente: { nombre: 'Sin programación', corto: '—', estilo: 'bg-slate-900/50 text-slate-400' },
-};
+const DIAS = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
+const COLORES = ['#ff8c00', '#ffd700', '#c0c0c0', '#ffeb80', '#ffb800', '#ff6600', '#f2f2f2', '#a6a6a6'];
+const ESTADOS = { libre: 'Libre', activo: 'Activo', pendiente: 'Sin programación', desconocido: 'Sin confirmar' };
 
 function cubre(registro, fecha, indefinido = false) {
   return registro.fecha_inicio && registro.fecha_inicio <= fecha
     && (registro.fecha_fin || (indefinido ? '9999-12-31' : registro.fecha_inicio)) >= fecha;
 }
 
-export default function CalendarioDescansos({ escoltas, permisos }) {
+export default function CalendarioDescansos({ escoltas, permisos, rotacion }) {
   const hoy = HOY.format(new Date());
   const [mes, setMes] = useState(() => new Date(hoy.slice(0, 7) + '-01T00:00:00Z'));
-  const [seleccion, setSeleccion] = useState('');
+  const [busqueda, setBusqueda] = useState('');
   const [consulta, setConsulta] = useState(null);
   const ultimaConsulta = useRef(0);
-  const escoltaId = escoltas.find(({ id }) => id === seleccion)?.id || escoltas[0]?.id;
   const anio = mes.getUTCFullYear();
   const mesIndice = mes.getUTCMonth();
   const ultimoDia = new Date(Date.UTC(anio, mesIndice + 1, 0)).getUTCDate();
   const prefijo = mes.toISOString().slice(0, 7);
-  const clave = escoltaId + '/' + prefijo;
+  const fechas = Array.from({ length: ultimoDia }, (_, i) => prefijo + '-' + String(i + 1).padStart(2, '0'));
   const cargarTurnos = useCallback(async () => {
     const solicitud = ++ultimaConsulta.current;
-    if (!escoltaId) return;
     try {
-      const filas = await listar(TABLAS.asignaciones, {
-        select: 'fecha_inicio,fecha_fin,estado',
-        filtros: [
-          { column: 'escolta_id', value: escoltaId },
-          { column: 'fecha_inicio', op: 'lte', value: prefijo + '-' + ultimoDia },
-        ],
-        ordenarPor: 'fecha_inicio',
-        ascendente: false,
-      });
-      if (solicitud === ultimaConsulta.current) setConsulta({ clave, filas });
+      const filas = [];
+      const tamano = 500;
+      for (let inicio = 0; ; inicio += tamano) {
+        const { data, error } = await supabase.from(TABLAS.asignaciones)
+          .select('escolta_id,fecha_inicio,fecha_fin,estado')
+          .in('estado', ['activa', 'activo', 'planificada', 'finalizada'])
+          .lte('fecha_inicio', prefijo + '-' + ultimoDia)
+          .or(`fecha_fin.is.null,fecha_fin.gte.${prefijo}-01`)
+          .order('id')
+          .range(inicio, inicio + tamano - 1);
+        if (solicitud !== ultimaConsulta.current) return;
+        if (error) throw error;
+        filas.push(...data);
+        if (data.length < tamano) break;
+      }
+      setConsulta({ prefijo, filas });
     } catch {
-      if (solicitud === ultimaConsulta.current) setConsulta({ clave, error: true });
+      if (solicitud === ultimaConsulta.current) setConsulta({ prefijo, error: true });
     }
-  }, [clave, escoltaId, prefijo, ultimoDia]);
+  }, [prefijo, ultimoDia]);
 
   useEffect(() => { cargarTurnos(); }, [cargarTurnos]);
   useRealtimeRecarga(cargarTurnos, { tablas: ['asignaciones'] });
 
-  const listado = consulta?.clave === clave ? consulta : null;
-  const descansos = permisos.filter((p) => p.escolta_id === escoltaId && p.estado === 'aprobado');
-  const asignaciones = (listado?.filas || []).filter((a) => ['activa', 'activo', 'planificada', 'finalizada'].includes(a.estado));
+  const listado = consulta?.prefijo === prefijo ? consulta : null;
+  const filas = escoltas.map((escolta) => {
+    const descansos = permisos.filter((p) => p.escolta_id === escolta.id && p.estado === 'aprobado');
+    const asignaciones = (listado?.filas || []).filter((a) => a.escolta_id === escolta.id);
+    const estados = fechas.map((fecha) => {
+      const libre = descansoProgramado(escolta.estado === 'activo' ? rotacion : null, escolta.id, fecha);
+      if (libre === true || descansos.some((p) => cubre(p, fecha))) return 'libre';
+      if (libre === false || asignaciones.some((a) => cubre(a, fecha, a.estado !== 'finalizada'))) return 'activo';
+      return listado?.filas ? 'pendiente' : 'desconocido';
+    });
+    return { id: escolta.id, nombre: nombreCompleto(escolta), estados, activo: escolta.estado === 'activo' };
+  });
+  const filasVisibles = tramosCalendario(filas).filter(({ nombre }) =>
+    nombre.toLocaleUpperCase('es').includes(busqueda.trim().toLocaleUpperCase('es')));
   const cambiarMes = (paso) => setMes(new Date(Date.UTC(anio, mesIndice + paso, 1)));
 
   return (
     <Card title="Calendario de descansos y trabajo">
-      {escoltaId ? (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <Select label="Escolta" value={escoltaId} onChange={(e) => setSeleccion(e.target.value)}>
-              {escoltas.map((item) => <option key={item.id} value={item.id}>{nombreCompleto(item)}</option>)}
-            </Select>
-            <div className="flex items-center gap-2">
-              <Button size="sm" variant="outline" aria-label="Mes anterior" onClick={() => cambiarMes(-1)}><ChevronLeft size={16} /></Button>
-              <span className="min-w-32 text-center text-sm font-semibold capitalize" aria-live="polite">{MESES.format(mes)}</span>
-              <Button size="sm" variant="outline" aria-label="Mes siguiente" onClick={() => cambiarMes(1)}><ChevronRight size={16} /></Button>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {[ESTADOS.libre, ESTADOS.trabajo, ESTADOS.pendiente].map(({ nombre, corto, estilo }) => (
-              <span key={nombre} className={`rounded-md px-2 py-1 text-xs font-semibold ${estilo}`}>{corto} · {nombre}</span>
-            ))}
-          </div>
-          {!listado && <p role="status">Cargando asignaciones…</p>}
-          {listado?.error && <p role="status">No se pudieron cargar las asignaciones.</p>}
-          <div className="grid grid-cols-7 gap-1 sm:gap-2">
-            {DIAS.map((dia) => <span key={dia} className="text-center text-xs font-semibold text-slate-400">{dia}</span>)}
-            {Array.from({ length: (mes.getUTCDay() + 6) % 7 }, (_, i) => <span key={i} aria-hidden="true" />)}
-            {Array.from({ length: ultimoDia }, (_, i) => {
-              const fecha = prefijo + '-' + String(i + 1).padStart(2, '0');
-              const estado = descansos.some((p) => cubre(p, fecha)) ? ESTADOS.libre
-                : asignaciones.some((a) => cubre(a, fecha, a.estado !== 'finalizada')) ? ESTADOS.trabajo
-                : listado?.filas ? ESTADOS.pendiente : ESTADOS.desconocido;
-              return (
-                <div key={fecha} title={estado.nombre} className={`flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg border border-slate-800 py-1 text-center ${estado.estilo} ${fecha === hoy ? 'ring-1 ring-inset ring-brand-500' : ''}`}>
-                  <time dateTime={fecha} aria-current={fecha === hoy ? 'date' : undefined} className="text-xs font-bold">{i + 1}</time>
-                  <span className="sr-only lg:not-sr-only lg:text-xs">{estado.nombre}</span>
-                  <span aria-hidden="true" className="text-[10px] lg:hidden">{estado.corto}</span>
-                </div>
-              );
-            })}
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <Input label="Buscar escolta" type="search" placeholder="Nombre o apellido" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="outline" aria-label="Mes anterior" onClick={() => cambiarMes(-1)}><ChevronLeft size={16} /></Button>
+            <span className="min-w-32 text-center text-sm font-semibold capitalize" aria-live="polite">{MESES.format(mes)}</span>
+            <Button size="sm" variant="outline" aria-label="Mes siguiente" onClick={() => cambiarMes(1)}><ChevronRight size={16} /></Button>
           </div>
         </div>
-      ) : <p className="text-sm text-slate-400">El calendario estará disponible cuando haya un escolta registrado.</p>}
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+          <span className="font-semibold text-brand-300">Barra · Libre</span>
+          <span className="text-emerald-300">A · Activo</span>
+          <span className="text-slate-400">— · Sin programación</span>
+        </p>
+        {!listado && escoltas.length > 0 && <p role="status">Cargando asignaciones…</p>}
+        {listado?.error && <p role="status">No se pudieron cargar las asignaciones.</p>}
+        {filasVisibles.length ? (
+          <div tabIndex={0} role="region" aria-label="Calendario mensual por escolta"
+            className="scrollbar-thin max-h-[65vh] overflow-auto rounded-xl border border-[#333944]">
+            <table className="w-full table-fixed border-separate border-spacing-0 text-xs">
+              <colgroup><col className="w-36 sm:w-56" />{fechas.map((f) => <col key={f} className="w-9 sm:w-10" />)}</colgroup>
+              <thead>
+                <tr>
+                  <th scope="col" className="sticky left-0 top-0 z-[3] border-b border-r border-[#333944] bg-[#2b3038] px-3 py-2 text-left">Escolta</th>
+                  {fechas.map((fecha, i) => (
+                    <th key={fecha} scope="col" className={`sticky top-0 z-[2] border-b border-r border-[#333944] py-2 text-center ${fecha === hoy ? 'bg-[#543018] text-[#ffd700]' : 'bg-[#2b3038]'}`}>
+                      <time dateTime={fecha} aria-current={fecha === hoy ? 'date' : undefined} className="block">
+                        <span className="block text-[10px] opacity-70">{DIAS[new Date(Date.UTC(anio, mesIndice, i + 1)).getUTCDay()]}</span>
+                        {i + 1}
+                      </time>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {filasVisibles.map(({ id, nombre, activo, tramos }) => (
+                  <tr key={id} className="h-11">
+                    <th scope="row" title={nombre} className="sticky left-0 z-[1] truncate border-b border-r border-[#333944] bg-[#23272e] px-3 text-left text-[#e7ecf3]">
+                      <span aria-hidden="true" className={`mr-2 inline-block h-2 w-2 rounded-full ${activo ? 'bg-emerald-400' : 'bg-slate-500'}`} />{nombre}
+                    </th>
+                    {tramos.map(({ estado, inicio, dias, color }) => {
+                      const detalle = `${nombre} · ${ESTADOS[estado]} · ${fechas[inicio]}${dias > 1 ? ' a ' + fechas[inicio + dias - 1] : ''}`;
+                      return (
+                        <td key={inicio} colSpan={dias} title={detalle}
+                          className={`border-b border-r border-[#333944] px-0.5 py-1 text-center ${fechas[inicio] === hoy ? 'bg-[#30281f]' : 'bg-[#272c34]'}`}>
+                          {estado === 'libre' ? <span className="block truncate rounded-md px-1 py-1.5 font-bold text-[#141414]"
+                            style={{ backgroundColor: COLORES[color % COLORES.length] }}
+                            aria-label={detalle}>{dias > 1 ? `${dias} d · Libre` : 'L'}</span>
+                            : <span aria-label={detalle} className={estado === 'activo' ? 'font-semibold text-emerald-300' : 'text-slate-500'}>{estado === 'activo' ? 'A' : estado === 'desconocido' ? '…' : '—'}</span>}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <p className="text-sm text-slate-400">{escoltas.length ? 'No hay escoltas que coincidan con la búsqueda.' : 'No hay escoltas disponibles para el calendario.'}</p>}
+      </div>
     </Card>
   );
 }

@@ -1,4 +1,3 @@
-import ReporteModulo from "../components/ReporteModulo.jsx";
 import { useOutletContext } from 'react-router-dom';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -39,7 +38,7 @@ const FORM_VACIO = {
 const nombreCliente = (cliente) => cliente?.nombre || cliente?.razon_social || cliente?.empresa || 'Destino sin nombre';
 const nombreTurno = (turno) => turno?.nombre || turno?.descripcion || 'Turno sin nombre';
 
-export default function Distribucion() {
+export default function Distribucion({ alCambiarReporte }) {
   const telefono = useOutletContext()?.telefono === true;
   const toast = useToast();
   const { role } = useAuth();
@@ -277,10 +276,12 @@ export default function Distribucion() {
     </select>
   );
 
+  useEffect(() => {
+    alCambiarReporte({ cargando, filas: filtradas.map((r) => ['Asignación', nombreCompleto(mapas.escoltas[r.escolta_id]), nombreCliente(mapas.clientes[r.cliente_id]), nombreTurno(mapas.turnos[r.turno_id]), r.fecha_inicio, r.fecha_fin, estadoLabel(r.estado)]) });
+  }, [alCambiarReporte, cargando, filtradas, mapas]);
+
   return (
     <div className="space-y-6">
-      <ReporteModulo titulo="Turnos y distribución" archivo="turnos" columnas={["Personal","Asignado a","Turno","Inicio","Fin","Estado"]}
-        filas={filtradas.map((r) => [nombreCompleto(mapas.escoltas[r.escolta_id]), nombreCliente(mapas.clientes[r.cliente_id]), nombreTurno(mapas.turnos[r.turno_id]), r.fecha_inicio, r.fecha_fin, r.estado])} indicadores={[["Activas", filtradas.filter((r) => r.estado === "activo").length]]} deshabilitado={cargando} />
       {/* Vista resumida de acción rápida para teléfonos */}
       <div className={telefono ? 'space-y-3' : 'space-y-3 md:hidden'}>
         <div className="rounded-2xl border border-slate-800 bg-[#161a22] p-4 shadow-md space-y-3">

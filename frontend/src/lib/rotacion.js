@@ -1,8 +1,23 @@
 const DIA_MS = 86_400_000;
+export const CLAVE_ROTACION = 'rotacion_operativa_v1';
 export const MAX_CICLO = 90;
 
 export function fechaRotacion(inicio, dia) {
   return new Date(Date.parse(inicio + 'T00:00:00Z') + dia * DIA_MS).toISOString().slice(0, 10);
+}
+
+function estaLibre(dia, desfase, ciclo, descanso) {
+  return ((dia - Number(desfase)) % ciclo + ciclo) % ciclo < descanso;
+}
+
+export function descansoProgramado(plan, escoltaId, fecha) {
+  const grupo = plan?.grupos?.find((g) => g.miembros.includes(escoltaId));
+  if (!grupo || fecha < plan.inicio) return null;
+  const dia = (Date.parse(fecha + 'T00:00:00Z') - Date.parse(plan.inicio + 'T00:00:00Z')) / DIA_MS;
+  const descanso = Number(plan.descanso);
+  const trabajo = Number(plan.trabajo);
+  if (!Number.isInteger(dia) || !(trabajo > 0 && descanso > 0)) return null;
+  return estaLibre(dia, grupo.desfase, trabajo + descanso, descanso);
 }
 
 export function calcularRotacion(plan, personal, permisos) {
@@ -19,7 +34,7 @@ export function calcularRotacion(plan, personal, permisos) {
       && (p.fecha_fin || p.fecha_inicio) >= fecha).map((p) => p.escolta_id));
     const cobertura = new Map();
     const estados = grupos.map((grupo) => {
-      const libre = (dia - (Number(grupo.desfase) % ciclo) + ciclo) % ciclo < Number(descanso);
+      const libre = estaLibre(dia, grupo.desfase, ciclo, Number(descanso));
       const presentes = libre ? 0 : grupo.miembros.filter((id) => activos.has(id) && !ausentes.has(id)).length;
       cobertura.set(grupo.turno, (cobertura.get(grupo.turno) || 0) + presentes);
       return { libre, presentes };
@@ -29,4 +44,31 @@ export function calcularRotacion(plan, personal, permisos) {
       turnos: turnos.map(([id, minimo]) => ({ id, minimo: Number(minimo), presentes: cobertura.get(id) || 0 })),
     };
   });
+}
+
+// Los tramos de descanso solapados reciben colores diferentes en el mismo mes.
+export function tramosCalendario(filas) {
+  const finalesPorColor = [];
+  const libres = [];
+  const resultado = filas.map(({ estados, ...fila }) => {
+    const tramos = [];
+    estados.forEach((estado, inicio) => {
+      const anterior = tramos.at(-1);
+      if (estado === 'libre' && anterior?.estado === 'libre') {
+        anterior.dias++;
+      } else {
+        const tramo = { estado, inicio, dias: 1 };
+        tramos.push(tramo);
+        if (estado === 'libre') libres.push(tramo);
+      }
+    });
+    return { ...fila, tramos };
+  });
+  libres.sort((a, b) => a.inicio - b.inicio || b.dias - a.dias);
+  for (const tramo of libres) {
+    const libre = finalesPorColor.findIndex((fin) => fin <= tramo.inicio);
+    tramo.color = libre < 0 ? finalesPorColor.length : libre;
+    finalesPorColor[tramo.color] = tramo.inicio + tramo.dias;
+  }
+  return resultado;
 }

@@ -3,29 +3,31 @@ import { CalendarRange, Plus, Save } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { listar, nombreCompleto, TABLAS } from '../lib/data.js';
 import { supabase } from '../lib/supabase.js';
-import { calcularRotacion, MAX_CICLO } from '../lib/rotacion.js';
+import { calcularRotacion, CLAVE_ROTACION, MAX_CICLO } from '../lib/rotacion.js';
 import { Button, Card, Input, Select, useToast } from './ui.jsx';
 
-const CLAVE = 'rotacion_operativa_v1';
 const fechaLocal = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Caracas' }).format(new Date());
 const planInicial = () => ({ trabajo: 21, descanso: 7, inicio: fechaLocal(), grupos: [], minimos: {} });
 
-export default function MatrizRotacion() {
+export default function MatrizRotacion({ acciones, alGuardar }) {
   const { role } = useAuth();
   const [visible, setVisible] = useState(false);
-  if (role !== 'admin') return null;
+  if (role !== 'admin') return acciones;
 
   return (
     <div className="space-y-4">
-      <Button variant="outline" leftIcon={CalendarRange} aria-expanded={visible} onClick={() => setVisible(!visible)}>
-        {visible ? 'Ocultar matriz de rotación' : 'Matriz de rotación'}
-      </Button>
-      {visible && <EditorRotacion />}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="outline" leftIcon={CalendarRange} aria-expanded={visible} onClick={() => setVisible(!visible)}>
+          {visible ? 'Ocultar matriz' : 'Matriz de rotación'}
+        </Button>
+        {acciones}
+      </div>
+      {visible && <EditorRotacion alGuardar={alGuardar} />}
     </div>
   );
 }
 
-function EditorRotacion() {
+function EditorRotacion({ alGuardar }) {
   const toast = useToast();
   const [plan, setPlan] = useState(planInicial);
   const [registro, setRegistro] = useState(null);
@@ -37,7 +39,7 @@ function EditorRotacion() {
   useEffect(() => {
     let vigente = true;
     Promise.all([
-      listar('ajustes_sistema', { select: 'id,valor,updated_at', filtros: { clave: CLAVE } }),
+      listar('ajustes_sistema', { select: 'id,valor,updated_at', filtros: { clave: CLAVE_ROTACION } }),
       listar(TABLAS.escoltas, { select: 'id,nombres,apellidos,estado', ordenarPor: 'nombres' }),
       listar(TABLAS.turnos, { select: 'id,nombre', ordenarPor: 'nombre' }),
       listar(TABLAS.permisos, { select: 'escolta_id,fecha_inicio,fecha_fin,estado', filtros: { estado: 'aprobado' }, ordenarPor: 'fecha_inicio', ascendente: false }),
@@ -102,11 +104,12 @@ function EditorRotacion() {
       const valor = JSON.stringify({ ...plan, minimos });
       const consulta = registro
         ? tabla.update({ valor }).eq('id', registro.id).eq('updated_at', registro.updated_at)
-        : tabla.insert({ clave: CLAVE, valor, categoria: 'operaciones', publico: false, editable: false });
+        : tabla.insert({ clave: CLAVE_ROTACION, valor, categoria: 'operaciones', publico: false, editable: false });
       const { data, error } = await consulta.select('id,updated_at').maybeSingle();
       if (error) throw error;
       if (!data) throw Error('El plan cambió en otra sesión. Vuelve a abrir la matriz.');
       setRegistro(data);
+      alGuardar?.(JSON.parse(valor));
       toast.success('Rotación guardada');
     } catch (error) {
       toast.error('No se pudo guardar la rotación', error.code === '23505'

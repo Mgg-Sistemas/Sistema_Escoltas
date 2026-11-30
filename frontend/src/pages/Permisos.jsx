@@ -1,4 +1,3 @@
-import ReporteModulo from "../components/ReporteModulo.jsx";
 import { useOutletContext } from 'react-router-dom';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
@@ -38,7 +37,7 @@ const FORM_VACIO = {
 
 const nombreTipo = (tipo) => tipo?.nombre || tipo?.descripcion || 'Tipo sin nombre';
 
-export default function Permisos() {
+export default function Permisos({ alCambiarReporte, rotacion }) {
   const telefono = useOutletContext()?.telefono === true;
   const { role, user } = useAuth();
   const toast = useToast();
@@ -216,10 +215,12 @@ export default function Permisos() {
 
   const pendientes = filtrados.filter((permiso) => permiso.estado === 'pendiente').length;
 
+  useEffect(() => {
+    alCambiarReporte({ cargando, filas: filtrados.map((r) => ['Permiso', nombreCompleto(mapas.escoltas[r.escolta_id]), nombreTipo(mapas.tipos[r.tipo_id]), '', r.fecha_inicio, r.fecha_fin, estadoLabel(r.estado)]) });
+  }, [alCambiarReporte, cargando, filtrados, mapas]);
+
   return (
     <div className="space-y-6">
-      <ReporteModulo titulo="Descansos y permisos" archivo="permisos" columnas={["Personal","Tipo","Inicio","Fin","Estado"]}
-        filas={filtrados.map((r) => [nombreCompleto(mapas.escoltas[r.escolta_id]), nombreTipo(mapas.tipos[r.tipo_id]), r.fecha_inicio, r.fecha_fin, r.estado])} indicadores={[["Pendientes", pendientes]]} deshabilitado={cargando} />
       {/* Vista resumida de acción rápida para teléfonos */}
       <div className={telefono ? 'space-y-3' : 'space-y-3 md:hidden'}>
         <div className="rounded-2xl border border-slate-800 bg-[#161a22] p-4 shadow-md space-y-3">
@@ -260,7 +261,7 @@ export default function Permisos() {
         </button>
       </div>
 
-      {!cargando || escoltas.length > 0 ? <CalendarioDescansos escoltas={escoltas} permisos={permisos} /> : null}
+      {!cargando || escoltas.length > 0 ? <CalendarioDescansos escoltas={escoltas} permisos={permisos} rotacion={rotacion} /> : null}
 
       {/* Contenedor completo: visible en desktop (md:block) o bajo demanda en móvil */}
       <div className={mostrarHistorialMobile ? 'space-y-6 block' : (telefono ? 'hidden' : 'hidden md:block') + ' space-y-6'}>
