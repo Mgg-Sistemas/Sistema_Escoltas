@@ -22,7 +22,7 @@ import {
   Select,
   useToast,
 } from '../components/ui.jsx';
-import { actualizar, categoriaEquipo, crear, aISOFecha, formatearFecha, listar, nombreCompleto, TABLAS } from '../lib/data.js';
+import { actualizar, categoriaEquipo, crear, aISOFecha, formatearFecha, listar, nombreCompleto, obtenerOCrearDestino, TABLAS } from '../lib/data.js';
 import { estadoLabel, estadoTone, OPCIONES_ESTADO_ASIGNACION } from '../lib/constants.js';
 
 const FORM_VACIO = {
@@ -174,8 +174,7 @@ export default function Distribucion({ alCambiarReporte }) {
     if (!nombre || guardandoDestino || role !== 'admin') return;
     setGuardandoDestino(true);
     try {
-      const existente = clientes.find((cliente) => cliente.nombre?.trim().toUpperCase() === nombre);
-      const destino = existente || await crear(TABLAS.clientes, { nombre });
+      const { destino, existente } = await obtenerOCrearDestino(clientes, nombre);
       setClientes((actuales) => [...actuales.filter(({ id }) => id !== destino.id), destino]
         .sort((a, b) => nombreCliente(a).localeCompare(nombreCliente(b), 'es')));
       cambiar('cliente_id', destino.id);

@@ -95,6 +95,12 @@ export async function crear(tabla, valores) {
   return data;
 }
 
+export async function obtenerOCrearDestino(destinos, texto) {
+  const nombre = texto.trim().replace(/\s+/g, ' ').toLocaleUpperCase('es');
+  const existente = destinos.find((destino) => destino.nombre?.trim().replace(/\s+/g, ' ').toLocaleUpperCase('es') === nombre);
+  return { destino: existente || await crear(TABLAS.clientes, { nombre }), existente: Boolean(existente) };
+}
+
 export async function crearVarios(tabla, registros) {
   const { error } = await supabase.from(tabla).insert(registros);
   if (error) throw new Error(mensajeError(error));

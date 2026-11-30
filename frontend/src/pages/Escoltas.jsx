@@ -16,6 +16,7 @@ import {
   MapPin,
   Pencil,
   Phone,
+  Plus,
   Printer,
   QrCode,
   Search,
@@ -48,7 +49,7 @@ import {
 } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { apiFetch } from '../lib/api.js';
-import { actualizar, categoriaEquipo, crear, eliminar, formatearFecha, listar, nombreCompleto, TABLAS } from '../lib/data.js';
+import { actualizar, categoriaEquipo, crear, eliminar, formatearFecha, listar, nombreCompleto, obtenerOCrearDestino, TABLAS } from '../lib/data.js';
 import { estadoLabel, estadoTone, OPCIONES_ESTADO_ESCOLTA } from '../lib/constants.js';
 
 // Categorías oficiales dentro de Personal de Seguridad
@@ -104,6 +105,8 @@ export default function Escoltas() {
   const [busqueda, setBusqueda] = useState('');
   const [categoriaActiva, setCategoriaActiva] = useState('todos');
   const [destinos, setDestinos] = useState([]);
+  const [nuevoDestino, setNuevoDestino] = useState(null);
+  const [guardandoDestino, setGuardandoDestino] = useState(false);
   const [categoriasNuevas, setCategoriasNuevas] = useState([]);
   const [agregandoCategoria, setAgregandoCategoria] = useState(false);
   const [nombreCategoria, setNombreCategoria] = useState('');
@@ -119,13 +122,33 @@ export default function Escoltas() {
   }, [categoriasNuevas]);
 
   const nombreDestinoEquipo = (equipo) => destinos.find(({ id }) => id === equipo?.destino?.id)?.nombre;
-  const editarEquipo = (equipo) => setCategoriaEditando({
-    id: equipo.id, nombre: equipo.label, emoji: equipo.emoji || '',
-    tipoDestino: equipo.destino?.tipo || '', destinoId: equipo.destino?.id || '',
-  });
+  const editarEquipo = (equipo) => {
+    setNuevoDestino(null);
+    setCategoriaEditando({
+      id: equipo.id, nombre: equipo.label, emoji: equipo.emoji || '',
+      tipoDestino: equipo.destino?.tipo || '', destinoId: equipo.destino?.id || '',
+    });
+  };
+
+  const guardarDestinoEquipo = async () => {
+    if (!nuevoDestino?.trim() || guardandoDestino || !categoriaEditando?.tipoDestino || role !== 'admin') return;
+    setGuardandoDestino(true);
+    try {
+      const { destino, existente } = await obtenerOCrearDestino(destinos, nuevoDestino);
+      setDestinos((actuales) => [...actuales.filter(({ id }) => id !== destino.id), destino]
+        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')));
+      setCategoriaEditando((actual) => ({ ...actual, destinoId: destino.id }));
+      setNuevoDestino(null);
+      toast.success(existente ? 'Destino seleccionado' : 'Destino añadido al catálogo');
+    } catch (error) {
+      toast.error('No se pudo añadir el destino', error.message);
+    } finally {
+      setGuardandoDestino(false);
+    }
+  };
 
   const renombrarCategoria = async () => {
-    if (!categoriaEditando?.nombre.trim() || guardandoCategoria || role !== 'admin') return;
+    if (!categoriaEditando?.nombre.trim() || guardandoCategoria || guardandoDestino || nuevoDestino !== null || role !== 'admin') return;
     setGuardandoCategoria(true);
     try {
       const guardada = await apiFetch('/escoltas/categorias/' + encodeURIComponent(categoriaEditando.id), {
@@ -719,43 +742,59 @@ export default function Escoltas() {
 
       {/* Modal Ficha Técnica y Carnet Oficial */}
       <Modal open={Boolean(categoriaEditando)} title="Editar equipo"
-        onClose={() => { if (!guardandoCategoria) setCategoriaEditando(null); }}
+        onClose={() => { if (!guardandoCategoria && !guardandoDestino) setCategoriaEditando(null); }}
         footer={<Button onClick={renombrarCategoria} loading={guardandoCategoria}
-          disabled={!categoriaEditando?.nombre.trim() || Boolean(categoriaEditando.tipoDestino && !categoriaEditando.destinoId)}>Guardar cambios</Button>}>
+          disabled={nuevoDestino !== null || guardandoDestino || !categoriaEditando?.nombre.trim() || Boolean(categoriaEditando.tipoDestino && !categoriaEditando.destinoId)}>Guardar cambios</Button>}>
         {categoriaEditando && (
           <div className="space-y-4">
-            <Select label="Equipo" value={categoriaEditando.id} disabled={guardandoCategoria} onChange={(e) => {
+            <Select label="Equipo" value={categoriaEditando.id} disabled={guardandoCategoria || guardandoDestino} onChange={(e) => {
               const equipo = categorias.find(({ id }) => id === e.target.value);
               if (equipo) editarEquipo(equipo);
             }}>
               {categorias.filter(({ id }) => id !== 'todos').map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
             </Select>
-            <Input label="Nombre del equipo" maxLength={60} value={categoriaEditando.nombre} disabled={guardandoCategoria}
+            <Input label="Nombre del equipo" maxLength={60} value={categoriaEditando.nombre} disabled={guardandoCategoria || guardandoDestino}
               onChange={(e) => setCategoriaEditando((prev) => ({ ...prev, nombre: e.target.value }))} />
             <div className="grid gap-3 sm:grid-cols-2">
-              <Select label="Asignado a" value={categoriaEditando.tipoDestino} disabled={guardandoCategoria}
-                onChange={(e) => setCategoriaEditando((prev) => ({ ...prev, tipoDestino: e.target.value, destinoId: '' }))}>
+              <Select label="Asignado a" value={categoriaEditando.tipoDestino} disabled={guardandoCategoria || guardandoDestino}
+                onChange={(e) => {
+                  setNuevoDestino(null);
+                  setCategoriaEditando((prev) => ({ ...prev, tipoDestino: e.target.value, destinoId: '' }));
+                }}>
                 <option value="">Sin destino</option>
                 <option value="persona">Persona</option>
                 <option value="lugar">Lugar</option>
               </Select>
               {categoriaEditando.tipoDestino && (
                 <Select label={categoriaEditando.tipoDestino === 'persona' ? 'Persona' : 'Lugar'} required
-                  value={categoriaEditando.destinoId} disabled={guardandoCategoria}
-                  help={destinos.length ? undefined : 'Añade un destino en Descansos y Permisos, al crear una asignación.'}
+                  value={categoriaEditando.destinoId} disabled={guardandoCategoria || guardandoDestino}
                   onChange={(e) => setCategoriaEditando((prev) => ({ ...prev, destinoId: e.target.value }))}>
                   <option value="">Selecciona un destino</option>
                   {destinos.map(({ id, nombre }) => <option key={id} value={id}>{nombre}</option>)}
                 </Select>
               )}
             </div>
+            {categoriaEditando.tipoDestino && (nuevoDestino === null ? (
+              <Button size="sm" variant="outline" leftIcon={Plus} onClick={() => setNuevoDestino('')} disabled={guardandoCategoria}>
+                {categoriaEditando.tipoDestino === 'persona' ? 'Añadir persona' : 'Añadir lugar'}
+              </Button>
+            ) : (
+              <div className="space-y-2 rounded-lg border border-slate-700 p-3">
+                <Input label={categoriaEditando.tipoDestino === 'persona' ? 'Nombre de la persona' : 'Nombre del lugar'}
+                  value={nuevoDestino} maxLength={120} disabled={guardandoDestino} onChange={(e) => setNuevoDestino(e.target.value)} />
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" loading={guardandoDestino} disabled={!nuevoDestino.trim()} onClick={guardarDestinoEquipo}>Guardar destino</Button>
+                  <Button size="sm" variant="outline" disabled={guardandoDestino} onClick={() => setNuevoDestino(null)}>Cancelar alta</Button>
+                </div>
+              </div>
+            ))}
             <Input label="Emoji" placeholder="Elige o pega un emoji" maxLength={32} conservarFormato
-              value={categoriaEditando.emoji} disabled={guardandoCategoria}
+              value={categoriaEditando.emoji} disabled={guardandoCategoria || guardandoDestino}
               onChange={(e) => setCategoriaEditando((prev) => ({ ...prev, emoji: e.target.value }))} />
             <div className="flex flex-wrap gap-2" role="group" aria-label="Emojis sugeridos">
               {EMOJIS_EQUIPO.map((emoji) => (
                 <Button key={emoji} size="sm" variant="outline" aria-label={`Usar emoji ${emoji}`}
-                  aria-pressed={categoriaEditando.emoji === emoji} disabled={guardandoCategoria}
+                  aria-pressed={categoriaEditando.emoji === emoji} disabled={guardandoCategoria || guardandoDestino}
                   onClick={() => setCategoriaEditando((prev) => ({ ...prev, emoji }))}>{emoji}</Button>
               ))}
               <Button size="sm" variant="outline" disabled={guardandoCategoria || !categoriaEditando.emoji}
