@@ -61,12 +61,6 @@ import {
   OPCIONES_ESTADO_PAGO,
 } from '../lib/constants.js';
 
-const PESTANAS_MODULO = [
-  { id: 'nomina', label: 'Cálculo y Periodos de Nómina', icon: FileSpreadsheet, desc: 'Periodos quincenales/mensuales y conceptos' },
-  { id: 'pagos', label: 'Pagos y Transferencias', icon: CreditCard, desc: 'Emisión, confirmación y métodos de pago' },
-  { id: 'recibos', label: 'Recibos y Comprobantes', icon: ReceiptText, desc: 'Generación, impresión y consulta de recibos' },
-];
-
 const MESES = [
   'ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO',
   'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'
@@ -143,13 +137,12 @@ const FORM_PAGO = {
   metodo: 'transferencia', referencia: '', estado: 'registrado',
 };
 
-export default function Nomina() {
+export default function Nomina({ pestanaActiva }) {
   const telefono = useOutletContext()?.telefono === true;
   const { role } = useAuth();
   const toast = useToast();
   const puedeEditar = ['admin', 'contador'].includes(role);
 
-  const [pestanaActiva, setPestanaActiva] = useState('nomina');
 
   // Estados de Nómina
   const [periodos, setPeriodos] = useState([]);
@@ -671,28 +664,6 @@ export default function Nomina() {
 
       {/* Contenedor completo: visible en desktop (md:block) o bajo demanda en móvil */}
       <div className={mostrarDesgloseMobile ? 'space-y-6 block' : (telefono ? 'hidden' : 'hidden md:block') + ' space-y-6'}>
-        {/* Pestañas de Navegación del Módulo Financiero */}
-      <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl border border-slate-800 bg-[#0e1217]">
-        {PESTANAS_MODULO.map((p) => {
-          const Icono = p.icon;
-          const activa = pestanaActiva === p.id;
-          return (
-            <button
-              key={p.id}
-              onClick={() => setPestanaActiva(p.id)}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
-                activa
-                  ? 'bg-gradient-to-r from-[#ff8a00] to-[#e67a00] text-black shadow-lg shadow-[#ff8a00]/20 font-black'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-              }`}
-            >
-              <Icono className={`h-4 w-4 ${activa ? 'text-black' : 'text-[#ff8a00]'}`} />
-              <span>{p.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
       {/* VISTA 1: CÁLCULO Y PERIODOS DE NÓMINA */}
       {pestanaActiva === 'nomina' && (
         <div className="space-y-6">
