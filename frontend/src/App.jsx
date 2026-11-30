@@ -1,3 +1,4 @@
+import DescansosYPermisos, { RedirigirDistribucion } from './pages/DescansosYPermisos.jsx';
 import React from 'react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ArrowLeft, CircleHelp, Loader2, ShieldAlert, ShieldCheck } from 'lucide-react';
@@ -10,8 +11,6 @@ import RecuperarClave from './pages/RecuperarClave.jsx';
 import CambiarClave from './pages/CambiarClave.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Escoltas from './pages/Escoltas.jsx';
-import Distribucion from './pages/Distribucion.jsx';
-import Permisos from './pages/Permisos.jsx';
 import Asistencias from './pages/Asistencias.jsx';
 import Nomina from './pages/Nomina.jsx';
 import Usuarios from './pages/Usuarios.jsx';
@@ -101,8 +100,8 @@ export default function App() {
             <Route index element={<Dashboard />} />
             <Route path="escoltas" element={<Escoltas />} />
             <Route path="escoltas/administrativo" element={<RoleRoute roles={["admin", "supervisor", "contador", "rrhh"]} modulo="las fichas administrativas"><Rrhh soloPersonal /></RoleRoute>} />
-            <Route path="distribucion" element={<Distribucion />} />
-            <Route path="permisos" element={<Permisos />} />
+            <Route path="distribucion" element={<RedirigirDistribucion />} />
+            <Route path="permisos" element={<DescansosYPermisos />} />
             <Route path="asistencias" element={<Asistencias />} />
             <Route path="nomina" element={<Nomina />} />
             <Route path="pagos" element={<Navigate to="/nomina" replace />} />

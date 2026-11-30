@@ -1,4 +1,3 @@
-import MatrizRotacion from '../components/MatrizRotacion.jsx';
 import ReporteModulo from "../components/ReporteModulo.jsx";
 import { useOutletContext } from 'react-router-dom';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -282,7 +281,6 @@ export default function Distribucion() {
     <div className="space-y-6">
       <ReporteModulo titulo="Turnos y distribución" archivo="turnos" columnas={["Personal","Asignado a","Turno","Inicio","Fin","Estado"]}
         filas={filtradas.map((r) => [nombreCompleto(mapas.escoltas[r.escolta_id]), nombreCliente(mapas.clientes[r.cliente_id]), nombreTurno(mapas.turnos[r.turno_id]), r.fecha_inicio, r.fecha_fin, r.estado])} indicadores={[["Activas", filtradas.filter((r) => r.estado === "activo").length]]} deshabilitado={cargando} />
-      <MatrizRotacion />
       {/* Vista resumida de acción rápida para teléfonos */}
       <div className={telefono ? 'space-y-3' : 'space-y-3 md:hidden'}>
         <div className="rounded-2xl border border-slate-800 bg-[#161a22] p-4 shadow-md space-y-3">
@@ -325,7 +323,7 @@ export default function Distribucion() {
       <div className={mostrarMatrizMobile ? 'space-y-6 block' : (telefono ? 'hidden' : 'hidden md:block') + ' space-y-6'}>
         <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-slate-100 sm:text-3xl">Distribución</h1>
+            <h2 className="text-xl font-bold text-slate-100">Distribución</h2>
           </div>
           <Button size="lg" leftIcon={Plus} onClick={abrirNuevo} className="self-start">
             Nueva asignación

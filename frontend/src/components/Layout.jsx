@@ -1,9 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Briefcase,
   CalendarCheck2,
-  CalendarRange,
   CircleHelp,
   ClipboardCheck,
   CreditCard,
@@ -36,8 +35,7 @@ const SECCIONES_NAVEGACION = [
     items: [
       { to: '/', label: 'Dashboard', icon: LayoutDashboard, descripcion: 'Centro de control operativo', exacto: true },
       { to: '/escoltas', label: 'Personal', icon: UsersRound, descripcion: 'Expediente digital y fichas', modulo: 'escoltas' },
-      { to: '/distribucion', label: 'Turnos y Distribución', icon: CalendarRange, descripcion: 'Asignaciones y cobertura', modulo: 'distribucion' },
-      { to: '/permisos', label: 'Descansos y Permisos', icon: ClipboardCheck, descripcion: 'Rotaciones y reposos', modulo: 'permisos' },
+      { to: '/permisos', label: 'Descansos y Permisos', icon: ClipboardCheck, descripcion: 'Turnos, cobertura y solicitudes', modulos: ['permisos', 'distribucion'] },
       { to: '/asistencias', label: 'Disponibilidad y Asistencia', icon: CalendarCheck2, descripcion: 'Entradas, salidas y guardias', modulo: 'asistencias' },
     ],
   },
@@ -62,7 +60,7 @@ const SECCIONES_NAVEGACION = [
 const ETIQUETAS_RUTA = {
   escoltas: 'Escoltas',
   distribucion: 'Distribución',
-  permisos: 'Permisos',
+  permisos: 'Descansos y Permisos',
   asistencias: 'Asistencias',
   rrhh: 'Recursos Humanos',
   nomina: 'Nómina',
@@ -159,15 +157,21 @@ export default function Layout() {
 
   const configuracion = configTelefono?.id === user?.id ? configTelefono?.datos : null;
   const rolPersonalizado = !['admin', 'supervisor', 'contador', 'escolta', 'rrhh', 'chofer'].includes(role);
-  const seccionesFiltradas = useMemo(() => {
-    const operativos = ['escoltas', 'distribucion', 'asistencias', 'permisos'];
-    return SECCIONES_NAVEGACION.map((sec) => ({
-      ...sec,
-      items: sec.items.filter((item) => !item.modulo || (rolPersonalizado
-        ? item.modulo === 'ayuda' || (operativos.includes(item.modulo) && configuracion?.permisos?.[item.modulo]?.lectura === true)
-        : puede(item.modulo))),
-    })).filter((sec) => sec.items.length > 0);
-  }, [puede, rolPersonalizado, configuracion]);
+  const accesoModulo = useCallback((modulo) => rolPersonalizado
+    ? modulo === 'ayuda' || (['escoltas', 'distribucion', 'asistencias', 'permisos'].includes(modulo)
+      && configuracion?.permisos?.[modulo]?.lectura === true)
+    : puede(modulo), [puede, rolPersonalizado, configuracion]);
+  const seccionesDescansos = ['permisos', 'distribucion'].filter(accesoModulo);
+  const seccionesFiltradas = useMemo(() => SECCIONES_NAVEGACION.map((sec) => ({
+    ...sec,
+    items: sec.items.flatMap((item) => {
+      if (item.modulos) {
+        const modulos = item.modulos.filter(accesoModulo);
+        return modulos.length ? [{ ...item, modulos }] : [];
+      }
+      return !item.modulo || accesoModulo(item.modulo) ? [item] : [];
+    }),
+  })).filter((sec) => sec.items.length > 0), [accesoModulo]);
 
   const todosLosItems = useMemo(
     () => seccionesFiltradas.flatMap((sec) => sec.items),
@@ -202,7 +206,7 @@ export default function Layout() {
   const movilPrincipal = [
     todosLosItems[0],
     todosLosItems.find((item) => item.to === '/escoltas'),
-    todosLosItems.find((item) => item.to === '/distribucion') || todosLosItems.find((item) => item.to === '/rrhh'),
+    todosLosItems.find((item) => item.to === '/permisos') || todosLosItems.find((item) => item.to === '/rrhh'),
     todosLosItems.find((item) => item.to === '/nomina') || todosLosItems.find((item) => item.to === '/usuarios'),
   ].filter(Boolean);
 
@@ -213,7 +217,7 @@ export default function Layout() {
     if (esInicio && accesosTelefono.length === 1) {
       return <Navigate replace to={accesosTelefono[0].to + '?telefono=1'} />;
     }
-    if (!esInicio && !accesosTelefono.some(({ to }) => to === location.pathname)) {
+    if (!esInicio && !accesosTelefono.some(({ to }) => to === (location.pathname === '/distribucion' ? '/permisos' : location.pathname))) {
       return <Navigate replace to="/?telefono=1" />;
     }
     return (
@@ -224,7 +228,7 @@ export default function Layout() {
           )}
           <button type="button" className="ml-auto p-2 text-slate-300" onClick={cerrarSesion} disabled={cerrandoSesion}>Cerrar sesión</button>
         </div>
-        {esInicio ? <VistaTelefono accesos={accesosTelefono} /> : <Outlet context={{ telefono: true }} />}
+        {esInicio ? <VistaTelefono accesos={accesosTelefono} /> : <Outlet context={{ telefono: true, seccionesDescansos: accesosTelefono.find(({ to }) => to === '/permisos')?.secciones || [] }} />}
       </main>
     );
   }
@@ -466,7 +470,7 @@ export default function Layout() {
               </React.Fragment>
             ))}
           </nav>
-          <Outlet />
+          <Outlet context={{ seccionesDescansos }} />
         </div>
       </main>
 

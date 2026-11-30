@@ -229,7 +229,7 @@ export default function Dashboard() {
           </button>
           <button
             type="button"
-            onClick={() => navigate('/distribucion')}
+            onClick={() => navigate('/permisos?vista=distribucion')}
             className="flex flex-col items-center justify-center gap-1 rounded-xl border border-[#333944] bg-[#23272e] p-3 text-slate-200 hover:bg-[#2b3038]"
           >
             <CalendarRange className="h-5 w-5 text-[#ff8a00]" />
@@ -288,7 +288,7 @@ export default function Dashboard() {
             <p className="text-xs text-slate-400 flex items-center gap-1 mt-0.5">
               <MapPin className="h-3 w-3" /> Planta Principal
             </p>
-            <Link to="/distribucion" className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#ff8a00] hover:underline">
+            <Link to="/permisos?vista=distribucion" className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#ff8a00] hover:underline">
               Ver Turnos <ArrowRight className="h-3 w-3" />
             </Link>
           </div>
@@ -421,7 +421,7 @@ export default function Dashboard() {
 
         {/* KPI 2: En Turno (Hoy) */}
         <Link
-          to="/distribucion"
+          to="/permisos?vista=distribucion"
           className="group block rounded-2xl border border-[#333944] bg-[#23272e] p-5 shadow-panel transition hover:border-amber-400 hover:bg-[#282d35] hover:scale-[1.02] cursor-pointer"
         >
           <div className="flex items-center justify-between">
@@ -529,7 +529,7 @@ export default function Dashboard() {
               <MapPin className="h-5 w-5 text-amber-400" />
               <h2 className="text-base font-bold text-slate-100">Asignación de Servicios (Hoy)</h2>
             </div>
-            <Link to="/distribucion" className="text-xs font-semibold text-[#ff8a00] hover:underline">
+            <Link to="/permisos?vista=distribucion" className="text-xs font-semibold text-[#ff8a00] hover:underline">
               Ver todos →
             </Link>
           </div>
@@ -600,7 +600,7 @@ export default function Dashboard() {
             <span className="inline-flex items-center gap-1 rounded bg-[#333944] px-2 py-0.5 font-bold text-white">N Nocturno</span>
             <span className="inline-flex items-center gap-1 rounded bg-slate-300 px-2 py-0.5 font-bold text-black">L Libre</span>
             <Link
-              to="/distribucion"
+              to="/permisos?vista=distribucion"
               className="ml-2 inline-flex items-center gap-1 rounded-lg bg-[#2b3038] border border-[#ff8a00]/30 px-3 py-1 font-bold text-xs text-[#ff8a00] hover:bg-[#ff8a00] hover:text-black transition"
             >
               Ir a Turnos y Distribución →
@@ -661,7 +661,7 @@ export default function Dashboard() {
                     })}
 
                     <td className="py-3 px-3 text-right">
-                      <Link to="/distribucion" className="text-xs font-semibold text-[#ff8a00] hover:underline">
+                      <Link to="/permisos?vista=distribucion" className="text-xs font-semibold text-[#ff8a00] hover:underline">
                         Ajustar
                       </Link>
                     </td>

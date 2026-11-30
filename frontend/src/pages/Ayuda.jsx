@@ -28,7 +28,7 @@ const GUIA = [
   },
   {
     titulo: 'Consultar o asignar un turno',
-    modulo: 'distribucion', ruta: '/distribucion', destino: 'Turnos y distribución',
+    modulo: 'distribucion', ruta: '/permisos?vista=distribucion', destino: 'Turnos y distribución',
     pasos: [
       'Abre la matriz semanal o la lista y busca la asignación por persona o fecha.',
       'Si puedes asignar turnos, toca «Nueva asignación», elige personal, cliente, turno y fechas, y guarda.',

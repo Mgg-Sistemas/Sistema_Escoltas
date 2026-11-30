@@ -11,15 +11,19 @@ export function resolverVistasTelefono(items, configuracion, rol) {
   const asignadas = configuracion?.vistas_telefono ?? [];
   const restringido = configuracion?.solo_telefono === true || asignadas.length > 0;
 
-  return VISTAS_TELEFONO.flatMap(({ modulo, ruta, etiqueta }) => {
-    const item = items.find(({ to }) => to === ruta);
+  const tienePantalla = (modulo) => {
     const permiso = configuracion?.permisos?.[modulo];
     const tieneLectura = rol === 'admin' || permiso?.lectura === true || permiso?.full === true;
-
-    // Cada pantalla requiere permiso de lectura en su módulo
-    if (!item || !tieneLectura) return [];
-    if (restringido && !asignadas.includes(modulo)) return [];
-
-    return [{ ...item, etiqueta }];
+    return tieneLectura && (!restringido || asignadas.includes(modulo));
+  };
+  const descansos = items.find(({ to }) => to === '/permisos');
+  const secciones = (descansos?.modulos || []).filter(tienePantalla);
+  return VISTAS_TELEFONO.flatMap(({ modulo, ruta, etiqueta }) => {
+    if (modulo === 'distribucion') {
+      return secciones.length ? [{ ...descansos, etiqueta: 'Descansos y Permisos', secciones }] : [];
+    }
+    if (modulo === 'permisos') return [];
+    const item = items.find(({ to }) => to === ruta);
+    return item && tienePantalla(modulo) ? [{ ...item, etiqueta }] : [];
   });
 }
