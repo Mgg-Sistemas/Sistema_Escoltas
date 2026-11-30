@@ -2,23 +2,19 @@ import VistaPreviaPdf from "../components/VistaPreviaPdf.jsx";
 import ReporteModulo from "../components/ReporteModulo.jsx";
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Banknote,
   Briefcase,
   Building2,
   Clock,
   Coins,
   Download,
-  FileSpreadsheet,
   FileText,
   History,
-  Layers,
   Plus,
   QrCode,
   Search,
   TrendingUp,
   UserCheck,
   UserPlus,
-  Users,
 } from 'lucide-react';
 import {
   Badge,
@@ -33,13 +29,6 @@ import {
 import DataTable from '../components/DataTable.jsx';
 import { api } from '../lib/api.js';
 import { formatoDinero, formatoFecha } from '../lib/data.js';
-
-const PESTANAS = [
-  { id: 'personal', label: 'Personal', icon: Users, desc: 'Fichas y expedientes' },
-  { id: 'anticipos', label: 'Anticipos / Préstamos', icon: Banknote, desc: 'Adelantos y cuotas' },
-  { id: 'nomina', label: 'Nómina', icon: FileSpreadsheet, desc: 'Resumen y periodos' },
-  { id: 'administrativo', label: 'Tabulador y Cargos', icon: Layers, desc: 'Escala y movimientos' },
-];
 
 const FORM_PERSONAL_INICIAL = {
   empresa: 'ESC',
@@ -60,15 +49,12 @@ const FORM_PERSONAL_INICIAL = {
 
 export default function Rrhh({ soloPersonal = false }) {
   const toast = useToast();
-  const [pestanaRrhh, setPestanaActiva] = useState('anticipos');
-  const pestanaActiva = soloPersonal ? 'personal' : pestanaRrhh;
   const [empresaFiltro, setEmpresaFiltro] = useState('');
   const [busqueda, setBusqueda] = useState('');
   const [personal, setPersonal] = useState([]);
   const [anticipos, setAnticipos] = useState([]);
   const [exportandoAnticipos, setExportandoAnticipos] = useState(false);
   const [documentoPdf, setDocumentoPdf] = useState(null);
-  const [tabulador, setTabulador] = useState([]);
   const [cargando, setCargando] = useState(true);
 
   // Modales
@@ -97,14 +83,12 @@ export default function Rrhh({ soloPersonal = false }) {
         setPersonal(fichas || []);
         return;
       }
-      const [resPersonal, resAnticipos, resTabulador] = await Promise.all([
+      const [resPersonal, resAnticipos] = await Promise.all([
         api.listarPersonal({ empresa: empresaFiltro || undefined, q: busqueda || undefined }),
         api.listarAnticipos(),
-        api.listarTabulador(),
       ]);
       setPersonal(resPersonal || []);
       setAnticipos(resAnticipos || []);
-      setTabulador(resTabulador || []);
     } catch (err) {
       toast.error('Error al cargar datos de RRHH: ' + (err.message || 'Error de conexión'));
     } finally {
@@ -300,8 +284,8 @@ export default function Rrhh({ soloPersonal = false }) {
         <ReporteModulo titulo="Fichas administrativas" archivo="fichas-administrativas"
           columnas={['Ficha', 'Nombre', 'Cargo', 'Estado']}
           filas={personalFiltrado.map((r) => [r.ficha_nro, [r.nombre, r.apellido].filter(Boolean).join(' '), r.cargo, r.activo ? 'Activo' : 'Inactivo'])} deshabilitado={cargando} />
-      ) : pestanaActiva === 'anticipos' ? (
-        <ReporteModulo titulo="Anticipos y préstamos" archivo="anticipos-prestamos"
+      ) : (
+        <ReporteModulo titulo="Préstamos y anticipos" archivo="anticipos-prestamos"
           columnas={['Personal', 'Tipo', 'Moneda', 'Otorgado', 'Cuotas', 'Saldo', 'Estado']}
           filas={anticipos.map((r) => {
             const persona = r.personal ?? personal.find((p) => p.id === r.personal_id);
@@ -309,19 +293,14 @@ export default function Rrhh({ soloPersonal = false }) {
               Number(r.monto_total), Number(r.cuotas), r.saldo_pendiente == null ? null : Number(r.saldo_pendiente), r.estado];
           })}
           pdfPersonalizado={() => prepararPdfAnticipos(anticipos)} deshabilitado={cargando} />
-      ) : (
-        <ReporteModulo titulo="Recursos humanos" archivo="rrhh"
-          columnas={['Ficha', 'Nombre', 'Estado']}
-          filas={personalFiltrado.map((r) => [r.ficha_nro, [r.nombre, r.apellido].filter(Boolean).join(' '), r.activo ? 'Activo' : 'Inactivo'])}
-          deshabilitado={cargando} />
       )}
       {/* Encabezado */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          {soloPersonal ? <h1 className="text-2xl font-bold">Fichas administrativas</h1> : <h2 className="text-xl font-bold">Gestión de personal</h2>}
+          {soloPersonal ? <h1 className="text-2xl font-bold">Fichas administrativas</h1> : <h2 className="text-xl font-bold">Préstamos y anticipos</h2>}
         </div>
 
-        {pestanaActiva === 'personal' && (
+        {soloPersonal && (
           <Button
             variant="primary"
             leftIcon={UserPlus}
@@ -334,41 +313,19 @@ export default function Rrhh({ soloPersonal = false }) {
             Nuevo Personal
           </Button>
         )}
-        {pestanaActiva === 'anticipos' && (
+        {!soloPersonal && (
           <Button
             variant="primary"
             leftIcon={Plus}
             onClick={() => setModalAnticipoAbierto(true)}
           >
-            Registrar Anticipo
+            Registrar préstamo o anticipo
           </Button>
         )}
       </div>
 
-      {!soloPersonal && <div className="flex flex-wrap gap-2 border-b border-slate-700/60 pb-3">
-        {PESTANAS.filter(({ id }) => id !== "personal").map((pestana) => {
-          const Icon = pestana.icon;
-          const activa = pestanaActiva === pestana.id;
-          return (
-            <button
-              key={pestana.id}
-              type="button"
-              onClick={() => setPestanaActiva(pestana.id)}
-              className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition-all ${
-                activa
-                  ? 'bg-brand-600 text-white shadow-md'
-                  : 'bg-slate-800/60 text-slate-300 hover:bg-slate-700/60 hover:text-slate-100'
-              }`}
-            >
-              <Icon className="h-4 w-4" />
-              <span>{pestana.label}</span>
-            </button>
-          );
-        })}
-      </div>}
-
       {/* Fichas administrativas, desde Personal */}
-      {pestanaActiva === 'personal' && (
+      {soloPersonal && (
         <Card bodyClassName="space-y-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
             <div className="relative w-full sm:max-w-lg">
@@ -407,10 +364,10 @@ export default function Rrhh({ soloPersonal = false }) {
       )}
 
       {/* PESTAÑA 2: ANTICIPOS Y PRÉSTAMOS */}
-      {pestanaActiva === 'anticipos' && (
+      {!soloPersonal && (
         <Card bodyClassName="space-y-4">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-semibold text-slate-100">Anticipos y préstamos</h2>
+            <h2 className="text-lg font-semibold text-slate-100">Préstamos y anticipos</h2>
           </div>
 
           <div className="overflow-x-auto">
@@ -463,65 +420,6 @@ export default function Rrhh({ soloPersonal = false }) {
                     </tr>
                   ))
                 )}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      )}
-
-      {/* PESTAÑA 3: NÓMINA */}
-      {pestanaActiva === 'nomina' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <Card bodyClassName="space-y-2">
-            <span className="text-xs uppercase font-medium text-slate-400">Plantilla Activa</span>
-            <p className="text-2xl font-bold text-slate-100">{personal.filter((p) => p.activo).length}</p>
-            <p className="text-xs text-slate-400">Personal en nómina corriente</p>
-          </Card>
-          <Card bodyClassName="space-y-2">
-            <span className="text-xs uppercase font-medium text-slate-400">Total Sueldo Base Mensual</span>
-            <p className="text-2xl font-bold text-emerald-400">
-              {formatoDinero(personal.filter((p) => p.activo).reduce((sum, p) => sum + (Number(p.sueldo_base) || 0), 0))} USD
-            </p>
-            <p className="text-xs text-slate-400">Monto global base estimado</p>
-          </Card>
-          <Card bodyClassName="space-y-2">
-            <span className="text-xs uppercase font-medium text-slate-400">Anticipos Activos</span>
-            <p className="text-2xl font-bold text-amber-400">
-              {formatoDinero(anticipos.filter((a) => a.estado === 'activo').reduce((sum, a) => sum + (Number(a.saldo_pendiente) || 0), 0))} USD
-            </p>
-            <p className="text-xs text-slate-400">Saldo pendiente por deducir</p>
-          </Card>
-        </div>
-      )}
-
-      {/* PESTAÑA 4: TABULADOR Y CARGOS */}
-      {pestanaActiva === 'administrativo' && (
-        <Card bodyClassName="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-slate-100">Tabulador Salarial Vigente</h2>
-            <div className="text-xs text-slate-400">Escala de sueldos de referencia</div>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-slate-300">
-              <thead className="bg-slate-800/80 text-xs uppercase text-slate-400 border-b border-slate-700">
-                <tr>
-                  <th className="py-3 px-4">Cargo</th>
-                  <th className="py-3 px-4">Nivel</th>
-                  <th className="py-3 px-4">Sueldo Base</th>
-                  <th className="py-3 px-4">Vigencia</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800">
-                {tabulador.map((tab) => (
-                  <tr key={tab.id} className="hover:bg-slate-800/40">
-                    <td className="py-3 px-4 font-medium text-slate-200">{tab.cargo}</td>
-                    <td className="py-3 px-4 font-mono font-semibold text-brand-400">{tab.nivel}</td>
-                    <td className="py-3 px-4 font-mono font-bold text-emerald-400">
-                      {formatoDinero(tab.sueldo_base)} {tab.moneda}
-                    </td>
-                    <td className="py-3 px-4 text-xs text-slate-400">{formatoFecha(tab.vigencia_desde)}</td>
-                  </tr>
-                ))}
               </tbody>
             </table>
           </div>
@@ -660,7 +558,7 @@ export default function Rrhh({ soloPersonal = false }) {
       <Modal
         abierto={modalAnticipoAbierto}
         alCerrar={() => setModalAnticipoAbierto(false)}
-        titulo="Registrar Anticipo o Préstamo"
+        titulo="Registrar préstamo o anticipo o Préstamo"
       >
         <form onSubmit={handleGuardarAnticipo} className="space-y-4 text-slate-200">
           <Select

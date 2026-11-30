@@ -551,8 +551,19 @@ export default function Nomina({ pestanaActiva }) {
   return (
     <div className="space-y-6">
       <VistaPreviaPdf documento={documentoPdf} onClose={() => setDocumentoPdf(null)} />
-      <ReporteModulo titulo="Nómina y pagos" archivo="nomina-pagos" columnas={["Personal","Fecha","Monto","Estado"]}
-        filas={pestanaActiva === 'nomina' ? detallesDelPeriodo.map((r) => [nombreCompleto(escoltasPorId[r.escolta_id]), periodoActivo?.fecha_inicio, totalNomina(r), r.estado]) : pagosFiltrados.map((r) => [nombreCompleto(escoltasPorId[r.escolta_id]), r.fecha_pago, Number(r.monto), r.estado])} indicadores={pestanaActiva === 'nomina' ? [['Total neto', formatearMoneda(totalGeneralNomina)]] : []} deshabilitado={cargando} />
+      <ReporteModulo
+        titulo={pestanaActiva === 'nomina' ? 'Nómina' : 'Recibos y comprobantes'}
+        archivo={pestanaActiva === 'nomina' ? 'nomina' : 'recibos-comprobantes'}
+        columnas={['Registro', 'Personal', 'Fecha', 'Monto', 'Estado']}
+        filas={pestanaActiva === 'nomina'
+          ? detallesDelPeriodo.map((r) => ['Nómina', nombreCompleto(escoltasPorId[r.escolta_id]), periodoActivo?.fecha_inicio, totalNomina(r), r.estado])
+          : [
+            ...detalles.map((r) => ['Recibo de nómina', nombreCompleto(escoltasPorId[r.escolta_id]), r.created_at, totalNomina(r), r.estado]),
+            ...pagosFiltrados.map((r) => ['Comprobante de pago', nombreCompleto(escoltasPorId[r.escolta_id]), r.fecha_pago, Number(r.monto), r.estado]),
+          ]}
+        indicadores={pestanaActiva === 'nomina' ? [['Total neto', formatearMoneda(totalGeneralNomina)]] : []}
+        deshabilitado={cargando}
+      />
       {/* Cabecera Principal */}
       <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-slate-800 pb-5">
         <div>
@@ -601,18 +612,13 @@ export default function Nomina({ pestanaActiva }) {
                   </Button>
                 </>
               )}
-              {pestanaActiva === 'pagos' && (
-                <Button variant="primary" size="md" leftIcon={Plus} onClick={() => abrirNuevoPago()}>
-                  Registrar Pago
-                </Button>
-              )}
             </>
           )}
         </div>
       </header>
 
       {/* Vista resumida de acción rápida para teléfonos */}
-      <div className={telefono ? 'space-y-3' : 'space-y-3 md:hidden'}>
+      <div className={pestanaActiva === 'recibos' ? 'hidden' : telefono ? 'space-y-3' : 'space-y-3 md:hidden'}>
         <div className="rounded-2xl border border-slate-800 bg-[#161a22] p-4 shadow-md space-y-3">
           <div className="flex items-center justify-between border-b border-slate-800 pb-2">
             <div className="flex items-center gap-2">
@@ -663,7 +669,7 @@ export default function Nomina({ pestanaActiva }) {
       </div>
 
       {/* Contenedor completo: visible en desktop (md:block) o bajo demanda en móvil */}
-      <div className={mostrarDesgloseMobile ? 'space-y-6 block' : (telefono ? 'hidden' : 'hidden md:block') + ' space-y-6'}>
+      <div className={pestanaActiva === 'recibos' || mostrarDesgloseMobile ? 'space-y-6 block' : (telefono ? 'hidden' : 'hidden md:block') + ' space-y-6'}>
       {/* VISTA 1: CÁLCULO Y PERIODOS DE NÓMINA */}
       {pestanaActiva === 'nomina' && (
         <div className="space-y-6">
@@ -716,30 +722,6 @@ export default function Nomina({ pestanaActiva }) {
           <Card
             title={`Detalles de ${periodoActivo?.nombre || 'la Nómina'}`}
             description="Conceptos salariales individuales, bonificaciones, horas extras y deducciones."
-            actions={
-              puedeEditar && periodoActivo?.estado === 'abierto' && (
-                <div className="flex items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    leftIcon={UsersRound}
-                    onClick={() => abrirCargaMasiva()}
-                    disabled={cargando || guardando}
-                  >
-                    Cargar Personal ({personalDisponibleParaNomina.length})
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    leftIcon={Plus}
-                    onClick={abrirNuevoDetalle}
-                    disabled={cargando || guardando}
-                  >
-                    Agregar Individual
-                  </Button>
-                </div>
-              )
-            }
           >
             <DataTable
               columns={[
@@ -806,99 +788,7 @@ export default function Nomina({ pestanaActiva }) {
         </div>
       )}
 
-      {/* VISTA 2: PAGOS Y TRANSFERENCIAS */}
-      {pestanaActiva === 'pagos' && (
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-3 h-5 w-5 text-slate-400" />
-              <input
-                type="search"
-                value={busquedaPago}
-                onChange={(e) => setBusquedaPago(e.target.value.toLocaleUpperCase("es"))}
-                placeholder="Buscar por personal o referencia bancaria..."
-                className="w-full rounded-xl border border-slate-700 bg-slate-900/80 pl-10 pr-3 py-2 text-sm text-slate-100"
-              />
-            </div>
-            <select
-              value={filtroEstadoPago}
-              onChange={(e) => setFiltroEstadoPago(e.target.value)}
-              className="rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-sm text-slate-100"
-            >
-              <option value="todos">Todos los estados de pago</option>
-              {OPCIONES_ESTADO_PAGO.map((opc) => (
-                <option key={opc.value} value={opc.value}>{opc.label}</option>
-              ))}
-            </select>
-          </div>
-
-          <Card title="Historial y Registro de Pagos" description="Comprobantes de transferencias y pagos procesados.">
-            <DataTable
-              columns={[
-                {
-                  key: 'escolta',
-                  label: 'Beneficiario',
-                  primary: true,
-                  render: (fila) => {
-                    const esc = escoltasPorId[fila.escolta_id];
-                    return (
-                      <div>
-                        <strong className="text-slate-100 block">{esc ? nombreCompleto(esc) : 'Personal sin asignar'}</strong>
-                        <span className="text-xs text-slate-400 font-mono">C.I. {esc?.cedula || '—'}</span>
-                      </div>
-                    );
-                  },
-                },
-                { key: 'monto', label: 'Monto Pagado', render: (f) => <strong className="text-slate-100">{formatearMoneda(f.monto)}</strong> },
-                { key: 'fecha_pago', label: 'Fecha', render: (f) => formatearFecha(f.fecha_pago) },
-                { key: 'metodo', label: 'Método', render: (f) => <span className="capitalize">{f.metodo}</span>, mobile: false },
-                { key: 'referencia', label: 'Referencia', render: (f) => f.referencia || '—', mobile: false },
-                { key: 'estado', label: 'Estado', render: (f) => <Badge tone={estadoTone(f.estado)}>{estadoLabel(f.estado)}</Badge> },
-              ]}
-              data={pagosFiltrados}
-              loading={cargando}
-              emptyTitle="No hay pagos registrados"
-              emptyDescription="Registra un pago para comenzar."
-              actions={(fila) => (
-                <div className="flex items-center gap-1.5 whitespace-nowrap">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    leftIcon={ReceiptText}
-                    onClick={() => verPdfRecibo(fila)}
-                    title="Imprimir Comprobante"
-                  >
-                    Comprobante
-                  </Button>
-                  {puedeEditar && fila.estado === 'registrado' && (
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      leftIcon={CheckCircle2}
-                      onClick={() => setConfirmacionPago({ pago: fila, estado: 'confirmado' })}
-                      title="Confirmar Pago"
-                    >
-                      Confirmar
-                    </Button>
-                  )}
-                  {puedeEditar && fila.estado !== 'anulado' && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      leftIcon={XCircle}
-                      onClick={() => setConfirmacionPago({ pago: fila, estado: 'anulado' })}
-                      title="Anular Pago"
-                      className="text-rose-400 hover:text-rose-300"
-                    />
-                  )}
-                </div>
-              )}
-            />
-          </Card>
-        </div>
-      )}
-
-      {/* VISTA 3: RECIBOS Y COMPROBANTES OFICIALES */}
+      {/* VISTA 2: RECIBOS Y COMPROBANTES OFICIALES */}
       {pestanaActiva === 'recibos' && (
         <div className="space-y-6">
           <Card
@@ -948,6 +838,94 @@ export default function Nomina({ pestanaActiva }) {
               )}
             />
           </Card>
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-3 h-5 w-5 text-slate-400" />
+              <input
+                type="search"
+                value={busquedaPago}
+                onChange={(e) => setBusquedaPago(e.target.value.toLocaleUpperCase("es"))}
+                placeholder="Buscar por personal o referencia bancaria..."
+                className="w-full rounded-xl border border-slate-700 bg-slate-900/80 pl-10 pr-3 py-2 text-sm text-slate-100"
+              />
+            </div>
+            <select
+              value={filtroEstadoPago}
+              onChange={(e) => setFiltroEstadoPago(e.target.value)}
+              className="rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-sm text-slate-100"
+            >
+              <option value="todos">Todos los estados de pago</option>
+              {OPCIONES_ESTADO_PAGO.map((opc) => (
+                <option key={opc.value} value={opc.value}>{opc.label}</option>
+              ))}
+            </select>
+          </div>
+
+          <Card title="Comprobantes de pago" description="Comprobantes de transferencias y pagos procesados.">
+            <DataTable
+              columns={[
+                {
+                  key: 'escolta',
+                  label: 'Beneficiario',
+                  primary: true,
+                  render: (fila) => {
+                    const esc = escoltasPorId[fila.escolta_id];
+                    return (
+                      <div>
+                        <strong className="text-slate-100 block">{esc ? nombreCompleto(esc) : 'Personal sin asignar'}</strong>
+                        <span className="text-xs text-slate-400 font-mono">C.I. {esc?.cedula || '—'}</span>
+                      </div>
+                    );
+                  },
+                },
+                { key: 'monto', label: 'Monto Pagado', render: (f) => <strong className="text-slate-100">{formatearMoneda(f.monto)}</strong> },
+                { key: 'fecha_pago', label: 'Fecha', render: (f) => formatearFecha(f.fecha_pago) },
+                { key: 'metodo', label: 'Método', render: (f) => <span className="capitalize">{f.metodo}</span>, mobile: false },
+                { key: 'referencia', label: 'Referencia', render: (f) => f.referencia || '—', mobile: false },
+                { key: 'estado', label: 'Estado', render: (f) => <Badge tone={estadoTone(f.estado)}>{estadoLabel(f.estado)}</Badge> },
+              ]}
+              data={pagosFiltrados}
+              loading={cargando}
+              emptyTitle="No hay pagos registrados"
+              emptyDescription="Los pagos registrados desde la nómina aparecen aquí."
+              actions={(fila) => (
+                <div className="flex items-center gap-1.5 whitespace-nowrap">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    leftIcon={ReceiptText}
+                    onClick={() => verPdfRecibo(fila)}
+                    title="Imprimir Comprobante"
+                  >
+                    Comprobante
+                  </Button>
+                  {puedeEditar && fila.estado === 'registrado' && (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      leftIcon={CheckCircle2}
+                      onClick={() => setConfirmacionPago({ pago: fila, estado: 'confirmado' })}
+                      title="Confirmar Pago"
+                    >
+                      Confirmar
+                    </Button>
+                  )}
+                  {puedeEditar && fila.estado !== 'anulado' && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      leftIcon={XCircle}
+                      onClick={() => setConfirmacionPago({ pago: fila, estado: 'anulado' })}
+                      title="Anular Pago"
+                      className="text-rose-400 hover:text-rose-300"
+                    />
+                  )}
+                </div>
+              )}
+            />
+          </Card>
+        </div>
         </div>
       )}
       </div>

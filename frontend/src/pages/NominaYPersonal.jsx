@@ -1,20 +1,19 @@
 import React from 'react';
 import { Link, Navigate, useLocation, useOutletContext, useSearchParams } from 'react-router-dom';
-import { CreditCard, FileSpreadsheet, ReceiptText, UsersRound } from 'lucide-react';
+import { Banknote, FileSpreadsheet, ReceiptText } from 'lucide-react';
 import Nomina from './Nomina.jsx';
 import Rrhh from './Rrhh.jsx';
 
 const SECCIONES = [
-  { id: 'nomina', modulo: 'nomina', titulo: 'Cálculo y Periodos de Nómina', icono: FileSpreadsheet },
-  { id: 'pagos', modulo: 'nomina', titulo: 'Pagos y Transferencias', icono: CreditCard },
-  { id: 'recibos', modulo: 'nomina', titulo: 'Recibos y Comprobantes', icono: ReceiptText },
-  { id: 'rrhh', modulo: 'rrhh', titulo: 'Gestión de personal', icono: UsersRound },
+  { id: 'nomina', modulo: 'nomina', titulo: 'Cargar nómina', icono: FileSpreadsheet },
+  { id: 'recibos', modulo: 'nomina', titulo: 'Recibos y comprobantes', icono: ReceiptText },
+  { id: 'rrhh', modulo: 'rrhh', titulo: 'Préstamos y anticipos', icono: Banknote },
 ];
 
-export function RedirigirRrhh() {
+export function RedirigirNomina({ vista }) {
   const { search, hash } = useLocation();
   const parametros = new URLSearchParams(search);
-  parametros.set('vista', 'rrhh');
+  parametros.set('vista', vista);
   return <Navigate to={`/nomina?${parametros}${hash}`} replace />;
 }
 
@@ -22,7 +21,8 @@ export default function NominaYPersonal() {
   const { seccionesNomina = [] } = useOutletContext() || {};
   const [params] = useSearchParams();
   const habilitadas = SECCIONES.filter(({ modulo }) => seccionesNomina.includes(modulo));
-  const actual = habilitadas.find(({ id }) => id === params.get('vista')) || habilitadas[0];
+  const vista = params.get('vista') === 'pagos' ? 'recibos' : params.get('vista');
+  const actual = habilitadas.find(({ id }) => id === vista) || habilitadas[0];
   if (!actual) return <p role="alert">Tu rol no tiene acceso a Nómina, Pagos y Recibos.</p>;
 
   return (

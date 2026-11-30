@@ -1,4 +1,4 @@
-import NominaYPersonal, { RedirigirRrhh } from './pages/NominaYPersonal.jsx';
+import NominaYPersonal, { RedirigirNomina } from './pages/NominaYPersonal.jsx';
 import DescansosYPermisos, { RedirigirOperacion } from './pages/DescansosYPermisos.jsx';
 import React from 'react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
@@ -103,8 +103,8 @@ export default function App() {
             <Route path="permisos" element={<DescansosYPermisos />} />
             <Route path="asistencias" element={<RedirigirOperacion />} />
             <Route path="nomina" element={<NominaYPersonal />} />
-            <Route path="pagos" element={<Navigate to="/nomina" replace />} />
-            <Route path="rrhh" element={<RedirigirRrhh />} />
+            <Route path="pagos" element={<RedirigirNomina vista="recibos" />} />
+            <Route path="rrhh" element={<RedirigirNomina vista="rrhh" />} />
             <Route path="usuarios" element={<Usuarios />} />
             <Route path="roles-permisos" element={<Navigate to="/usuarios?tab=roles" replace />} />
             <Route path="ajustes" element={<Ajustes />} />
