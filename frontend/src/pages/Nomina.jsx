@@ -570,9 +570,9 @@ export default function Nomina() {
               </div>
             </div>
             <div>
-              <h1 className="text-2xl font-black tracking-tight text-white sm:text-3xl">
-                Nómina, Pagos y Recibos
-              </h1>
+              <h2 className="text-xl font-bold tracking-tight text-white">
+                Operaciones de nómina
+              </h2>
               <p className="text-xs font-bold text-[#ff8a00] uppercase tracking-wider">
                 Módulo Financiero Centralizado · Escoltas y Seguridad
               </p>

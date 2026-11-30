@@ -5,7 +5,6 @@ import {
   Banknote,
   Briefcase,
   Building2,
-  Calendar,
   Clock,
   Coins,
   Download,
@@ -39,7 +38,6 @@ const PESTANAS = [
   { id: 'personal', label: 'Personal', icon: Users, desc: 'Fichas y expedientes' },
   { id: 'anticipos', label: 'Anticipos / Préstamos', icon: Banknote, desc: 'Adelantos y cuotas' },
   { id: 'nomina', label: 'Nómina', icon: FileSpreadsheet, desc: 'Resumen y periodos' },
-  { id: 'descansos', label: 'Descansos / Vacaciones', icon: Calendar, desc: 'Control de días' },
   { id: 'administrativo', label: 'Tabulador y Cargos', icon: Layers, desc: 'Escala y movimientos' },
 ];
 
@@ -320,7 +318,7 @@ export default function Rrhh({ soloPersonal = false }) {
       {/* Encabezado */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-100">{soloPersonal ? "Fichas administrativas" : "Recursos Humanos"}</h1>
+          {soloPersonal ? <h1 className="text-2xl font-bold">Fichas administrativas</h1> : <h2 className="text-xl font-bold">Gestión de personal</h2>}
         </div>
 
         {pestanaActiva === 'personal' && (
@@ -496,35 +494,7 @@ export default function Rrhh({ soloPersonal = false }) {
         </div>
       )}
 
-      {/* PESTAÑA 4: DESCANSOS */}
-      {pestanaActiva === 'descansos' && (
-        <Card bodyClassName="space-y-4">
-          <h2 className="text-lg font-semibold text-slate-100">Control de Descansos y Vacaciones</h2>
-          <p className="text-sm text-slate-400 leading-relaxed">
-            Módulo homologado con Golden Touch: cálculo automático de 15 días anuales reglamentarios, cómputo de vacaciones acumuladas y programación de descansos por turnos rotativos.
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
-            <div className="rounded-xl border border-slate-700/60 bg-slate-800/40 p-4">
-              <span className="text-xs text-slate-400">Días Reglamentarios</span>
-              <p className="text-xl font-bold text-slate-100 mt-1">15 días/año</p>
-            </div>
-            <div className="rounded-xl border border-slate-700/60 bg-slate-800/40 p-4">
-              <span className="text-xs text-slate-400">Tope Rotativo</span>
-              <p className="text-xl font-bold text-slate-100 mt-1">2 días libres / semana</p>
-            </div>
-            <div className="rounded-xl border border-slate-700/60 bg-slate-800/40 p-4">
-              <span className="text-xs text-slate-400">En Descanso Hoy</span>
-              <p className="text-xl font-bold text-brand-400 mt-1">Operativo</p>
-            </div>
-            <div className="rounded-xl border border-slate-700/60 bg-slate-800/40 p-4">
-              <span className="text-xs text-slate-400">Vacaciones Planificadas</span>
-              <p className="text-xl font-bold text-emerald-400 mt-1">Al día</p>
-            </div>
-          </div>
-        </Card>
-      )}
-
-      {/* PESTAÑA 5: TABULADOR Y CARGOS */}
+      {/* PESTAÑA 4: TABULADOR Y CARGOS */}
       {pestanaActiva === 'administrativo' && (
         <Card bodyClassName="space-y-4">
           <div className="flex items-center justify-between">

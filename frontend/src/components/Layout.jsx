@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Briefcase,
   CircleHelp,
   ClipboardCheck,
   CreditCard,
@@ -42,8 +41,7 @@ const SECCIONES_NAVEGACION = [
   {
     titulo: 'Finanzas y Gestión',
     items: [
-      { to: '/nomina', label: 'Nómina, Pagos y Recibos', icon: WalletCards, descripcion: 'Cálculos, transferencias y comprobantes', modulo: 'nomina' },
-      { to: '/rrhh', label: 'Recursos Humanos', icon: Briefcase, descripcion: 'Expedientes y tabulador salarial', modulo: 'rrhh' },
+      { to: '/nomina', label: 'Nómina, Pagos y Recibos', icon: WalletCards, descripcion: 'Nómina, pagos, recibos y gestión de personal', modulos: ['nomina', 'rrhh'] },
     ],
   },
   {
@@ -61,8 +59,7 @@ const ETIQUETAS_RUTA = {
   escoltas: 'Escoltas',
   distribucion: 'Distribución',
   permisos: 'Descansos y Permisos',
-  rrhh: 'Recursos Humanos',
-  nomina: 'Nómina',
+  nomina: 'Nómina, Pagos y Recibos',
   pagos: 'Pagos',
   usuarios: 'Usuarios y seguridad',
   'roles-permisos': 'Roles y permisos',
@@ -209,7 +206,7 @@ export default function Layout() {
   const movilPrincipal = [
     todosLosItems[0],
     todosLosItems.find((item) => item.to === '/escoltas'),
-    todosLosItems.find((item) => item.to === '/permisos') || todosLosItems.find((item) => item.to === '/rrhh'),
+    todosLosItems.find((item) => item.to === '/permisos'),
     todosLosItems.find((item) => item.to === '/nomina') || todosLosItems.find((item) => item.to === '/usuarios'),
   ].filter(Boolean);
 
@@ -220,7 +217,9 @@ export default function Layout() {
     if (esInicio && accesosTelefono.length === 1) {
       return <Navigate replace to={accesosTelefono[0].to + '?telefono=1'} />;
     }
-    if (!esInicio && !accesosTelefono.some(({ to }) => to === (['/distribucion', '/asistencias'].includes(location.pathname) ? '/permisos' : location.pathname))) {
+    const ruta = ['/distribucion', '/asistencias'].includes(location.pathname) ? '/permisos'
+      : ['/rrhh', '/pagos'].includes(location.pathname) ? '/nomina' : location.pathname;
+    if (!esInicio && !accesosTelefono.some(({ to }) => to === ruta)) {
       return <Navigate replace to="/?telefono=1" />;
     }
     return (
@@ -231,7 +230,7 @@ export default function Layout() {
           )}
           <button type="button" className="ml-auto p-2 text-slate-300" onClick={cerrarSesion} disabled={cerrandoSesion}>Cerrar sesión</button>
         </div>
-        {esInicio ? <VistaTelefono accesos={accesosTelefono} /> : <Outlet context={{ telefono: true, seccionesDescansos: accesosTelefono.find(({ to }) => to === '/permisos')?.secciones || [] }} />}
+        {esInicio ? <VistaTelefono accesos={accesosTelefono} /> : <Outlet context={{ telefono: true, seccionesDescansos: accesosTelefono.find(({ to }) => to === '/permisos')?.secciones || [], seccionesNomina: accesosTelefono.find(({ to }) => to === '/nomina')?.secciones || [] }} />}
       </main>
     );
   }
@@ -479,7 +478,7 @@ export default function Layout() {
               </React.Fragment>
             ))}
           </nav>
-          <Outlet context={{ seccionesDescansos }} />
+          <Outlet context={{ seccionesDescansos, seccionesNomina: ['nomina', 'rrhh'].filter(accesoModulo) }} />
         </div>
       </main>
 
