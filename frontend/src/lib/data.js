@@ -245,6 +245,14 @@ export function formatearHoras(horas) {
   return minutos ? `${enteras} h ${minutos} min` : `${enteras} h`;
 }
 
+export function categoriaEquipo(escolta) {
+  const etiqueta = escolta?.notas?.match(/\[CAT:([^\]]+)\]/)?.[1];
+  if (etiqueta) return etiqueta;
+  if (escolta?.codigo?.startsWith('SEG')) return 'seguridad';
+  if (escolta?.codigo?.startsWith('CHO')) return 'chofer';
+  return 'escolta';
+}
+
 export function nombreCompleto(registro) {
   if (!registro) return 'Sin nombre';
   return [registro.nombres, registro.apellidos].filter(Boolean).join(' ').trim() || registro.full_name || 'Sin nombre';

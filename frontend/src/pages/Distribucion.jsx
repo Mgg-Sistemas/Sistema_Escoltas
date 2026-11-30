@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/api.js';
 import { useOutletContext } from 'react-router-dom';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -21,7 +22,7 @@ import {
   Select,
   useToast,
 } from '../components/ui.jsx';
-import { actualizar, crear, aISOFecha, formatearFecha, listar, nombreCompleto, TABLAS } from '../lib/data.js';
+import { actualizar, categoriaEquipo, crear, aISOFecha, formatearFecha, listar, nombreCompleto, TABLAS } from '../lib/data.js';
 import { estadoLabel, estadoTone, OPCIONES_ESTADO_ASIGNACION } from '../lib/constants.js';
 
 const FORM_VACIO = {
@@ -44,6 +45,7 @@ export default function Distribucion({ alCambiarReporte }) {
   const [guardandoDestino, setGuardandoDestino] = useState(false);
   const [asignaciones, setAsignaciones] = useState([]);
   const [escoltas, setEscoltas] = useState([]);
+  const [equipos, setEquipos] = useState([]);
   const [clientes, setClientes] = useState([]);
   const [turnos, setTurnos] = useState([]);
   const [cargando, setCargando] = useState(true);
@@ -66,10 +68,12 @@ export default function Distribucion({ alCambiarReporte }) {
         listar(TABLAS.escoltas, { ordenarPor: 'nombres', ascendente: true }),
         listar(TABLAS.clientes, { ordenarPor: 'nombre', ascendente: true }),
         listar(TABLAS.turnos, { ordenarPor: 'nombre', ascendente: true }),
+        apiFetch('/escoltas/categorias'),
       ]);
 
-      const nombres = ['asignaciones', 'escoltas', 'clientes', 'turnos'];
-      resultados.forEach((resultado, indice) => {
+      if (resultados[4].status === 'fulfilled') setEquipos(resultados[4].value);
+      const nombres = ['asignaciones', 'escoltas', 'destinos', 'turnos'];
+      resultados.slice(0, 4).forEach((resultado, indice) => {
         if (resultado.status === 'fulfilled') {
           const setters = [setAsignaciones, setEscoltas, setClientes, setTurnos];
           setters[indice](resultado.value);
@@ -86,7 +90,7 @@ export default function Distribucion({ alCambiarReporte }) {
     cargar();
   }, [cargar]);
 
-  useRealtimeRecarga(cargar, { tablas: ['asignaciones', 'escoltas', 'clientes', 'turnos'] });
+  useRealtimeRecarga(cargar, { tablas: ['asignaciones', 'escoltas', 'clientes', 'turnos', 'ajustes_sistema'] });
 
   const mapas = useMemo(() => ({
     escoltas: Object.fromEntries(escoltas.map((item) => [item.id, item])),
@@ -150,6 +154,20 @@ export default function Distribucion({ alCambiarReporte }) {
   };
 
   const cambiar = (campo, valor) => setFormulario((actual) => ({ ...actual, [campo]: valor }));
+
+  const cambiarEscolta = (id) => {
+    const destinoDe = (escoltaId) => {
+      if (!escoltaId) return '';
+      const categoria = categoriaEquipo(mapas.escoltas[escoltaId]);
+      const destino = equipos.find((equipo) => equipo.id === categoria)?.destino?.id;
+      return mapas.clientes[destino] ? destino : '';
+    };
+    setFormulario((actual) => ({
+      ...actual, escolta_id: id,
+      cliente_id: !editando && (!actual.cliente_id || actual.cliente_id === destinoDe(actual.escolta_id))
+        ? (id ? destinoDe(id) : '') : actual.cliente_id,
+    }));
+  };
 
   const guardarDestino = async () => {
     const nombre = nuevoDestino?.trim().toUpperCase();
@@ -442,7 +460,7 @@ export default function Distribucion({ alCambiarReporte }) {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Select
             label="Escolta" required value={formulario.escolta_id} error={errores.escolta_id}
-            onChange={(evento) => cambiar('escolta_id', evento.target.value)}
+            onChange={(evento) => cambiarEscolta(evento.target.value)}
           >
             <option value="">Selecciona un escolta</option>
             {escoltas.map((escolta) => (

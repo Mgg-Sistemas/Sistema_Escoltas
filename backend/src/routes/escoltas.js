@@ -44,10 +44,10 @@ const CATEGORIAS_RESERVADAS = new Set([
 
 function leerCategoria(valor) {
   if (valor?.startsWith('{')) {
-    const { label, emoji } = JSON.parse(valor);
-    return { label, emoji };
+    const { label, emoji, destino } = JSON.parse(valor);
+    return { label, emoji, destino: destino ?? null };
   }
-  return { label: valor, emoji: null };
+  return { label: valor, emoji: null, destino: null };
 }
 
 function validarEmoji(valor) {
@@ -133,9 +133,21 @@ router.patch('/categorias/:id', requireRole('admin'), asyncHandler(async (req, r
   if (!categorias.has(id) || id === 'todos') {
     throw new ApiError(404, 'No se encontró la categoría.', 'NO_ENCONTRADO');
   }
+  const entrada = req.body?.destino;
+  let destino = null;
+  if (entrada != null) {
+    if (!['persona', 'lugar'].includes(entrada.tipo)
+      || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(entrada.id)) {
+      throw new ApiError(400, 'Selecciona una persona o un lugar del catálogo.', 'VALIDACION');
+    }
+    const { data, error: errorDestino } = await supabase.from('clientes').select('id').eq('id', entrada.id).maybeSingle();
+    if (errorDestino) throw mapSupabaseError(errorDestino, 'No fue posible verificar el destino.');
+    if (!data) throw new ApiError(404, 'El destino ya no está en el catálogo.', 'NO_ENCONTRADO');
+    destino = { id: data.id, tipo: entrada.tipo };
+  }
   const { error } = await supabase.from('ajustes_sistema').upsert({
     clave: PREFIJO_CATEGORIA + id,
-    valor: emoji ? JSON.stringify({ label: nombre, emoji }) : nombre,
+    valor: emoji || destino ? JSON.stringify({ label: nombre, emoji, destino }) : nombre,
     categoria: 'categorias_personal',
     tipo: 'texto',
     publico: false,
@@ -143,7 +155,7 @@ router.patch('/categorias/:id', requireRole('admin'), asyncHandler(async (req, r
     updated_by: req.user.id,
   }, { onConflict: 'clave' });
   if (error) throw mapSupabaseError(error, 'No fue posible editar la categoría.');
-  return ok(res, { id, label: nombre, emoji });
+  return ok(res, { id, label: nombre, emoji, destino });
 }));
 
 // Endpoint seguro atómico para vaciado de papelera protegiendo historial en el backend
