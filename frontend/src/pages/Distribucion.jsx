@@ -1,3 +1,4 @@
+import MatrizRotacion from '../components/MatrizRotacion.jsx';
 import ReporteModulo from "../components/ReporteModulo.jsx";
 import { useOutletContext } from 'react-router-dom';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -260,6 +261,7 @@ export default function Distribucion() {
     <div className="space-y-6">
       <ReporteModulo titulo="Turnos y distribución" archivo="turnos" columnas={["Personal","Asignado a","Turno","Inicio","Fin","Estado"]}
         filas={filtradas.map((r) => [nombreCompleto(mapas.escoltas[r.escolta_id]), nombreCliente(mapas.clientes[r.cliente_id]), nombreTurno(mapas.turnos[r.turno_id]), r.fecha_inicio, r.fecha_fin, r.estado])} indicadores={[["Activas", filtradas.filter((r) => r.estado === "activo").length]]} deshabilitado={cargando} />
+      <MatrizRotacion />
       {/* Vista resumida de acción rápida para teléfonos */}
       <div className={telefono ? 'space-y-3' : 'space-y-3 md:hidden'}>
         <div className="rounded-2xl border border-slate-800 bg-[#161a22] p-4 shadow-md space-y-3">

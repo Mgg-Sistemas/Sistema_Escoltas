@@ -134,3 +134,9 @@ El sistema es **realtime** en las cuatro capas:
 - Cada cierre, aprobación y pago queda registrado en `auditoria`.
 - Todo el código y la documentación están en español; los identificadores SQL/JS siguen
   el mismo criterio de las tablas.
+
+## Rotación operativa por grupos
+
+En Distribución y Permisos, **Matriz de rotación** abre el mismo plan administrativo. El ciclo inicial es de 21 días de trabajo y 7 de descanso. Cada grupo elige un turno y el primer día libre del ciclo. Los integrantes se mueven entre grupos arrastrando su nombre o usando el selector junto a la ficha.
+
+La tabla muestra la cobertura diaria por turno. Al validar se cuentan los escoltas activos y se descuentan los permisos aprobados en las fechas evaluadas. El guardado exige cumplir todos los mínimos de cobertura del ciclo mostrado. La matriz es un plan de rotación y se guarda en la configuración privada existente con la clave `rotacion_operativa_v1`. Las asignaciones y solicitudes de permiso se registran en sus flujos habituales.
