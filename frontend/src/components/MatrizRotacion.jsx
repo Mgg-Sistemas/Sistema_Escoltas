@@ -59,19 +59,24 @@ function EditorRotacion() {
 
   const activos = personal.filter(({ estado: estadoPersona }) => estadoPersona === 'activo');
   const grupos = plan.grupos;
-  const dias = useMemo(() => calcularRotacion(plan, personal, permisos), [plan, personal, permisos]);
+  const minimos = useMemo(() => ({
+    ...Object.fromEntries(plan.grupos.filter((g) => g.turno && g.miembros.length).map((g) => [g.turno, 1])),
+    ...plan.minimos,
+  }), [plan.grupos, plan.minimos]);
+  const dias = useMemo(() => calcularRotacion({ ...plan, minimos }, personal, permisos), [plan, minimos, personal, permisos]);
   const diasConFaltantes = dias.filter(({ turnos: cobertura }) => cobertura.some((t) => t.presentes < t.minimo));
   const turnoValido = grupos.every((g) => !g.miembros.length || turnos.some((t) => t.id === g.turno));
-  const minimosValidos = turnos.every(({ id }) => Number.isInteger(Number(plan.minimos[id] ?? 0))
-    && Number(plan.minimos[id] ?? 0) >= 0 && Number(plan.minimos[id] ?? 0) <= 999);
+  const minimosValidos = turnos.every(({ id }) => Number.isInteger(Number(minimos[id] ?? 0))
+    && Number(minimos[id] ?? 0) >= 0 && Number(minimos[id] ?? 0) <= 999);
   const desfasesValidos = grupos.every((g) => Number.isInteger(Number(g.desfase)) && Number(g.desfase) >= 0 && Number(g.desfase) < dias.length);
-  const hayMinimo = turnos.some(({ id }) => Number(plan.minimos[id]) > 0)
-    && grupos.every((g) => !g.miembros.length || Number(plan.minimos[g.turno]) > 0);
+  const turnosSinMinimo = turnos.filter(({ id }) => grupos.some((g) => g.turno === id && g.miembros.length)
+    && !(Number(minimos[id]) > 0));
   const aviso = !dias.length ? `Indica una fecha y duración válida. El ciclo admite hasta ${MAX_CICLO} días.`
     : !grupos.some((g) => g.miembros.some((id) => activos.some((p) => p.id === id))) ? 'Agrega un grupo y asígnale personal activo.'
     : !turnoValido ? 'Selecciona el turno de cada grupo con integrantes.'
     : !desfasesValidos ? 'El inicio de descanso debe estar dentro del ciclo.'
-    : !minimosValidos || !hayMinimo ? 'Indica un mínimo de cobertura para cada turno utilizado.'
+    : !minimosValidos ? 'El mínimo de cada turno debe ser un número entero entre 0 y 999.'
+    : turnosSinMinimo.length ? `Indica un mínimo de al menos 1 en: ${turnosSinMinimo.map(({ nombre }) => nombre).join(', ')}.`
     : diasConFaltantes.length ? `Ajusta los grupos o escalona sus descansos. Faltan escoltas en ${diasConFaltantes.length} días del ciclo.` : '';
 
   const cambiar = (campo, valor) => setPlan((actual) => ({ ...actual, [campo]: valor }));
@@ -94,7 +99,7 @@ function EditorRotacion() {
     setEstado('guardando');
     try {
       const tabla = supabase.from('ajustes_sistema');
-      const valor = JSON.stringify(plan);
+      const valor = JSON.stringify({ ...plan, minimos });
       const consulta = registro
         ? tabla.update({ valor }).eq('id', registro.id).eq('updated_at', registro.updated_at)
         : tabla.insert({ clave: CLAVE, valor, categoria: 'operaciones', publico: false, editable: false });
@@ -134,7 +139,7 @@ function EditorRotacion() {
           <p className="mb-2 text-sm font-semibold">Cobertura mínima por turno</p>
           <div className="grid gap-3 sm:grid-cols-3">
             {turnos.map((turno) => <Input key={turno.id} label={turno.nombre} type="number" min="0" max="999"
-              value={plan.minimos[turno.id] ?? 0}
+              value={minimos[turno.id] ?? 0}
               onChange={(e) => cambiar('minimos', { ...plan.minimos, [turno.id]: e.target.value })} />)}
             {!turnos.length && <p>Registra turnos para configurar la cobertura.</p>}
           </div>

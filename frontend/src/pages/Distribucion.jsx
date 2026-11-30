@@ -56,6 +56,7 @@ export default function Distribucion() {
   const [filtroEstado, setFiltroEstado] = useState('todos');
   const [vista, setVista] = useState('matriz');
   const [modal, setModal] = useState(false);
+  const [confirmarRetiro, setConfirmarRetiro] = useState(false);
   const [editando, setEditando] = useState(null);
   const [formulario, setFormulario] = useState(FORM_VACIO);
   const [errores, setErrores] = useState({});
@@ -150,6 +151,7 @@ export default function Distribucion() {
 
   const abrirNuevo = () => {
     setEditando(null);
+    setConfirmarRetiro(false);
     setNuevoDestino(null);
     setFormulario({ ...FORM_VACIO, fecha_inicio: aISOFecha() });
     setErrores({});
@@ -158,6 +160,7 @@ export default function Distribucion() {
 
   const abrirEdicion = (asignacion) => {
     setEditando(asignacion);
+    setConfirmarRetiro(false);
     setNuevoDestino(null);
     setFormulario({
       escolta_id: asignacion.escolta_id || '',
@@ -243,6 +246,24 @@ export default function Distribucion() {
       toast.error('No se pudo cambiar el estado', error.message);
     }
   };
+
+  const retirarAsignacion = async () => {
+    if (!editando || guardando || !['admin', 'supervisor'].includes(role)) return;
+    setGuardando(true);
+    try {
+      await actualizar(TABLAS.asignaciones, editando.id, { estado: 'cancelada' });
+      setModal(false);
+      setConfirmarRetiro(false);
+      toast.success('Asignación retirada del calendario');
+      await cargar();
+    } catch (error) {
+      toast.error('No se pudo retirar la asignación', error.message);
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  const visibles = vista === 'lista' ? filtradas : filtradas.filter(({ estado }) => estado !== 'cancelada');
 
   const selectorEstado = (asignacion) => (
     <select
@@ -377,13 +398,13 @@ export default function Distribucion() {
 
       <Card
         title={vista === 'lista' ? 'Asignaciones por escolta' : 'Calendario semanal'}
-        subtitle={`${filtradas.length} ${filtradas.length === 1 ? 'asignación' : 'asignaciones'} visibles`}
+        subtitle={`${visibles.length} ${visibles.length === 1 ? 'asignación' : 'asignaciones'} visibles`}
       >
         {cargando ? (
           <div className="space-y-3">
             {Array.from({ length: 4 }, (_, indice) => <div key={indice} className="h-20 animate-pulse rounded-xl bg-slate-800" />)}
           </div>
-        ) : !filtradas.length ? (
+        ) : !visibles.length ? (
           <div className="rounded-2xl border border-dashed border-slate-700 bg-[#0e1217]/50 px-6 py-12 text-center">
             <CalendarRange className="mx-auto h-8 w-8 text-brand-400" aria-hidden="true" />
             <h3 className="mt-3 font-bold text-slate-100">No hay asignaciones para estos filtros</h3>
@@ -434,7 +455,7 @@ export default function Distribucion() {
             <div className="grid min-w-[900px] grid-cols-7 gap-2">
               {dias.map((dia, indice) => {
                 const iso = aISOFecha(dia);
-                const delDia = filtradas.filter((asignacion) => {
+                const delDia = visibles.filter((asignacion) => {
                   const inicio = asignacion.fecha_inicio || '';
                   const fin = asignacion.fecha_fin || inicio;
                   return inicio && inicio <= iso && iso <= fin;
@@ -473,19 +494,31 @@ export default function Distribucion() {
 
       <Modal
         open={modal}
-        onClose={() => { if (!guardandoDestino) setModal(false); }}
+        onClose={() => { if (!guardandoDestino && !guardando) setModal(false); }}
         title={editando ? 'Editar asignación' : 'Nueva asignación'}
         description="Selecciona el escolta, el destino, el turno y las fechas."
         size="lg"
         footer={
           <div className="flex flex-col gap-2 sm:flex-row-reverse">
-            <Button onClick={guardar} loading={guardando} disabled={nuevoDestino !== null} fullWidth className="sm:w-auto">
+            <Button onClick={guardar} loading={guardando} disabled={nuevoDestino !== null || confirmarRetiro} fullWidth className="sm:w-auto">
               {editando ? 'Guardar cambios' : 'Crear asignación'}
             </Button>
             <Button variant="outline" onClick={() => setModal(false)} disabled={guardando || guardandoDestino} fullWidth className="sm:w-auto">Cancelar</Button>
+            {editando && editando.estado !== 'cancelada' && ['admin', 'supervisor'].includes(role) && (
+              <Button variant={confirmarRetiro ? 'danger' : 'outline'} disabled={guardando || guardandoDestino}
+                onClick={confirmarRetiro ? retirarAsignacion : () => setConfirmarRetiro(true)} fullWidth className="sm:w-auto">
+                {confirmarRetiro ? 'Confirmar retiro' : 'Quitar del calendario'}
+              </Button>
+            )}
+            {confirmarRetiro && (
+              <Button variant="outline" disabled={guardando} onClick={() => setConfirmarRetiro(false)}>Volver a editar</Button>
+            )}
           </div>
         }
       >
+        {confirmarRetiro && <p role="status" className="mb-4 text-sm">
+          Se cancelará la asignación completa, con todas sus fechas. Podrás consultarla en la vista de lista.
+        </p>}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Select
             label="Escolta" required value={formulario.escolta_id} error={errores.escolta_id}
