@@ -119,6 +119,12 @@ function EditorRotacion() {
   return (
     <Card title="Matriz de rotación" subtitle="Planifica los descansos por grupo y revisa la cobertura de cada turno.">
       <fieldset disabled={estado === 'guardando'} className="min-w-0 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 pb-4">
+          <Button leftIcon={Save} disabled={Boolean(aviso)} loading={estado === 'guardando'} onClick={guardar}>
+            Guardar rotación
+          </Button>
+          {aviso && <p role="status" className="text-sm">{aviso}</p>}
+        </div>
         <div className="grid gap-3 sm:grid-cols-3">
           <Input label="Inicio del ciclo" type="date" value={plan.inicio} onChange={(e) => cambiar('inicio', e.target.value)} />
           <Input label="Días de trabajo" type="number" min="1" max={MAX_CICLO - 1} value={plan.trabajo} onChange={(e) => cambiar('trabajo', e.target.value)} />
@@ -195,8 +201,6 @@ function EditorRotacion() {
             </table>
           </div>
         )}
-        {aviso && <p role="status" className="text-sm">{aviso}</p>}
-        <Button leftIcon={Save} disabled={Boolean(aviso)} loading={estado === 'guardando'} onClick={guardar}>Guardar rotación</Button>
       </fieldset>
     </Card>
   );
