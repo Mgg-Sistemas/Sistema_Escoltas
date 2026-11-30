@@ -42,12 +42,31 @@ const CATEGORIAS_RESERVADAS = new Set([
   'todos', 'todos-los-equipos', 'escolta', 'escolta-vip', 'seguridad', 'seguridad-y-vigilancia', 'chofer', 'choferes-de-seguridad',
 ]);
 
+function leerCategoria(valor) {
+  if (valor?.startsWith('{')) {
+    const { label, emoji } = JSON.parse(valor);
+    return { label, emoji };
+  }
+  return { label: valor, emoji: null };
+}
+
+function validarEmoji(valor) {
+  if (valor == null || valor === '') return null;
+  const emoji = typeof valor === 'string' ? valor.trim() : '';
+  const segmentador = new Intl.Segmenter();
+  if (!emoji || emoji.length > 32 || [...segmentador.segment(emoji)].length !== 1
+    || !/[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u.test(emoji)) {
+    throw new ApiError(400, 'Selecciona o pega un solo emoji.', 'VALIDACION');
+  }
+  return emoji;
+}
+
 router.get('/categorias', asyncHandler(async (req, res) => {
   const { data, error } = await supabase.from('ajustes_sistema')
     .select('clave,valor').like('clave', PREFIJO_CATEGORIA + '%').order('valor');
   if (error) throw mapSupabaseError(error, 'No fue posible consultar las categorías.');
   return ok(res, (data ?? []).map(({ clave, valor }) => ({
-    id: clave.slice(PREFIJO_CATEGORIA.length), label: valor,
+    id: clave.slice(PREFIJO_CATEGORIA.length), ...leerCategoria(valor),
   })));
 }));
 
@@ -75,7 +94,7 @@ async function consultarNombreCategoria(nombre, excluido) {
     .select('clave,valor').like('clave', PREFIJO_CATEGORIA + '%');
   if (error) throw mapSupabaseError(error, 'No fue posible consultar las categorías.');
   const nombres = new Map(CATEGORIAS_BASE);
-  for (const { clave, valor } of data ?? []) nombres.set(clave.slice(PREFIJO_CATEGORIA.length), valor);
+  for (const { clave, valor } of data ?? []) nombres.set(clave.slice(PREFIJO_CATEGORIA.length), leerCategoria(valor).label);
   if ([...nombres].some(([id, label]) => id !== excluido && idCategoria(label) === idCategoria(nombre))) {
     throw new ApiError(409, 'Ya existe una categoría con ese nombre.', 'CONFLICTO');
   }
@@ -106,6 +125,7 @@ router.post('/categorias', requireRole('admin'), asyncHandler(async (req, res) =
 router.patch('/categorias/:id', requireRole('admin'), asyncHandler(async (req, res) => {
   const { id } = req.params;
   const nombre = validarNombreCategoria(req.body?.nombre);
+  const emoji = validarEmoji(req.body?.emoji);
   if (idCategoria(nombre) === 'todos-los-equipos' || idCategoria(nombre) === 'todos') {
     throw new ApiError(409, 'Ese nombre corresponde al filtro general de equipos.', 'CONFLICTO');
   }
@@ -115,7 +135,7 @@ router.patch('/categorias/:id', requireRole('admin'), asyncHandler(async (req, r
   }
   const { error } = await supabase.from('ajustes_sistema').upsert({
     clave: PREFIJO_CATEGORIA + id,
-    valor: nombre,
+    valor: emoji ? JSON.stringify({ label: nombre, emoji }) : nombre,
     categoria: 'categorias_personal',
     tipo: 'texto',
     publico: false,
@@ -123,7 +143,7 @@ router.patch('/categorias/:id', requireRole('admin'), asyncHandler(async (req, r
     updated_by: req.user.id,
   }, { onConflict: 'clave' });
   if (error) throw mapSupabaseError(error, 'No fue posible editar la categoría.');
-  return ok(res, { id, label: nombre });
+  return ok(res, { id, label: nombre, emoji });
 }));
 
 // Endpoint seguro atómico para vaciado de papelera protegiendo historial en el backend

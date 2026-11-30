@@ -59,6 +59,8 @@ export const CATEGORIAS_PERSONAL = [
   { id: 'chofer', label: 'Choferes de Seguridad', icon: Car, countKey: 'chofer' },
 ];
 
+const EMOJIS_EQUIPO = ['🛡️', '🚓', '🚗', '👮', '📍', '🔍', '⭐', '🎯'];
+
 const FORM_VACIO = {
   codigo: '',
   nombres: '',
@@ -107,9 +109,9 @@ export default function Escoltas() {
   const [categoriaEditando, setCategoriaEditando] = useState(null);
   const [guardandoCategoria, setGuardandoCategoria] = useState(false);
   const categorias = useMemo(() => {
-    const nombres = new Map(categoriasNuevas.map(({ id, label }) => [id, label]));
+    const nombres = new Map(categoriasNuevas.map((categoria) => [categoria.id, categoria]));
     return [
-      ...CATEGORIAS_PERSONAL.map((c) => ({ ...c, label: nombres.get(c.id) || c.label })),
+      ...CATEGORIAS_PERSONAL.map((c) => ({ ...c, ...nombres.get(c.id) })),
       ...categoriasNuevas.filter(({ id }) => !CATEGORIAS_PERSONAL.some((c) => c.id === id))
         .map((categoria) => ({ ...categoria, icon: Shield, countKey: categoria.id })),
     ];
@@ -120,7 +122,7 @@ export default function Escoltas() {
     setGuardandoCategoria(true);
     try {
       const guardada = await apiFetch('/escoltas/categorias/' + encodeURIComponent(categoriaEditando.id), {
-        method: 'PATCH', body: { nombre: categoriaEditando.nombre },
+        method: 'PATCH', body: { nombre: categoriaEditando.nombre, emoji: categoriaEditando.emoji.trim() },
       });
       setCategoriasNuevas((prev) => [...prev.filter(({ id }) => id !== guardada.id), guardada]);
       setCategoriaEditando(null);
@@ -605,7 +607,8 @@ export default function Escoltas() {
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
               }`}
             >
-              <Icono className={`h-4 w-4 ${activa ? 'text-black' : 'text-[#ff8a00]'}`} />
+              {cat.emoji ? <span aria-hidden="true" className="inline-flex h-4 w-4 items-center justify-center text-base">{cat.emoji}</span>
+                : <Icono className={`h-4 w-4 ${activa ? 'text-black' : 'text-[#ff8a00]'}`} aria-hidden="true" />}
               <span>{cat.label}</span>
               <span
                 className={`ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
@@ -620,7 +623,7 @@ export default function Escoltas() {
         {role === 'admin' && (
           <Button size="sm" variant="outline" leftIcon={Pencil} onClick={() => {
             const equipo = categorias.find(({ id }) => id === categoriaActiva && id !== 'todos') || categorias[1];
-            setCategoriaEditando({ id: equipo.id, nombre: equipo.label });
+            setCategoriaEditando({ id: equipo.id, nombre: equipo.label, emoji: equipo.emoji || '' });
           }}>Editar equipos</Button>
         )}
       </div>
@@ -706,17 +709,29 @@ export default function Escoltas() {
       <Modal open={Boolean(categoriaEditando)} title="Editar equipo"
         onClose={() => { if (!guardandoCategoria) setCategoriaEditando(null); }}
         footer={<Button onClick={renombrarCategoria} loading={guardandoCategoria}
-          disabled={!categoriaEditando?.nombre.trim()}>Guardar nombre</Button>}>
+          disabled={!categoriaEditando?.nombre.trim()}>Guardar cambios</Button>}>
         {categoriaEditando && (
           <div className="space-y-4">
             <Select label="Equipo" value={categoriaEditando.id} disabled={guardandoCategoria} onChange={(e) => {
               const equipo = categorias.find(({ id }) => id === e.target.value);
-              if (equipo) setCategoriaEditando({ id: equipo.id, nombre: equipo.label });
+              if (equipo) setCategoriaEditando({ id: equipo.id, nombre: equipo.label, emoji: equipo.emoji || '' });
             }}>
               {categorias.filter(({ id }) => id !== 'todos').map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
             </Select>
             <Input label="Nombre del equipo" maxLength={60} value={categoriaEditando.nombre} disabled={guardandoCategoria}
               onChange={(e) => setCategoriaEditando((prev) => ({ ...prev, nombre: e.target.value }))} />
+            <Input label="Emoji" placeholder="Elige o pega un emoji" maxLength={32} conservarFormato
+              value={categoriaEditando.emoji} disabled={guardandoCategoria}
+              onChange={(e) => setCategoriaEditando((prev) => ({ ...prev, emoji: e.target.value }))} />
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Emojis sugeridos">
+              {EMOJIS_EQUIPO.map((emoji) => (
+                <Button key={emoji} size="sm" variant="outline" aria-label={`Usar emoji ${emoji}`}
+                  aria-pressed={categoriaEditando.emoji === emoji} disabled={guardandoCategoria}
+                  onClick={() => setCategoriaEditando((prev) => ({ ...prev, emoji }))}>{emoji}</Button>
+              ))}
+              <Button size="sm" variant="outline" disabled={guardandoCategoria || !categoriaEditando.emoji}
+                onClick={() => setCategoriaEditando((prev) => ({ ...prev, emoji: '' }))}>Usar icono original</Button>
+            </div>
           </div>
         )}
       </Modal>
