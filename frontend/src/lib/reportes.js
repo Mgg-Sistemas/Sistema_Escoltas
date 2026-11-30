@@ -1,165 +1,144 @@
 import { MARGEN_PDF, MARGENES_TABLA_PDF, anchoUtilPdf, pdfSafe, obtenerLogoDataUrl } from './pdfLogo.js';
 
-const COLORES_TARJETAS = ['#D97706', '#166534', '#2563EB', '#7C3AED'];
-const FONDOS_TARJETAS = ['#FFFBEB', '#F0FDF4', '#EFF6FF', '#F5F3FF'];
-const BORDES_TARJETAS = ['#FDE68A', '#BBF7D0', '#BFDBFE', '#DDD6FE'];
+const COLORES = {
+  tinta: '#1e232b', gris: '#475569', naranja: '#cc5600',
+  borde: '#d6dce5', claro: '#f5f7fa', resaltado: '#fff2dc',
+};
+const FECHA = new Intl.DateTimeFormat('es-VE', { dateStyle: 'short', timeZone: 'America/Caracas' });
 
-const fecha = () =>
-  new Intl.DateTimeFormat('es-VE', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: 'America/Caracas',
-  }).format(new Date());
+function escribir(pdf, valor, x, y, { tamano = 10, color = COLORES.tinta, negrita = false, align = 'left' } = {}) {
+  pdf.setFont('helvetica', negrita ? 'bold' : 'normal');
+  pdf.setFontSize(tamano);
+  pdf.setTextColor(color);
+  pdf.text(Array.isArray(valor) ? valor : pdfSafe(valor), x, y, { align });
+}
 
-export async function generarPdf({ titulo, columnas, filas, tarjetas = [], firmas = [] }) {
-  const [{ jsPDF }, { default: autoTable }, logoDataUrl] = await Promise.all([
-    import('jspdf'),
-    import('jspdf-autotable'),
-    obtenerLogoDataUrl(),
-  ]);
+function tarjetasResumen(pdf, tarjetas, ancho, y) {
+  const x = MARGEN_PDF;
+  const maxColumnas = Math.min(3, tarjetas.length);
+  const anchoTarjeta = (ancho - (maxColumnas - 1) * 10) / maxColumnas;
 
-  const pdf = new jsPDF({
-    unit: 'pt',
-    format: 'letter',
-    orientation: columnas.length > 6 ? 'landscape' : 'portrait',
-  });
-
-  const ancho = pdf.internal.pageSize.getWidth();
-  const alto = pdf.internal.pageSize.getHeight();
-  const margen = MARGEN_PDF; // 56.7 pt (2 cm estrictos según regla GT)
-  const disponible = anchoUtilPdf(ancho);
-
-  pdf.setProperties({ title: titulo, author: 'SISTEMA ESCOLTAS' });
-
-  // Encabezado institucional estilo Golden Touch con colores del sistema
-  const headerY = margen;
-  const altoLogo = 46;
-  const anchoLogo = 46;
-
-  if (logoDataUrl) {
-    try {
-      pdf.addImage(logoDataUrl, 'PNG', margen, headerY, anchoLogo, altoLogo);
-    } catch {}
-  }
-
-  const textoX = logoDataUrl ? margen + anchoLogo + 14 : margen;
-  const textoAncho = disponible - (logoDataUrl ? anchoLogo + 14 : 0);
-
-  // Subtítulo institucional con naranja de marca
-  pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(8.5);
-  pdf.setTextColor('#FF8A00');
-  pdf.text('SISTEMA ESCOLTAS  ·  SEGURIDAD Y VIGILANCIA', textoX, headerY + 11);
-
-  // Título principal del documento
-  pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(16);
-  pdf.setTextColor('#1E232B');
-  pdf.text(pdfSafe(titulo), textoX, headerY + 28, { maxWidth: textoAncho });
-
-  // Fecha y carácter oficial
-  pdf.setFont('helvetica', 'normal');
-  pdf.setFontSize(8.5);
-  pdf.setTextColor('#64748B');
-  pdf.text(`Emitido el ${fecha()}  ·  Documento Oficial`, textoX, headerY + 42);
-
-  // Línea divisoria naranja (acento GT)
-  const separadorY = headerY + 54;
-  pdf.setDrawColor('#FF8A00');
-  pdf.setLineWidth(1.5);
-  pdf.line(margen, separadorY, ancho - margen, separadorY);
-
-  let siguienteY = separadorY + 16;
-
-  // Tarjetas KPI / Indicadores clave
-  if (tarjetas && tarjetas.length > 0) {
-    const anchoTarjeta = (disponible - (tarjetas.length - 1) * 10) / tarjetas.length;
-    const altoTarjeta = 44;
-    tarjetas.forEach(([etiqueta, valor], i) => {
-      const x = margen + i * (anchoTarjeta + 10);
-      const colorTexto = COLORES_TARJETAS[i % COLORES_TARJETAS.length];
-      const fondo = FONDOS_TARJETAS[i % FONDOS_TARJETAS.length];
-      const borde = BORDES_TARJETAS[i % BORDES_TARJETAS.length];
-
-      pdf.setFillColor(fondo);
-      pdf.setDrawColor(borde);
-      pdf.setLineWidth(0.75);
-      pdf.roundedRect(x, siguienteY, anchoTarjeta, altoTarjeta, 6, 6, 'FD');
-
+  for (let inicio = 0; inicio < tarjetas.length; inicio += maxColumnas) {
+    const fila = tarjetas.slice(inicio, inicio + maxColumnas).map(([etiqueta, valor]) => {
       pdf.setFont('helvetica', 'bold');
       pdf.setFontSize(8);
-      pdf.setTextColor('#64748B');
-      pdf.text(pdfSafe(etiqueta), x + 10, siguienteY + 16);
-
+      const etiquetas = pdf.splitTextToSize(pdfSafe(etiqueta), anchoTarjeta - 20);
       pdf.setFontSize(12);
-      pdf.setTextColor(colorTexto);
-      pdf.text(pdfSafe(valor), x + 10, siguienteY + 34, { maxWidth: anchoTarjeta - 20 });
+      const valores = (Array.isArray(valor) ? valor : [valor])
+        .flatMap((dato) => pdf.splitTextToSize(pdfSafe(dato) || '-', anchoTarjeta - 20));
+      return { etiquetas, valores };
     });
-    siguienteY += altoTarjeta + 16;
+    const alto = Math.max(...fila.map(({ etiquetas, valores }) => 22 + etiquetas.length * 10 + valores.length * 14));
+    fila.forEach(({ etiquetas, valores }, indice) => {
+      const izq = x + indice * (anchoTarjeta + 10);
+      const destacada = inicio + indice === 0;
+      pdf.setFillColor(destacada ? COLORES.resaltado : COLORES.claro);
+      pdf.setDrawColor(destacada ? '#f4ce92' : COLORES.borde);
+      pdf.roundedRect(izq, y, anchoTarjeta, alto, 6, 6, 'FD');
+      escribir(pdf, etiquetas, izq + 10, y + 15, { tamano: 8, negrita: true, color: COLORES.gris });
+      escribir(pdf, valores, izq + 10, y + 18 + etiquetas.length * 10, { tamano: 12, negrita: true,
+        color: destacada ? COLORES.naranja : COLORES.tinta });
+    });
+    y += alto + 10;
   }
+  return y + 8;
+}
 
-  // Tabla principal con márgenes y diseño GT
-  autoTable(pdf, {
-    startY: siguienteY,
-    margin: MARGENES_TABLA_PDF,
-    head: [columnas.map(pdfSafe)],
-    body: filas.map((fila) => fila.map(pdfSafe)),
-    rowPageBreak: 'avoid',
-    styles: {
-      font: 'helvetica',
-      fontSize: 8.5,
-      cellPadding: 6,
-      overflow: 'linebreak',
-      textColor: '#1E293B',
-      lineColor: '#E2E8F0',
-      lineWidth: 0.5,
-    },
-    headStyles: {
-      fillColor: '#1E232B',
-      textColor: '#FFFFFF',
-      fontStyle: 'bold',
-      fontSize: 8.5,
-      halign: 'left',
-    },
-    alternateRowStyles: {
-      fillColor: '#F8FAFC',
-    },
-  });
+export async function generarPdf({ titulo, columnas, filas = [], tarjetas = [], firmas = [], secciones = [] }) {
+  const [{ jsPDF }, { default: autoTable }, logo] = await Promise.all([
+    import('jspdf'), import('jspdf-autotable'), obtenerLogoDataUrl(),
+  ]);
+  const pdf = new jsPDF({ unit: 'pt', format: 'letter', compress: true,
+    orientation: columnas.length > 6 ? 'landscape' : 'portrait' });
+  const ancho = pdf.internal.pageSize.getWidth();
+  const alto = pdf.internal.pageSize.getHeight();
+  const x = MARGEN_PDF;
+  const util = anchoUtilPdf(ancho);
+  const derecha = ancho - x;
+  pdf.setProperties({ title: titulo, author: 'SISTEMA ESCOLTAS' });
 
-  // Firmas de validación
-  if (firmas && firmas.length > 0) {
-    let y = pdf.lastAutoTable.finalY + 36;
-    if (y > alto - margen - 60) {
-      pdf.addPage();
-      y = margen + 40;
+  let textoX = x;
+  if (logo) {
+    try {
+      pdf.addImage(logo, 'PNG', x, x, 46, 46, 'logo-escoltas');
+      textoX += 58;
+    } catch { /* El texto institucional se conserva si el logo falla. */ }
+  }
+  escribir(pdf, 'ESCOLTAS · SEGURIDAD Y VIGILANCIA', textoX, x + 13,
+    { tamano: 10, color: COLORES.naranja, negrita: true });
+  pdf.setFontSize(20);
+  const tituloLineas = pdf.splitTextToSize(pdfSafe(titulo), derecha - textoX);
+  escribir(pdf, tituloLineas, textoX, x + 36, { tamano: 20, negrita: true });
+  const fechaY = x + 36 + tituloLineas.length * 13;
+  escribir(pdf, 'Emitido ' + FECHA.format(new Date()), textoX, fechaY, { tamano: 8, color: COLORES.gris });
+  pdf.setDrawColor(COLORES.naranja);
+  pdf.setLineWidth(1.5);
+  pdf.line(x, fechaY + 10, derecha, fechaY + 10);
+  pdf.setLineWidth(0.7);
+
+  let y = tarjetas.length ? tarjetasResumen(pdf, tarjetas, util, fechaY + 26) : fechaY + 26;
+  const dibujarTabla = (datos, inicio) => {
+    autoTable(pdf, {
+      startY: inicio,
+      margin: MARGENES_TABLA_PDF,
+      head: [columnas.map(pdfSafe)],
+      body: datos.map((fila) => fila.map(pdfSafe)),
+      rowPageBreak: 'avoid',
+      styles: { font: 'helvetica', fontSize: 9, cellPadding: 6, overflow: 'linebreak',
+        textColor: COLORES.tinta, lineColor: COLORES.borde, lineWidth: 0.4 },
+      headStyles: { fillColor: COLORES.tinta, textColor: '#ffffff', fontStyle: 'bold', halign: 'left' },
+      alternateRowStyles: { fillColor: COLORES.claro },
+    });
+    return pdf.lastAutoTable.finalY;
+  };
+
+  if (secciones.length) {
+    for (const seccion of secciones) {
+      pdf.setFontSize(11);
+      const encabezado = pdf.splitTextToSize(pdfSafe(seccion.titulo), util - 24);
+      pdf.setFontSize(9);
+      const detalle = seccion.detalle ? pdf.splitTextToSize(pdfSafe(seccion.detalle), util - 24) : [];
+      const altura = 13 + encabezado.length * 13 + detalle.length * 11;
+      if (y + altura + 72 > alto - x) {
+        pdf.addPage();
+        y = x;
+      }
+      pdf.setFillColor(COLORES.claro);
+      pdf.setDrawColor(COLORES.borde);
+      pdf.roundedRect(x, y, util, altura, 6, 6, 'FD');
+      pdf.setFillColor(COLORES.naranja);
+      pdf.roundedRect(x, y, 3, altura, 1.5, 1.5, 'F');
+      escribir(pdf, encabezado, x + 12, y + 14, { tamano: 11, negrita: true });
+      if (detalle.length) escribir(pdf, detalle, x + 12, y + 14 + encabezado.length * 13, { tamano: 9, color: COLORES.gris });
+      y = dibujarTabla(seccion.filas, y + altura + 7) + 16;
     }
-    const anchoFirma = (disponible - (firmas.length - 1) * 20) / firmas.length;
-    pdf.setDrawColor('#94A3B8');
-    pdf.setLineWidth(0.75);
-    pdf.setTextColor('#334155');
-    pdf.setFont('helvetica', 'normal');
-    pdf.setFontSize(8.5);
+  } else {
+    y = dibujarTabla(filas, y);
+  }
+
+  if (firmas.length) {
+    let firmaY = Math.max(alto - x - 50, y + 34);
+    if (firmaY + 14 > alto - x - 20) {
+      pdf.addPage();
+      firmaY = alto - x - 50;
+    }
+    const anchoFirma = (util - (firmas.length - 1) * 24) / firmas.length;
+    pdf.setDrawColor(COLORES.gris);
     firmas.forEach((firma, indice) => {
-      const x = margen + indice * (anchoFirma + 20);
-      pdf.line(x, y, x + anchoFirma, y);
-      pdf.text(pdfSafe(firma), x + anchoFirma / 2, y + 14, { align: 'center' });
+      const inicio = x + indice * (anchoFirma + 24) + anchoFirma * 0.15;
+      const fin = inicio + anchoFirma * 0.7;
+      pdf.line(inicio, firmaY, fin, firmaY);
+      escribir(pdf, firma, (inicio + fin) / 2, firmaY + 14, { tamano: 9, color: COLORES.gris, align: 'center' });
     });
   }
 
-  // Pie de página estricto de 2 cm en todas las páginas
-  const totalPaginas = pdf.getNumberOfPages();
-  for (let i = 1; i <= totalPaginas; i++) {
+  const paginas = pdf.getNumberOfPages();
+  for (let i = 1; i <= paginas; i++) {
     pdf.setPage(i);
-    const pieY = alto - margen;
-    pdf.setDrawColor('#E2E8F0');
-    pdf.setLineWidth(0.75);
-    pdf.line(margen, pieY, ancho - margen, pieY);
-
-    pdf.setFont('helvetica', 'normal');
-    pdf.setFontSize(7.5);
-    pdf.setTextColor('#64748B');
-    pdf.text('SISTEMA ESCOLTAS  ·  SEGURIDAD Y VIGILANCIA  |  Documento Oficial', margen, pieY + 12);
-    pdf.text(`Página ${i} de ${totalPaginas}`, ancho - margen, pieY + 12, { align: 'right' });
+    pdf.setDrawColor(COLORES.borde);
+    pdf.line(x, alto - x - 13, derecha, alto - x - 13);
+    escribir(pdf, 'SISTEMA ESCOLTAS', x, alto - x, { tamano: 8, color: COLORES.gris });
+    escribir(pdf, i + ' / ' + paginas, derecha, alto - x, { tamano: 8, color: COLORES.gris, align: 'right' });
   }
 
   return pdf;
