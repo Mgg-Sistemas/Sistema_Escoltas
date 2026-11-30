@@ -13,25 +13,48 @@ function escribir(pdf, valor, x, y, { tamano = 10, color = COLORES.tinta, negrit
   pdf.text(Array.isArray(valor) ? valor : pdfSafe(valor), x, y, { align });
 }
 
-function tarjetasResumen(pdf, tarjetas, ancho, y) {
-  const x = MARGEN_PDF;
-  const maxColumnas = Math.min(3, tarjetas.length);
-  const anchoTarjeta = (ancho - (maxColumnas - 1) * 10) / maxColumnas;
+function medirTarjeta(pdf, [etiqueta, valor], ancho) {
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8);
+  const etiquetas = pdf.splitTextToSize(pdfSafe(etiqueta), ancho - 20);
+  pdf.setFontSize(12);
+  const valores = (Array.isArray(valor) ? valor : [valor])
+    .flatMap((dato) => pdf.splitTextToSize(pdfSafe(dato) || '-', ancho - 20));
+  return { etiquetas, valores };
+}
 
-  for (let inicio = 0; inicio < tarjetas.length; inicio += maxColumnas) {
-    const fila = tarjetas.slice(inicio, inicio + maxColumnas).map(([etiqueta, valor]) => {
-      pdf.setFont('helvetica', 'bold');
-      pdf.setFontSize(8);
-      const etiquetas = pdf.splitTextToSize(pdfSafe(etiqueta), anchoTarjeta - 20);
-      pdf.setFontSize(12);
-      const valores = (Array.isArray(valor) ? valor : [valor])
-        .flatMap((dato) => pdf.splitTextToSize(pdfSafe(dato) || '-', anchoTarjeta - 20));
-      return { etiquetas, valores };
-    });
-    const alto = Math.max(...fila.map(({ etiquetas, valores }) => 22 + etiquetas.length * 10 + valores.length * 14));
-    fila.forEach(({ etiquetas, valores }, indice) => {
-      const izq = x + indice * (anchoTarjeta + 10);
-      const destacada = inicio + indice === 0;
+function tarjetasResumen(pdf, tarjetas, ancho, y) {
+  const margen = MARGEN_PDF;
+  const espacio = 10;
+  const maxColumnas = Math.min(3, tarjetas.length);
+  const anchoCompacto = (ancho - (maxColumnas - 1) * espacio) / maxColumnas;
+  const filas = [];
+  let compactas = [];
+
+  tarjetas.forEach((tarjeta, indice) => {
+    const { etiquetas, valores } = medirTarjeta(pdf, tarjeta, anchoCompacto);
+    const necesitaAncho = etiquetas.length > 1 || (!Array.isArray(tarjeta[1]) && valores.length > 2);
+    if (necesitaAncho) {
+      if (compactas.length) filas.push(compactas);
+      filas.push([{ tarjeta, indice }]);
+      compactas = [];
+    } else {
+      compactas.push({ tarjeta, indice });
+      if (compactas.length === maxColumnas) {
+        filas.push(compactas);
+        compactas = [];
+      }
+    }
+  });
+  if (compactas.length) filas.push(compactas);
+
+  for (const fila of filas) {
+    const anchoTarjeta = (ancho - (fila.length - 1) * espacio) / fila.length;
+    const medidas = fila.map(({ tarjeta }) => medirTarjeta(pdf, tarjeta, anchoTarjeta));
+    const alto = Math.max(...medidas.map(({ etiquetas, valores }) => 22 + etiquetas.length * 10 + valores.length * 14));
+    medidas.forEach(({ etiquetas, valores }, columna) => {
+      const izq = margen + columna * (anchoTarjeta + espacio);
+      const destacada = fila[columna].indice === 0;
       pdf.setFillColor(destacada ? COLORES.resaltado : COLORES.claro);
       pdf.setDrawColor(destacada ? '#f4ce92' : COLORES.borde);
       pdf.roundedRect(izq, y, anchoTarjeta, alto, 6, 6, 'FD');
@@ -39,7 +62,7 @@ function tarjetasResumen(pdf, tarjetas, ancho, y) {
       escribir(pdf, valores, izq + 10, y + 18 + etiquetas.length * 10, { tamano: 12, negrita: true,
         color: destacada ? COLORES.naranja : COLORES.tinta });
     });
-    y += alto + 10;
+    y += alto + espacio;
   }
   return y + 8;
 }
