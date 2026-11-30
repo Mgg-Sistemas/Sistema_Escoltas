@@ -6,7 +6,6 @@ import {
   CalendarDays,
   CalendarRange,
   Filter,
-  List,
   Pencil,
   Plus,
   Search,
@@ -17,14 +16,13 @@ import {
   Button,
   Card,
   Field,
-  HelpTip,
   Input,
   Modal,
   Select,
   useToast,
 } from '../components/ui.jsx';
-import { actualizar, crear, aISOFecha, diasDeSemana, formatearFecha, listar, nombreCompleto, TABLAS } from '../lib/data.js';
-import { DIAS_SEMANA, estadoLabel, estadoTone, OPCIONES_ESTADO_ASIGNACION } from '../lib/constants.js';
+import { actualizar, crear, aISOFecha, formatearFecha, listar, nombreCompleto, TABLAS } from '../lib/data.js';
+import { estadoLabel, estadoTone, OPCIONES_ESTADO_ASIGNACION } from '../lib/constants.js';
 
 const FORM_VACIO = {
   escolta_id: '',
@@ -52,33 +50,13 @@ export default function Distribucion({ alCambiarReporte }) {
   const [busqueda, setBusqueda] = useState('');
   const [filtroEscolta, setFiltroEscolta] = useState('todos');
   const [filtroEstado, setFiltroEstado] = useState('todos');
-  const [vista, setVista] = useState('matriz');
   const [modal, setModal] = useState(false);
   const [confirmarRetiro, setConfirmarRetiro] = useState(false);
   const [editando, setEditando] = useState(null);
   const [formulario, setFormulario] = useState(FORM_VACIO);
   const [errores, setErrores] = useState({});
   const [guardando, setGuardando] = useState(false);
-  const [mostrarMatrizMobile, setMostrarMatrizMobile] = useState(false);
-
-  // Matriz interactiva de turnos y descansos en el módulo de distribución
-  const [turnosMatriz, setTurnosMatriz] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('escoltas_turnos_matriz')) || {};
-    } catch {
-      return {};
-    }
-  });
-
-  const alternarTurno = (clave, actual) => {
-    const orden = { D: 'N', N: 'L', L: 'D' };
-    const nuevo = orden[actual] || 'D';
-    setTurnosMatriz((prev) => {
-      const act = { ...prev, [clave]: nuevo };
-      localStorage.setItem('escoltas_turnos_matriz', JSON.stringify(act));
-      return act;
-    });
-  };
+  const [mostrarAsignacionesMobile, setMostrarAsignacionesMobile] = useState(false);
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -145,7 +123,6 @@ export default function Distribucion({ alCambiarReporte }) {
     }));
   }, [filtradas, mapas]);
 
-  const dias = useMemo(() => diasDeSemana(), []);
 
   const abrirNuevo = () => {
     setEditando(null);
@@ -252,7 +229,7 @@ export default function Distribucion({ alCambiarReporte }) {
       await actualizar(TABLAS.asignaciones, editando.id, { estado: 'cancelada' });
       setModal(false);
       setConfirmarRetiro(false);
-      toast.success('Asignación retirada del calendario');
+      toast.success('Asignación cancelada');
       await cargar();
     } catch (error) {
       toast.error('No se pudo retirar la asignación', error.message);
@@ -261,7 +238,6 @@ export default function Distribucion({ alCambiarReporte }) {
     }
   };
 
-  const visibles = vista === 'lista' ? filtradas : filtradas.filter(({ estado }) => estado !== 'cancelada');
 
   const selectorEstado = (asignacion) => (
     <select
@@ -306,22 +282,22 @@ export default function Distribucion({ alCambiarReporte }) {
           </div>
         </div>
 
-        {/* Botón para desplegar matriz y filtros bajo demanda en teléfonos */}
+        {/* Botón para desplegar asignaciones y filtros bajo demanda en teléfonos */}
         <button
           type="button"
-          onClick={() => setMostrarMatrizMobile((prev) => !prev)}
+          onClick={() => setMostrarAsignacionesMobile((prev) => !prev)}
           className="w-full flex items-center justify-between p-3.5 rounded-xl border border-slate-800 bg-[#14171c] hover:bg-slate-800/80 text-xs font-bold text-slate-200 shadow-sm transition-all"
         >
           <span className="flex items-center gap-2">
             <CalendarDays className="h-4 w-4 text-[#ff8a00]" />
-            {mostrarMatrizMobile ? 'Ocultar matriz de distribución' : `Ver matriz semanal y filtros (${filtradas.length})`}
+            {mostrarAsignacionesMobile ? 'Ocultar asignaciones' : `Ver asignaciones (${filtradas.length})`}
           </span>
-          <span className="text-slate-400 font-mono text-xs">{mostrarMatrizMobile ? '▲ Ocultar' : '▼ Expandir'}</span>
+          <span className="text-slate-400 font-mono text-xs">{mostrarAsignacionesMobile ? '▲ Ocultar' : '▼ Expandir'}</span>
         </button>
       </div>
 
       {/* Contenedor completo: visible en desktop (md:block) o bajo demanda en móvil */}
-      <div className={mostrarMatrizMobile ? 'space-y-6 block' : (telefono ? 'hidden' : 'hidden md:block') + ' space-y-6'}>
+      <div className={mostrarAsignacionesMobile ? 'space-y-6 block' : (telefono ? 'hidden' : 'hidden md:block') + ' space-y-6'}>
         <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h2 className="text-xl font-bold text-slate-100">Distribución</h2>
@@ -332,9 +308,8 @@ export default function Distribucion({ alCambiarReporte }) {
         </header>
 
       <Card
-        title="Filtros y vista"
+        title="Filtros de asignaciones"
         subtitle="Encuentra una asignación rápidamente"
-        actions={<HelpTip title="Vista semanal">Muestra las asignaciones que solapan con la semana actual (lunes a domingo). Usa la lista para ver todo el historial.</HelpTip>}
       >
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <div className="relative xl:col-span-2">
@@ -377,33 +352,17 @@ export default function Distribucion({ alCambiarReporte }) {
             </select>
           </div>
         </div>
-        <div className="mt-4 flex inline-flex rounded-xl border border-slate-800 bg-slate-900/80 p-1" role="group" aria-label="Cambiar vista">
-          <button
-            type="button"
-            onClick={() => setVista('lista')}
-            className={`inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors ${vista === 'lista' ? 'bg-slate-800 text-brand-400 shadow-sm' : 'text-slate-400'}`}
-          >
-            <List className="h-4 w-4" aria-hidden="true" /> Lista
-          </button>
-          <button
-            type="button"
-            onClick={() => setVista('semana')}
-            className={`inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors ${vista === 'semana' ? 'bg-slate-800 text-brand-400 shadow-sm' : 'text-slate-400'}`}
-          >
-            <CalendarDays className="h-4 w-4" aria-hidden="true" /> Semana actual
-          </button>
-        </div>
       </Card>
 
       <Card
-        title={vista === 'lista' ? 'Asignaciones por escolta' : 'Calendario semanal'}
-        subtitle={`${visibles.length} ${visibles.length === 1 ? 'asignación' : 'asignaciones'} visibles`}
+        title="Asignaciones por escolta"
+        subtitle={`${filtradas.length} ${filtradas.length === 1 ? 'asignación' : 'asignaciones'} visibles`}
       >
         {cargando ? (
           <div className="space-y-3">
             {Array.from({ length: 4 }, (_, indice) => <div key={indice} className="h-20 animate-pulse rounded-xl bg-slate-800" />)}
           </div>
-        ) : !visibles.length ? (
+        ) : !filtradas.length ? (
           <div className="rounded-2xl border border-dashed border-slate-700 bg-[#0e1217]/50 px-6 py-12 text-center">
             <CalendarRange className="mx-auto h-8 w-8 text-brand-400" aria-hidden="true" />
             <h3 className="mt-3 font-bold text-slate-100">No hay asignaciones para estos filtros</h3>
@@ -412,7 +371,7 @@ export default function Distribucion({ alCambiarReporte }) {
             </p>
             <Button className="mt-5" leftIcon={Plus} onClick={abrirNuevo}>Nueva asignación</Button>
           </div>
-        ) : vista === 'lista' ? (
+        ) : (
           <div className="space-y-4">
             {agrupadas.map((grupo) => (
               <div key={grupo.id} className="rounded-2xl border border-slate-800 bg-[#161b22]/70 p-4">
@@ -449,44 +408,6 @@ export default function Distribucion({ alCambiarReporte }) {
               </div>
             ))}
           </div>
-        ) : (
-          <div className="scrollbar-thin overflow-x-auto">
-            <div className="grid min-w-[900px] grid-cols-7 gap-2">
-              {dias.map((dia, indice) => {
-                const iso = aISOFecha(dia);
-                const delDia = visibles.filter((asignacion) => {
-                  const inicio = asignacion.fecha_inicio || '';
-                  const fin = asignacion.fecha_fin || inicio;
-                  return inicio && inicio <= iso && iso <= fin;
-                });
-                return (
-                  <div key={iso} className="min-h-56 rounded-xl border border-slate-800 bg-[#0e1217]/60 p-2">
-                    <div className="mb-2 rounded-lg border border-slate-800 bg-slate-900 px-2 py-2 text-center">
-                      <p className="text-xs font-bold text-slate-400">{DIAS_SEMANA[indice]}</p>
-                      <p className="text-lg font-extrabold text-slate-100">{dia.getDate()}</p>
-                    </div>
-                    <div className="space-y-2">
-                      {delDia.length ? delDia.map((asignacion) => (
-                        <button
-                          key={asignacion.id}
-                          type="button"
-                          onClick={() => abrirEdicion(asignacion)}
-                          className="w-full rounded-lg border border-brand-500/30 bg-brand-950/40 p-2 text-left transition-colors hover:bg-brand-900/50"
-                        >
-                          <p className="truncate text-xs font-bold text-brand-300">{nombreCompleto(mapas.escoltas[asignacion.escolta_id])}</p>
-                          <p className="mt-0.5 truncate text-[11px] text-brand-400">{nombreTurno(mapas.turnos[asignacion.turno_id])}</p>
-                          <p className="mt-1 truncate text-[11px] text-slate-400">{nombreCliente(mapas.clientes[asignacion.cliente_id])}</p>
-                        </button>
-                      )) : (
-                        <p className="py-4 text-center text-[11px] text-slate-500">Sin cobertura</p>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            <p className="mt-3 text-xs text-slate-500">Semana del {formatearFecha(dias[0])} al {formatearFecha(dias[6])}. Toca una asignación para editarla.</p>
-          </div>
         )}
       </Card>
       </div>
@@ -506,7 +427,7 @@ export default function Distribucion({ alCambiarReporte }) {
             {editando && editando.estado !== 'cancelada' && ['admin', 'supervisor'].includes(role) && (
               <Button variant={confirmarRetiro ? 'danger' : 'outline'} disabled={guardando || guardandoDestino}
                 onClick={confirmarRetiro ? retirarAsignacion : () => setConfirmarRetiro(true)} fullWidth className="sm:w-auto">
-                {confirmarRetiro ? 'Confirmar retiro' : 'Quitar del calendario'}
+                {confirmarRetiro ? 'Confirmar cancelación' : 'Cancelar asignación'}
               </Button>
             )}
             {confirmarRetiro && (
@@ -516,7 +437,7 @@ export default function Distribucion({ alCambiarReporte }) {
         }
       >
         {confirmarRetiro && <p role="status" className="mb-4 text-sm">
-          Se cancelará la asignación completa, con todas sus fechas. Podrás consultarla en la vista de lista.
+          Se cancelará la asignación completa, con todas sus fechas. Podrás consultarla en el historial de asignaciones.
         </p>}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Select

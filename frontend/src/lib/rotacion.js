@@ -2,6 +2,16 @@ const DIA_MS = 86_400_000;
 export const CLAVE_ROTACION = 'rotacion_operativa_v1';
 export const MAX_CICLO = 90;
 
+export function leerRotacion(valor) {
+  if (!valor) return { activa: null, borrador: null };
+  const datos = JSON.parse(valor);
+  if (Array.isArray(datos?.grupos) && datos.minimos) return { activa: datos, borrador: null };
+  if (datos?.version === 2 && (datos.activa || datos.borrador)) {
+    return { activa: datos.activa, borrador: datos.borrador };
+  }
+  throw new Error('Formato de rotación inválido.');
+}
+
 export function fechaRotacion(inicio, dia) {
   return new Date(Date.parse(inicio + 'T00:00:00Z') + dia * DIA_MS).toISOString().slice(0, 10);
 }

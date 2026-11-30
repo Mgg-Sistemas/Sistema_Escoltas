@@ -3,7 +3,7 @@ import { CalendarRange, Plus, Save } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { listar, nombreCompleto, TABLAS } from '../lib/data.js';
 import { supabase } from '../lib/supabase.js';
-import { calcularRotacion, CLAVE_ROTACION, MAX_CICLO } from '../lib/rotacion.js';
+import { calcularRotacion, CLAVE_ROTACION, leerRotacion, MAX_CICLO } from '../lib/rotacion.js';
 import { Button, Card, Input, Select, useToast } from './ui.jsx';
 
 const fechaLocal = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Caracas' }).format(new Date());
@@ -31,6 +31,7 @@ function EditorRotacion({ alGuardar }) {
   const toast = useToast();
   const [plan, setPlan] = useState(planInicial);
   const [registro, setRegistro] = useState(null);
+  const [guardada, setGuardada] = useState(() => leerRotacion(null));
   const [personal, setPersonal] = useState([]);
   const [turnos, setTurnos] = useState([]);
   const [permisos, setPermisos] = useState([]);
@@ -46,9 +47,9 @@ function EditorRotacion({ alGuardar }) {
     ]).then(([filas, personas, horarios, ausencias]) => {
       if (!vigente) return;
       if (filas[0]) {
-        const guardado = JSON.parse(filas[0].valor);
-        if (!Array.isArray(guardado?.grupos) || !guardado.minimos) throw Error();
-        setPlan(guardado);
+        const guardado = leerRotacion(filas[0].valor);
+        setGuardada(guardado);
+        setPlan(guardado.borrador || guardado.activa || planInicial());
         setRegistro(filas[0]);
       }
       setPersonal(personas);
@@ -96,12 +97,16 @@ function EditorRotacion({ alGuardar }) {
     }));
   };
 
-  const guardar = async () => {
-    if (aviso || estado !== 'listo') return;
+  const guardar = async (comoBorrador = false) => {
+    if (estado !== 'listo' || (!comoBorrador && aviso)) return;
     setEstado('guardando');
     try {
       const tabla = supabase.from('ajustes_sistema');
-      const valor = JSON.stringify({ ...plan, minimos });
+      const propuesta = { ...plan, minimos };
+      const siguiente = comoBorrador
+        ? { activa: guardada.activa, borrador: propuesta }
+        : { activa: propuesta, borrador: null };
+      const valor = JSON.stringify({ version: 2, ...siguiente });
       const consulta = registro
         ? tabla.update({ valor }).eq('id', registro.id).eq('updated_at', registro.updated_at)
         : tabla.insert({ clave: CLAVE_ROTACION, valor, categoria: 'operaciones', publico: false, editable: false });
@@ -109,8 +114,9 @@ function EditorRotacion({ alGuardar }) {
       if (error) throw error;
       if (!data) throw Error('El plan cambió en otra sesión. Vuelve a abrir la matriz.');
       setRegistro(data);
-      alGuardar?.(JSON.parse(valor));
-      toast.success('Rotación guardada');
+      setGuardada(siguiente);
+      if (!comoBorrador) alGuardar?.(siguiente.activa);
+      toast.success(comoBorrador ? 'Borrador guardado' : 'Rotación activada');
     } catch (error) {
       toast.error('No se pudo guardar la rotación', error.code === '23505'
         ? 'El plan ya fue creado en otra sesión. Vuelve a abrir la matriz.' : error.message);
@@ -128,10 +134,14 @@ function EditorRotacion({ alGuardar }) {
     <Card title="Matriz de rotación" subtitle="Planifica los descansos por grupo y revisa la cobertura de cada turno.">
       <fieldset disabled={estado === 'guardando'} className="min-w-0 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 pb-4">
-          <Button leftIcon={Save} disabled={Boolean(aviso)} loading={estado === 'guardando'} onClick={guardar}>
-            Guardar rotación
+          <Button leftIcon={Save} disabled={Boolean(aviso)} loading={estado === 'guardando'} onClick={() => guardar()}>
+            Activar rotación
           </Button>
-          {aviso && <p role="status" className="text-sm">{aviso}</p>}
+          <Button variant="outline" disabled={estado === 'guardando'} onClick={() => guardar(true)}>
+            Guardar borrador
+          </Button>
+          {guardada.borrador && <span className="text-sm text-slate-400">Hay un borrador guardado</span>}
+          {aviso && <p role="status" className="w-full text-sm">{aviso}</p>}
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
           <Input label="Inicio del ciclo" type="date" value={plan.inicio} onChange={(e) => cambiar('inicio', e.target.value)} />

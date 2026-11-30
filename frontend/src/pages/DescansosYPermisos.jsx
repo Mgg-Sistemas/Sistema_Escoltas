@@ -4,7 +4,7 @@ import MatrizRotacion from '../components/MatrizRotacion.jsx';
 import ReporteModulo from '../components/ReporteModulo.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { listar } from '../lib/data.js';
-import { CLAVE_ROTACION } from '../lib/rotacion.js';
+import { CLAVE_ROTACION, leerRotacion } from '../lib/rotacion.js';
 import Distribucion from './Distribucion.jsx';
 import Permisos from './Permisos.jsx';
 
@@ -31,7 +31,7 @@ export default function DescansosYPermisos() {
     if (role !== 'admin' || !verPermisos) return;
     let vigente = true;
     listar('ajustes_sistema', { select: 'valor', filtros: { clave: CLAVE_ROTACION } })
-      .then(([fila]) => { if (vigente && fila?.valor) setRotacion(JSON.parse(fila.valor)); })
+      .then(([fila]) => { if (vigente && fila?.valor) setRotacion(leerRotacion(fila.valor).activa); })
       .catch(() => {});
     return () => { vigente = false; };
   }, [role, verPermisos]);
