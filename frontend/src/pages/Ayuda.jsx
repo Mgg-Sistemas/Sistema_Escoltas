@@ -36,7 +36,7 @@ const GUIA = [
   },
   {
     titulo: 'Marcar entrada o salida',
-    modulo: 'asistencias', ruta: '/asistencias', destino: 'Asistencias',
+    modulo: 'asistencias', ruta: '/permisos?vista=asistencias', destino: 'Asistencias',
     pasos: [
       'Elige la fecha y busca la asignación. Pulsa «Entrada» cuando inicie la guardia.',
       'Pulsa «Salida» al terminar. Revisa que el sistema muestre ambas horas y el total.',

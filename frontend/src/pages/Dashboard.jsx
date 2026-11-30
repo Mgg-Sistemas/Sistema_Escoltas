@@ -142,7 +142,7 @@ export default function Dashboard() {
             fecha: asist.check_in || asist.fecha,
             estado: asist.estado,
             icono: CalendarCheck2,
-            ruta: '/asistencias',
+            ruta: '/permisos?vista=asistencias',
           });
         });
       }

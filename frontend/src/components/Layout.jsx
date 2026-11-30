@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Briefcase,
-  CalendarCheck2,
   CircleHelp,
   ClipboardCheck,
   CreditCard,
@@ -37,8 +36,7 @@ const SECCIONES_NAVEGACION = [
     items: [
       { to: '/', label: 'Dashboard', icon: LayoutDashboard, descripcion: 'Centro de control operativo', exacto: true },
       { to: '/escoltas', label: 'Personal', icon: UsersRound, descripcion: 'Expediente digital y fichas', modulo: 'escoltas' },
-      { to: '/permisos', label: 'Descansos y Permisos', icon: ClipboardCheck, descripcion: 'Turnos, cobertura y solicitudes', modulos: ['permisos', 'distribucion'] },
-      { to: '/asistencias', label: 'Disponibilidad y Asistencia', icon: CalendarCheck2, descripcion: 'Entradas, salidas y guardias', modulo: 'asistencias' },
+      { to: '/permisos', label: 'Descansos y Permisos', icon: ClipboardCheck, descripcion: 'Turnos, cobertura y solicitudes', modulos: ['permisos', 'distribucion', 'asistencias'] },
     ],
   },
   {
@@ -167,7 +165,7 @@ export default function Layout() {
     ? modulo === 'ayuda' || (['escoltas', 'distribucion', 'asistencias', 'permisos'].includes(modulo)
       && configuracion?.permisos?.[modulo]?.lectura === true)
     : puede(modulo), [puede, rolPersonalizado, configuracion]);
-  const seccionesDescansos = ['permisos', 'distribucion'].filter(accesoModulo);
+  const seccionesDescansos = ['permisos', 'distribucion', 'asistencias'].filter(accesoModulo);
   const seccionesFiltradas = useMemo(() => SECCIONES_NAVEGACION.map((sec) => ({
     ...sec,
     items: sec.items.flatMap((item) => {
@@ -223,7 +221,7 @@ export default function Layout() {
     if (esInicio && accesosTelefono.length === 1) {
       return <Navigate replace to={accesosTelefono[0].to + '?telefono=1'} />;
     }
-    if (!esInicio && !accesosTelefono.some(({ to }) => to === (location.pathname === '/distribucion' ? '/permisos' : location.pathname))) {
+    if (!esInicio && !accesosTelefono.some(({ to }) => to === (['/distribucion', '/asistencias'].includes(location.pathname) ? '/permisos' : location.pathname))) {
       return <Navigate replace to="/?telefono=1" />;
     }
     return (

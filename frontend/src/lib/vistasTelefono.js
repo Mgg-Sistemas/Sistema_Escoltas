@@ -22,7 +22,7 @@ export function resolverVistasTelefono(items, configuracion, rol) {
     if (modulo === 'distribucion') {
       return secciones.length ? [{ ...descansos, etiqueta: 'Descansos y Permisos', secciones }] : [];
     }
-    if (modulo === 'permisos') return [];
+    if (modulo === 'permisos' || modulo === 'asistencias') return [];
     const item = items.find(({ to }) => to === ruta);
     return item && tienePantalla(modulo) ? [{ ...item, etiqueta }] : [];
   });

@@ -12,6 +12,7 @@ import {
   Plus,
   Search,
 } from 'lucide-react';
+import { asignacionEnFecha, descansoProgramado, disponibilidadDiaria, permisoEnFecha } from '../lib/rotacion.js';
 import DataTable from '../components/DataTable.jsx';
 import {
   Badge,
@@ -39,6 +40,16 @@ import {
 } from '../lib/data.js';
 import { estadoLabel, estadoTone, OPCIONES_ESTADO_ASISTENCIA } from '../lib/constants.js';
 
+const DISPONIBILIDAD = {
+  permiso: ['No disponible · Permiso aprobado', 'rojo'],
+  descanso: ['No disponible · Descanso', 'azul'],
+  noDisponible: ['No disponible', 'gris'],
+  activo: ['Activo · En servicio', 'verde'],
+  jornadaCerrada: ['Jornada registrada', 'azul'],
+  programado: ['Activo programado · Sin entrada', 'naranja'],
+  sinProgramacion: ['Sin programación', 'gris'],
+};
+
 const FORM_VACIO = {
   escolta_id: '',
   asignacion_id: '',
@@ -53,7 +64,7 @@ function horaActual() {
   return `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`;
 }
 
-export default function Asistencias() {
+export default function Asistencias({ rotacion }) {
   const telefono = useOutletContext()?.telefono === true;
   const { role, user } = useAuth();
   const toast = useToast();
@@ -62,6 +73,7 @@ export default function Asistencias() {
   const [registros, setRegistros] = useState([]);
   const [escoltas, setEscoltas] = useState([]);
   const [asignaciones, setAsignaciones] = useState([]);
+  const [permisos, setPermisos] = useState(null);
   const [fecha, setFecha] = useState(hoyISO());
   const [busqueda, setBusqueda] = useState('');
   const [cargando, setCargando] = useState(true);
@@ -79,6 +91,10 @@ export default function Asistencias() {
         listar(TABLAS.asistencias, { filtros: { fecha }, ordenarPor: 'check_in', ascendente: false }),
         listar(TABLAS.escoltas, { ordenarPor: 'nombres', ascendente: true }),
         listar(TABLAS.asignaciones, { ordenarPor: 'fecha_inicio', ascendente: false }),
+        listar(TABLAS.permisos, { select: 'escolta_id,fecha_inicio,fecha_fin,estado', filtros: [
+          { column: 'estado', value: 'aprobado' },
+          { column: 'fecha_inicio', op: 'lte', value: fecha },
+        ], ordenarPor: 'fecha_inicio', ascendente: false }),
       ]);
 
       const escoltasCargadas = resultados[1].status === 'fulfilled' ? resultados[1].value : [];
@@ -92,6 +108,7 @@ export default function Asistencias() {
       if (resultados[1].status === 'fulfilled') {
         setEscoltas(role === 'escolta' ? escoltasCargadas.filter((item) => item.user_id === user?.id) : escoltasCargadas);
       }
+      setPermisos(resultados[3].status === 'fulfilled' ? { fecha, filas: resultados[3].value } : null);
       if (resultados[2].status === 'fulfilled') setAsignaciones(resultados[2].value);
     } finally {
       setCargando(false);
@@ -102,7 +119,7 @@ export default function Asistencias() {
     cargar();
   }, [cargar]);
 
-  useRealtimeRecarga(cargar, { tablas: ['asistencias', 'asignaciones', 'escoltas'] });
+  useRealtimeRecarga(cargar, { tablas: ['asistencias', 'asignaciones', 'escoltas', 'permisos'] });
 
   const mapas = useMemo(() => ({
     escoltas: Object.fromEntries(escoltas.map((item) => [item.id, item])),
@@ -201,6 +218,22 @@ export default function Asistencias() {
 
     try {
       setGuardando(true);
+      const marcaPresencia = Boolean(formulario.check_in || formulario.check_out)
+        || ['presente', 'tarde'].includes(formulario.estado);
+      if (marcaPresencia) {
+        const aprobados = await listar(TABLAS.permisos, { select: 'escolta_id,fecha_inicio,fecha_fin,estado', filtros: [
+          { column: 'escolta_id', value: formulario.escolta_id },
+          { column: 'estado', value: 'aprobado' },
+          { column: 'fecha_inicio', op: 'lte', value: formulario.fecha },
+        ], ordenarPor: 'fecha_inicio', ascendente: false });
+        const tienePermiso = aprobados.some((p) => permisoEnFecha(p, formulario.escolta_id, formulario.fecha));
+        if (tienePermiso || descansoProgramado(rotacion, formulario.escolta_id, formulario.fecha) === true) {
+          const mensaje = tienePermiso ? 'Tiene un permiso aprobado en esta fecha.' : 'Tiene descanso programado en esta fecha.';
+          setErrores({ escolta_id: mensaje });
+          toast.warning('Escolta no disponible', mensaje);
+          return;
+        }
+      }
       if (editando) {
         await actualizar(TABLAS.asistencias, editando.id, valores);
         toast.success('Asistencia actualizada');
@@ -288,7 +321,7 @@ export default function Asistencias() {
       <div className={mostrarHistorialMobile ? 'space-y-6 block' : (telefono ? 'hidden' : 'hidden md:block') + ' space-y-6'}>
         <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-slate-100 sm:text-3xl">Asistencias</h1>
+            <h2 className="text-xl font-bold text-slate-100">Disponibilidad y Asistencia</h2>
           </div>
           <Button size="lg" leftIcon={Plus} onClick={abrirNuevo} className="self-start">
             Registrar asistencia
@@ -306,6 +339,22 @@ export default function Asistencias() {
             <p className="text-3xl font-extrabold text-brand-400">{formatearHoras(totalHoras)}</p>
           </Card>
         </div>
+
+        <Card title="Disponibilidad del día">
+          {cargando || permisos?.fecha !== fecha ? (
+            <p role="status" className="text-sm">{cargando ? 'Consultando disponibilidad…' : 'No se pudo verificar la disponibilidad.'}</p>
+          ) : escoltas.length ? (
+            <ul className="max-h-64 space-y-2 overflow-auto">
+              {escoltas.map((escolta) => {
+                const estado = disponibilidadDiaria({ escolta, fecha, permisos: permisos.filas, asignaciones, registros, rotacion });
+                const [etiqueta, tono] = DISPONIBILIDAD[estado];
+                return <li key={escolta.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-700 p-2 text-sm">
+                  {nombreCompleto(escolta)} <Badge tone={tono}>{etiqueta}</Badge>
+                </li>;
+              })}
+            </ul>
+          ) : <p className="text-sm">No hay escoltas disponibles para consultar.</p>}
+        </Card>
 
         <Card
           title="Detalle de asistencia"
@@ -373,7 +422,7 @@ export default function Asistencias() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Select
             label="Escolta" required value={formulario.escolta_id} error={errores.escolta_id}
-            onChange={(evento) => cambiar('escolta_id', evento.target.value)}
+            onChange={(evento) => setFormulario((actual) => ({ ...actual, escolta_id: evento.target.value, asignacion_id: '' }))}
             disabled={role === 'escolta'}
           >
             <option value="">Selecciona un escolta</option>
@@ -387,7 +436,8 @@ export default function Asistencias() {
             help="Útil para saber para qué cliente trabajó ese día."
           >
             <option value="">Sin asignación específica</option>
-            {asignaciones.map((asignacion) => (
+            {asignaciones.filter((asignacion) => asignacion.id === formulario.asignacion_id
+              || asignacionEnFecha(asignacion, formulario.escolta_id, formulario.fecha)).map((asignacion) => (
               <option key={asignacion.id} value={asignacion.id}>
                 {nombreCompleto(mapas.escoltas[asignacion.escolta_id])} · {formatearFecha(asignacion.fecha_inicio)}
               </option>
@@ -395,7 +445,7 @@ export default function Asistencias() {
           </Select>
           <Input
             label="Fecha" type="date" required value={formulario.fecha} error={errores.fecha}
-            onChange={(evento) => cambiar('fecha', evento.target.value)}
+            onChange={(evento) => setFormulario((actual) => ({ ...actual, fecha: evento.target.value, asignacion_id: '' }))}
           />
           <Select
             label="Estado" value={formulario.estado} options={OPCIONES_ESTADO_ASISTENCIA}
