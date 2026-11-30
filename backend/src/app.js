@@ -180,10 +180,31 @@ const __dirname = path.dirname(__filename);
 const distFrontend = path.resolve(__dirname, '../../frontend/dist');
 
 if (fs.existsSync(distFrontend)) {
-  app.use(express.static(distFrontend));
+  const indexHtmlPath = path.join(distFrontend, 'index.html');
+
+  const enviarIndexHtml = (_req, res) => {
+    try {
+      const htmlOriginal = fs.readFileSync(indexHtmlPath, 'utf8');
+      const scriptInyeccion = `<script>window.__APP_CONFIG__ = ${JSON.stringify({
+        supabaseUrl: config.supabaseUrl,
+        supabaseAnonKey: config.anonKey,
+      })};</script>`;
+      const htmlFinal = htmlOriginal.includes('</head>')
+        ? htmlOriginal.replace('</head>', `${scriptInyeccion}</head>`)
+        : `${scriptInyeccion}${htmlOriginal}`;
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res.send(htmlFinal);
+    } catch {
+      return res.sendFile(indexHtmlPath);
+    }
+  };
+
+  app.get('/', enviarIndexHtml);
+  app.get('/index.html', enviarIndexHtml);
+  app.use(express.static(distFrontend, { index: false }));
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api') || req.path === '/health' || req.path === '/healthz') return next();
-    res.sendFile(path.join(distFrontend, 'index.html'));
+    enviarIndexHtml(req, res);
   });
 } else {
   // Respaldo de salud si el frontend estático se sirve aparte o durante el arranque en App Platform

@@ -49,7 +49,7 @@ export default defineConfig(({ mode }) => {
     || process.env.SUPABASE_ANON_KEY
     || env.VITE_SUPABASE_ANON_KEY
     || env.SUPABASE_ANON_KEY
-    || '';
+    || 'sb_publishable_6PsrUAxivNzx1dgKw1SJ8g_7xG54cN4';
   const supabaseUrl = process.env.VITE_SUPABASE_URL
     || process.env.SUPABASE_URL
     || env.VITE_SUPABASE_URL

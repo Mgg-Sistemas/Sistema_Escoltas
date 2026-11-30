@@ -1,82 +1,53 @@
 import { createClient } from '@supabase/supabase-js';
 
-// Valores por defecto seguros: la URL pública del proyecto y un marcador de posición
-// para la clave. Copia .env.example a .env con la clave anon real.
-const URL_SUPABASE = import.meta.env.VITE_SUPABASE_URL || 'https://rznkopetlmitfxcixjcr.supabase.co';
-const CLAVE_ANON = import.meta.env.VITE_SUPABASE_ANON_KEY || 'anon-key-pendiente';
+// Prioridad para la configuración:
+// 1. Inyectada en tiempo de ejecución por el backend en window.__APP_CONFIG__
+// 2. Variables de entorno compiladas por Vite
+// 3. Clave pública anon y URL del proyecto Supabase
+const configInyectada = typeof window !== 'undefined' ? (window.__APP_CONFIG__ || {}) : {};
 
-/**
- * "Mantener la sesión activa" se decide en el login, antes de crear la sesión.
- * Supabase guarda el token donde le indiquemos: si el usuario marcó la casilla,
- * en localStorage (sobrevive al cierre del navegador); si no, en sessionStorage
- * (sólo mientras la pestaña siga abierta).
- *
- * Si la marca no existe (instalaciones anteriores) se conserva el comportamiento
- * histórico: sesión persistente. Así nadie queda desconectado al actualizar.
- */
+const URL_SUPABASE =
+  configInyectada.supabaseUrl ||
+  import.meta.env.VITE_SUPABASE_URL ||
+  'https://rznkopetlmitfxcixjcr.supabase.co';
+
+const CLAVE_ANON =
+  configInyectada.supabaseAnonKey ||
+  import.meta.env.VITE_SUPABASE_ANON_KEY ||
+  'sb_publishable_6PsrUAxivNzx1dgKw1SJ8g_7xG54cN4';
+
 export const CLAVE_MANTENER_SESION = 'escoltas:mantener-sesion';
 
-function almacenSesion() {
-  try {
-    const valor = window.sessionStorage.getItem(CLAVE_MANTENER_SESION);
-    return valor === '0' ? window.sessionStorage : window.localStorage;
-  } catch {
-    return window.localStorage;
-  }
-}
-
-const almacenDinamico = {
-  getItem: (clave) => almacenSesion().getItem(clave),
-  setItem: (clave, valor) => almacenSesion().setItem(clave, valor),
-  removeItem: (clave) => {
-    // Limpiar en ambos evita sesiones huérfanas al cambiar de modalidad.
-    try {
-      window.localStorage.removeItem(clave);
-      window.sessionStorage.removeItem(clave);
-    } catch {
-      // Almacenamiento no disponible (modo privado estricto).
-    }
-  },
-};
-
+/**
+ * Cliente Supabase con sesión siempre persistente en window.localStorage.
+ * La sesión se mantiene activa de forma indefinida aunque se cierre el navegador,
+ * hasta que el usuario decida explícitamente cerrar sesión.
+ */
 export const supabase = createClient(URL_SUPABASE, CLAVE_ANON, {
   auth: {
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: true,
-    storage: almacenDinamico,
+    storage: typeof window !== 'undefined' ? window.localStorage : undefined,
   },
 });
 
-export const supabaseConfigurado = Boolean(import.meta.env.VITE_SUPABASE_ANON_KEY);
+export const supabaseConfigurado = Boolean(
+  CLAVE_ANON && CLAVE_ANON !== 'anon-key-pendiente'
+);
 
-/** Estado inicial de la casilla del login. */
+/** La sesión siempre se mantiene activa */
 export function mantenerSesionActiva() {
-  try {
-    return window.sessionStorage.getItem(CLAVE_MANTENER_SESION) !== '0';
-  } catch {
-    return true;
-  }
+  return true;
 }
 
-/**
- * Configura el almacenamiento antes de iniciar sesión y descarta tokens de la
- * modalidad anterior para que no quede una sesión oculta en el otro almacén.
- */
-export function configurarMantenerSesion(activar) {
+/** Configuración de mantener sesión (siempre persistente en localStorage) */
+export function configurarMantenerSesion(_activar) {
   try {
-    window.sessionStorage.setItem(CLAVE_MANTENER_SESION, activar ? '1' : '0');
-  } catch {
-    // Sin sessionStorage no se puede distinguir la modalidad; se mantiene localStorage.
-  }
-
-  try {
-    for (const almacen of [window.localStorage, window.sessionStorage]) {
-      Object.keys(almacen)
-        .filter((clave) => clave.startsWith('sb-'))
-        .forEach((clave) => almacen.removeItem(clave));
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(CLAVE_MANTENER_SESION, '1');
     }
   } catch {
-    // Almacenamiento bloqueado: Supabase seguirá con sesión en memoria.
+    // Almacenamiento no disponible
   }
 }
