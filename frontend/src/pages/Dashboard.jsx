@@ -1,3 +1,4 @@
+import { asignacionEnFecha, permisoEnFecha } from '../lib/rotacion.js';
 import ReporteModulo from "../components/ReporteModulo.jsx";
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
@@ -62,11 +63,10 @@ export default function Dashboard() {
 
   const [cargando, setCargando] = useState(true);
   const [resumen, setResumen] = useState(null);
-  const [conteos, setConteos] = useState({ escoltas: 0, pendientes: 0, asistenciasHoy: 0, periodos: 0 });
+  const [conteos, setConteos] = useState({ escoltas: 0, pendientes: 0, enTurno: 0, enPermiso: 0, periodos: 0 });
   const [actividad, setActividad] = useState([]);
   const [escoltas, setEscoltas] = useState([]);
   const [permisos, setPermisos] = useState([]);
-  const [asistencias, setAsistencias] = useState([]);
 
   // Matriz interactiva de turnos y descansos (D / N / L) estilo docs/escoltas.html
   const [turnosMatriz, setTurnosMatriz] = useState(() => {
@@ -93,25 +93,37 @@ export default function Dashboard() {
   const cargar = useCallback(async () => {
     setCargando(true);
     try {
+      const fechaHoy = hoyISO();
       const resultados = await Promise.allSettled([
         api.resumenDashboard(),
         contar(TABLAS.escoltas, { estado: 'activo' }),
         contar(TABLAS.permisos, { estado: 'pendiente' }),
-        contar(TABLAS.asistencias, { fecha: hoyISO() }),
+        listar(TABLAS.asignaciones, { select: 'escolta_id,estado,fecha_inicio,fecha_fin', filtros: [
+          { column: 'estado', op: 'in', value: ['activa', 'activo'] },
+          { column: 'fecha_inicio', op: 'lte', value: fechaHoy },
+        ], ordenarPor: 'fecha_inicio', ascendente: false }),
         contar(TABLAS.periodosNomina),
         listar(TABLAS.permisos, { ordenarPor: 'fecha_inicio', ascendente: false, limite: 6 }),
-        listar(TABLAS.asistencias, { ordenarPor: 'fecha', ascendente: false, limite: 6 }),
+        listar(TABLAS.permisos, { select: 'escolta_id,estado,fecha_inicio,fecha_fin', filtros: [
+          { column: 'estado', value: 'aprobado' },
+          { column: 'fecha_inicio', op: 'lte', value: fechaHoy },
+        ], ordenarPor: 'fecha_inicio', ascendente: false }),
         listar(TABLAS.escoltas, { ordenarPor: 'nombres', ascendente: true, limite: 20 }),
       ]);
 
       if (resultados[0].status === 'fulfilled') setResumen(resultados[0].value);
       if (resultados[1].status === 'fulfilled') setConteos((prev) => ({ ...prev, escoltas: resultados[1].value }));
       if (resultados[2].status === 'fulfilled') setConteos((prev) => ({ ...prev, pendientes: resultados[2].value }));
-      if (resultados[3].status === 'fulfilled') setConteos((prev) => ({ ...prev, asistenciasHoy: resultados[3].value }));
+      const conPermiso = new Set((resultados[6].value || [])
+        .filter((p) => permisoEnFecha(p, p.escolta_id, fechaHoy)).map((p) => p.escolta_id));
+      if (resultados[3].status === 'fulfilled' && resultados[6].status === 'fulfilled') {
+        const enTurno = new Set(resultados[3].value.filter((a) => !conPermiso.has(a.escolta_id)
+          && asignacionEnFecha(a, a.escolta_id, fechaHoy)).map((a) => a.escolta_id)).size;
+        setConteos((prev) => ({ ...prev, enTurno, enPermiso: conPermiso.size }));
+      }
       if (resultados[4].status === 'fulfilled') setConteos((prev) => ({ ...prev, periodos: resultados[4].value }));
 
       if (resultados[5].status === 'fulfilled') setPermisos(resultados[5].value);
-      if (resultados[6].status === 'fulfilled') setAsistencias(resultados[6].value);
       if (resultados[7].status === 'fulfilled') setEscoltas(resultados[7].value);
 
       const escoltasPorId = {};
@@ -134,18 +146,6 @@ export default function Dashboard() {
           });
         });
       }
-      if (resultados[6].status === 'fulfilled') {
-        resultados[6].value.forEach((asist) => {
-          eventos.push({
-            id: `asistencia-${asist.id}`,
-            titulo: `Asistencia operativa · ${nombreCompleto(escoltasPorId[asist.escolta_id])}`,
-            fecha: asist.check_in || asist.fecha,
-            estado: asist.estado,
-            icono: CalendarCheck2,
-            ruta: '/permisos?vista=asistencias',
-          });
-        });
-      }
       eventos.sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')));
       setActividad(eventos.slice(0, 6));
     } catch (err) {
@@ -160,14 +160,14 @@ export default function Dashboard() {
   }, [cargar]);
 
   useRealtimeRecarga(cargar, {
-    tablas: ['escoltas', 'asignaciones', 'asistencias', 'permisos', 'nomina_detalles', 'periodos_nomina'],
+    tablas: ['escoltas', 'asignaciones', 'permisos', 'nomina_detalles', 'periodos_nomina'],
   });
 
   // Métricas calculadas operativas (estrictamente basadas en datos reales)
   const totalPersonal = conteos.escoltas;
-  const enTurnoHoy = conteos.asistenciasHoy;
-  const enDescansoHoy = conteos.pendientes;
-  const disponiblesHoy = Math.max(0, totalPersonal - enTurnoHoy);
+  const enTurnoHoy = conteos.enTurno;
+  const enDescansoHoy = conteos.enPermiso;
+  const disponiblesHoy = Math.max(0, totalPersonal - enTurnoHoy - enDescansoHoy);
   const porcentajeTurno = totalPersonal > 0 ? Math.round((enTurnoHoy / totalPersonal) * 100) : 0;
   const porcentajeDescanso = totalPersonal > 0 ? Math.round((enDescansoHoy / totalPersonal) * 100) : 0;
   const porcentajeDisponibles = totalPersonal > 0 ? Math.round((disponiblesHoy / totalPersonal) * 100) : 0;
@@ -369,7 +369,7 @@ export default function Dashboard() {
   return (
     <div className="space-y-6">
       <ReporteModulo titulo="Resumen del sistema" archivo="resumen" columnas={["Indicador","Cantidad"]}
-        filas={[['Personal', conteos.escoltas], ['Permisos pendientes', conteos.pendientes], ['Asistencias hoy', conteos.asistenciasHoy], ['Periodos', conteos.periodos]]} deshabilitado={cargando} />
+        filas={[['Personal', conteos.escoltas], ['Permisos pendientes', conteos.pendientes], ['Turnos activos hoy', conteos.enTurno], ['Periodos', conteos.periodos]]} deshabilitado={cargando} />
       {/* Encabezado General del Panel Operativo */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -537,11 +537,11 @@ export default function Dashboard() {
           <div className="space-y-2.5 text-xs">
             {enTurnoHoy === 0 ? (
               <p className="text-xs text-slate-400 py-8 text-center">
-                No hay personal con asistencia o turno activo hoy.
+                No hay personal con turno activo hoy.
               </p>
             ) : (
               <div className="rounded-xl border border-[#333944] bg-[#1c1f24] p-3 text-center">
-                <span className="text-xs font-bold text-slate-200">{enTurnoHoy} guardia(s) operativa(s) en curso</span>
+                <span className="text-xs font-bold text-slate-200">{enTurnoHoy} escolta(s) con asignación activa</span>
               </div>
             )}
           </div>

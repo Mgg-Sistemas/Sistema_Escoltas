@@ -1,6 +1,5 @@
 export const VISTAS_TELEFONO = [
   { modulo: 'distribucion', ruta: '/distribucion', etiqueta: 'Turnos' },
-  { modulo: 'asistencias', ruta: '/asistencias', etiqueta: 'Asistencia' },
   { modulo: 'permisos', ruta: '/permisos', etiqueta: 'Permisos' },
   { modulo: 'escoltas', ruta: '/escoltas', etiqueta: 'Personal' },
   { modulo: 'rrhh', ruta: '/rrhh', etiqueta: 'RR. HH.' },
@@ -22,7 +21,7 @@ export function resolverVistasTelefono(items, configuracion, rol) {
     if (modulo === 'distribucion') {
       return secciones.length ? [{ ...descansos, etiqueta: 'Descansos y Permisos', secciones }] : [];
     }
-    if (modulo === 'permisos' || modulo === 'asistencias') return [];
+    if (modulo === 'permisos') return [];
     const item = items.find(({ to }) => to === ruta);
     return item && tienePantalla(modulo) ? [{ ...item, etiqueta }] : [];
   });

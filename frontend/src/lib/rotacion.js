@@ -41,19 +41,6 @@ export function asignacionEnFecha(asignacion, escoltaId, fecha) {
     && fecha_inicio <= fecha && (!fecha_fin && estado !== 'finalizada' || (fecha_fin || fecha_inicio) >= fecha);
 }
 
-export function disponibilidadDiaria({ escolta, fecha, permisos, asignaciones, registros, rotacion }) {
-  if (permisos.some((p) => permisoEnFecha(p, escolta.id, fecha))) return 'permiso';
-  if (escolta.estado !== 'activo') return 'noDisponible';
-  const libre = descansoProgramado(rotacion, escolta.id, fecha);
-  if (libre === true) return 'descanso';
-  const asistencia = registros.find((r) => r.escolta_id === escolta.id && r.fecha === fecha);
-  if (asistencia && ['ausente', 'justificada'].includes(asistencia.estado)) return 'noDisponible';
-  if (asistencia?.check_in && !asistencia.check_out) return 'activo';
-  if (asistencia?.check_out) return 'jornadaCerrada';
-  if (libre === false || asignaciones.some((a) => asignacionEnFecha(a, escolta.id, fecha))) return 'programado';
-  return 'sinProgramacion';
-}
-
 export function calcularRotacion(plan, personal, permisos) {
   const { trabajo, descanso, inicio, grupos, minimos } = plan;
   const ciclo = Number(trabajo) + Number(descanso);

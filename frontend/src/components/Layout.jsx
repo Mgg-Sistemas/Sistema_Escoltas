@@ -36,7 +36,7 @@ const SECCIONES_NAVEGACION = [
     items: [
       { to: '/', label: 'Dashboard', icon: LayoutDashboard, descripcion: 'Centro de control operativo', exacto: true },
       { to: '/escoltas', label: 'Personal', icon: UsersRound, descripcion: 'Expediente digital y fichas', modulo: 'escoltas' },
-      { to: '/permisos', label: 'Descansos y Permisos', icon: ClipboardCheck, descripcion: 'Turnos, cobertura y solicitudes', modulos: ['permisos', 'distribucion', 'asistencias'] },
+      { to: '/permisos', label: 'Descansos y Permisos', icon: ClipboardCheck, descripcion: 'Turnos, cobertura y solicitudes', modulos: ['permisos', 'distribucion'] },
     ],
   },
   {
@@ -61,7 +61,6 @@ const ETIQUETAS_RUTA = {
   escoltas: 'Escoltas',
   distribucion: 'Distribución',
   permisos: 'Descansos y Permisos',
-  asistencias: 'Asistencias',
   rrhh: 'Recursos Humanos',
   nomina: 'Nómina',
   pagos: 'Pagos',
@@ -162,10 +161,10 @@ export default function Layout() {
   const configuracion = configTelefono?.id === user?.id ? configTelefono?.datos : null;
   const rolPersonalizado = !['admin', 'supervisor', 'contador', 'escolta', 'rrhh', 'chofer'].includes(role);
   const accesoModulo = useCallback((modulo) => rolPersonalizado
-    ? modulo === 'ayuda' || (['escoltas', 'distribucion', 'asistencias', 'permisos'].includes(modulo)
+    ? modulo === 'ayuda' || (['escoltas', 'distribucion', 'permisos'].includes(modulo)
       && configuracion?.permisos?.[modulo]?.lectura === true)
     : puede(modulo), [puede, rolPersonalizado, configuracion]);
-  const seccionesDescansos = ['permisos', 'distribucion', 'asistencias'].filter(accesoModulo);
+  const seccionesDescansos = ['permisos', 'distribucion'].filter(accesoModulo);
   const seccionesFiltradas = useMemo(() => SECCIONES_NAVEGACION.map((sec) => ({
     ...sec,
     items: sec.items.flatMap((item) => {

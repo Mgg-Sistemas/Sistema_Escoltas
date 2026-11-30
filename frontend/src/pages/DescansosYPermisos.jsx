@@ -5,7 +5,6 @@ import ReporteModulo from '../components/ReporteModulo.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { listar } from '../lib/data.js';
 import { CLAVE_ROTACION, leerRotacion } from '../lib/rotacion.js';
-import Asistencias from './Asistencias.jsx';
 import Distribucion from './Distribucion.jsx';
 import Permisos from './Permisos.jsx';
 
@@ -14,8 +13,9 @@ const CARGANDO = { cargando: true, filas: [] };
 export function RedirigirOperacion({ vista }) {
   const { search, hash } = useLocation();
   const params = new URLSearchParams(search);
-  params.set('vista', vista);
-  return <Navigate replace to={`/permisos?${params}${hash}`} />;
+  if (vista) params.set('vista', vista);
+  else params.delete('vista');
+  return <Navigate replace to={`/permisos${params.size ? '?' + params : ''}${hash}`} />;
 }
 
 export default function DescansosYPermisos() {
@@ -26,29 +26,26 @@ export default function DescansosYPermisos() {
   const [turnos, setReporteTurnos] = useState(CARGANDO);
   const [rotacion, setRotacion] = useState(null);
   const verPermisos = seccionesDescansos.includes('permisos');
-  const verAsistencia = seccionesDescansos.includes('asistencias');
   const verTurnos = seccionesDescansos.includes('distribucion');
 
   useEffect(() => {
-    if (role !== 'admin' || (!verPermisos && !verAsistencia)) return;
+    if (role !== 'admin' || !verPermisos) return;
     let vigente = true;
     listar('ajustes_sistema', { select: 'valor', filtros: { clave: CLAVE_ROTACION } })
       .then(([fila]) => { if (vigente && fila?.valor) setRotacion(leerRotacion(fila.valor).activa); })
       .catch(() => {});
     return () => { vigente = false; };
-  }, [role, verPermisos, verAsistencia]);
+  }, [role, verPermisos]);
 
-  if (!verPermisos && !verTurnos && !verAsistencia) return <p role="alert">Tu rol no tiene acceso a Descansos y Permisos.</p>;
+  if (!verPermisos && !verTurnos) return <p role="alert">Tu rol no tiene acceso a Descansos y Permisos.</p>;
 
   const planActivo = role === 'admin' ? rotacion : null;
   const secciones = [
     verPermisos && <Permisos key="permisos" alCambiarReporte={setReportePermisos} rotacion={planActivo} />,
     verTurnos && <Distribucion key="turnos" alCambiarReporte={setReporteTurnos} />,
-    verAsistencia && <Asistencias key="asistencias" rotacion={planActivo} />,
   ];
   const vista = params.get('vista');
-  const indice = vista === 'asistencias' ? 2 : vista === 'distribucion' ? 1 : 0;
-  if (indice) secciones.unshift(...secciones.splice(indice, 1));
+  if (vista === 'distribucion') secciones.reverse();
 
   return (
     <section className="min-w-0 space-y-5">

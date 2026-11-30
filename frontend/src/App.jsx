@@ -101,7 +101,7 @@ export default function App() {
             <Route path="escoltas/administrativo" element={<RoleRoute roles={["admin", "supervisor", "contador", "rrhh"]} modulo="las fichas administrativas"><Rrhh soloPersonal /></RoleRoute>} />
             <Route path="distribucion" element={<RedirigirOperacion vista="distribucion" />} />
             <Route path="permisos" element={<DescansosYPermisos />} />
-            <Route path="asistencias" element={<RedirigirOperacion vista="asistencias" />} />
+            <Route path="asistencias" element={<RedirigirOperacion />} />
             <Route path="nomina" element={<Nomina />} />
             <Route path="pagos" element={<Navigate to="/nomina" replace />} />
             <Route path="rrhh" element={<Rrhh />} />

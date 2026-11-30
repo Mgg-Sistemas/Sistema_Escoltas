@@ -30,16 +30,8 @@ const GUIA = [
     titulo: 'Consultar o asignar un turno',
     modulo: 'distribucion', ruta: '/permisos?vista=distribucion', destino: 'Turnos y distribución',
     pasos: [
-      'Abre la matriz semanal o la lista y busca la asignación por persona o fecha.',
-      'Si puedes asignar turnos, toca «Nueva asignación», elige personal, cliente, turno y fechas, y guarda.',
-    ],
-  },
-  {
-    titulo: 'Marcar entrada o salida',
-    modulo: 'asistencias', ruta: '/permisos?vista=asistencias', destino: 'Asistencias',
-    pasos: [
-      'Elige la fecha y busca la asignación. Pulsa «Entrada» cuando inicie la guardia.',
-      'Pulsa «Salida» al terminar. Revisa que el sistema muestre ambas horas y el total.',
+      'Abre la lista de asignaciones y busca la asignación por persona o fecha.',
+      'Si puedes asignar turnos, toca «Nueva asignación», elige personal, destino, turno y fechas, y guarda.',
     ],
   },
   {
