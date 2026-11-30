@@ -15,6 +15,28 @@ import VistaPreviaPdf from './VistaPreviaPdf.jsx';
 import { useFotoPersonal } from '../lib/fotosPersonal.js';
 import { formatearFecha, nombreCompleto } from '../lib/data.js';
 
+async function capturarCara(tarjeta, capturar, cara) {
+  const zona = document.createElement('div');
+  zona.style.cssText = 'position:fixed;left:-10000px;top:0;width:320px';
+  const copia = tarjeta.cloneNode(true);
+  copia.style.boxShadow = 'none';
+  zona.appendChild(copia);
+  document.body.appendChild(zona);
+
+  try {
+    await Promise.all(Array.from(copia.querySelectorAll('img'), (imagen) => imagen.decode()));
+    return await capturar(copia, {
+      scale: 300 * 54 / (25.4 * 320),
+      useCORS: true,
+      logging: false,
+      backgroundColor: cara === 'frente' ? '#0d0f12' : '#ffffff',
+      ignoreElements: (elemento) => elemento.parentElement === document.body && elemento !== zona,
+    });
+  } finally {
+    zona.remove();
+  }
+}
+
 export default function CarnetPersonal({ escolta, grado = 'Escolta Operativo', alCerrar }) {
   const [lado, setLado] = useState('frente'); // 'frente' | 'reverso'
   const carnetRef = useRef(null);
@@ -69,18 +91,9 @@ export default function CarnetPersonal({ escolta, grado = 'Escolta Operativo', a
           flushSync(() => setLado(cara));
           const tarjeta = carnetRef.current;
           if (!tarjeta) throw Error('El carnet no está disponible.');
-          await Promise.all([...tarjeta.querySelectorAll('img')].map((img) => img.decode().catch(() => {})));
-          const imagen = await capturar(tarjeta, {
-            scale: 2,
-            useCORS: true,
-            backgroundColor: cara === 'frente' ? '#0d0f12' : '#ffffff',
-            onclone: (doc, elemento) => {
-              doc.documentElement.dataset.tema = 'oscuro';
-              elemento.style.boxShadow = 'none';
-            },
-          });
+          const imagen = await capturarCara(tarjeta, capturar, cara);
           if (cara === 'reverso') pdf.addPage([54, 85.6], 'portrait');
-          pdf.addImage(imagen, 'PNG', 0, 0, 54, 85.6);
+          pdf.addImage(imagen.toDataURL('image/jpeg', 0.99), 'JPEG', 0, 0, 54, 85.6);
         }
         setDocumentoPdf({ pdf, archivo: 'carnet-' + codigo + '.pdf' });
       } else {
@@ -98,8 +111,11 @@ export default function CarnetPersonal({ escolta, grado = 'Escolta Operativo', a
         });
         setDocumentoPdf({ pdf, archivo: 'ficha-' + codigo + '.pdf' });
       }
-    } catch {
-      toast.error('No se pudo preparar el PDF. Intenta nuevamente.');
+    } catch (error) {
+      console.error('Error al generar PDF de personal', modo, error?.name);
+      toast.error(modo === 'carnet'
+        ? 'No se pudo preparar el carnet en PDF.'
+        : 'No se pudo preparar la ficha oficial en PDF.');
     } finally {
       setLado(lado);
       setPreparandoPdf(false);
