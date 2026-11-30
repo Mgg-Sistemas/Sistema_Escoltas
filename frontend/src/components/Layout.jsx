@@ -12,6 +12,8 @@ import {
   LogOut,
   Menu,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings2,
   ShieldCheck,
   Smartphone,
@@ -73,18 +75,21 @@ const ETIQUETAS_RUTA = {
   ayuda: 'Ayuda',
 };
 
-function EnlaceNav({ item, alNavegar, barra = false }) {
+function EnlaceNav({ item, alNavegar, barra = false, soloIcono = false }) {
   const Icono = item.icon;
   return (
     <NavLink
       to={item.to}
       end={item.exacto}
       onClick={alNavegar}
+      title={soloIcono ? item.label : undefined}
       className={({ isActive }) =>
         `group flex font-medium transition-all ${
           barra
             ? 'min-h-14 flex-col items-center justify-center gap-0.5 rounded-none px-1 py-1 text-center text-[11px]'
-            : 'min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 text-sm'
+            : soloIcono
+              ? 'min-h-10 items-center justify-center rounded-xl p-2'
+              : 'min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 text-sm'
         } ${
           isActive
             ? barra
@@ -106,7 +111,7 @@ function EnlaceNav({ item, alNavegar, barra = false }) {
             }`}
             aria-hidden="true"
           />
-          <span className={`min-w-0 truncate ${barra ? 'max-w-full' : 'flex-1 text-left'}`}>{item.label}</span>
+          <span className={`min-w-0 truncate ${soloIcono ? 'sr-only' : barra ? 'max-w-full' : 'flex-1 text-left'}`}>{item.label}</span>
         </>
       )}
     </NavLink>
@@ -119,6 +124,7 @@ export default function Layout() {
   const location = useLocation();
   const navigate = useNavigate();
   const [drawerAbierto, setDrawerAbierto] = useState(false);
+  const [menuPlegado, setMenuPlegado] = useState(false);
   const [cerrandoSesion, setCerrandoSesion] = useState(false);
   const [tasas, setTasas] = useState(null);
   const [vistaMovilAbierta, setVistaMovilAbierta] = useState(false);
@@ -358,26 +364,32 @@ export default function Layout() {
       </header>
 
       {/* Sidebar escritorio oscuro (Gris carbón GT #23272e) */}
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col border-r border-[#333944] bg-[#23272e] md:flex shadow-panel">
-        <div className="flex h-16 items-center border-b border-[#333944] px-5 gap-2">
-          <ShieldCheck className="h-5 w-5 text-[#ff8a00]" />
-          <span className="text-xs font-bold uppercase tracking-wider text-[#9aa6b5]">Navegación</span>
+      <aside className={`fixed inset-y-0 left-0 top-16 z-20 hidden flex-col border-r border-[#333944] bg-[#23272e] md:flex shadow-panel ${menuPlegado ? 'w-16' : 'w-64'}`}>
+        <div className={`flex min-h-12 items-center gap-2 border-b border-[#333944] ${menuPlegado ? 'justify-center px-2' : 'justify-between px-3'}`}>
+          {!menuPlegado && <span className="text-xs font-bold uppercase tracking-wider text-[#9aa6b5]">Navegación</span>}
+          <button type="button" aria-controls="menu-lateral" aria-expanded={!menuPlegado}
+            aria-label={menuPlegado ? 'Desplegar menú lateral' : 'Plegar menú lateral'}
+            title={menuPlegado ? 'Desplegar menú lateral' : 'Plegar menú lateral'}
+            onClick={() => setMenuPlegado((actual) => !actual)}
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-brand-300 hover:bg-[#2b3038] focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500">
+            {menuPlegado ? <PanelLeftOpen size={19} aria-hidden="true" /> : <PanelLeftClose size={19} aria-hidden="true" />}
+          </button>
         </div>
 
-        <nav className="scrollbar-thin flex-1 space-y-4 overflow-y-auto px-3 py-4" aria-label="Navegación principal">
+        <nav id="menu-lateral" className={`scrollbar-thin flex-1 space-y-4 overflow-y-auto py-4 ${menuPlegado ? 'px-2' : 'px-3'}`} aria-label="Navegación principal">
           {seccionesFiltradas.map((seccion) => (
             <div key={seccion.titulo} className="space-y-1">
-              <div className="px-3 pb-1 pt-1 text-[11px] font-bold uppercase tracking-wider text-[#6a7585]">
+              <div className={menuPlegado ? 'sr-only' : 'px-3 pb-1 pt-1 text-[11px] font-bold uppercase tracking-wider text-[#6a7585]'}>
                 {seccion.titulo}
               </div>
               {seccion.items.map((item) => (
-                <EnlaceNav key={item.to} item={item} />
+                <EnlaceNav key={item.to} item={item} soloIcono={menuPlegado} />
               ))}
             </div>
           ))}
         </nav>
 
-        <div className="border-t border-[#333944] p-3">
+        {!menuPlegado && <div className="border-t border-[#333944] p-3">
           <div className="rounded-xl bg-[#1c1f24] border border-[#333944] p-3">
             <div className="flex items-center justify-between">
               <Badge tone="naranja">{roleLabel}</Badge>
@@ -386,7 +398,7 @@ export default function Layout() {
               </span>
             </div>
           </div>
-        </div>
+        </div>}
       </aside>
 
       {/* Drawer móvil */}
@@ -450,7 +462,7 @@ export default function Layout() {
       )}
 
       {/* Contenido principal con fondo carbón descansado GT */}
-      <main className="mx-auto max-w-[1600px] px-4 pb-32 pt-6 sm:px-6 md:ml-64 md:pb-12 md:pt-8 bg-[#1c1f24] min-h-[calc(100vh-64px)]">
+      <main className={`mx-auto max-w-[1600px] px-4 pb-32 pt-6 sm:px-6 md:pb-12 md:pt-8 bg-[#1c1f24] min-h-[calc(100vh-64px)] ${menuPlegado ? 'md:ml-16' : 'md:ml-64'}`}>
         {esInicio && (
           <div className="md:hidden">
             <VistaTelefono accesos={accesosTelefono} alAbrirMenu={() => setDrawerAbierto(true)} />
