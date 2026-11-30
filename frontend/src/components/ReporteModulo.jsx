@@ -1,18 +1,46 @@
 import React, { useState } from 'react';
-import { FileText } from 'lucide-react';
+import { ArrowLeft, Copy, FileText, MessageCircle } from 'lucide-react';
 import { Button, Modal, useToast } from './ui.jsx';
+import { mensajeReporteWhatsApp } from '../lib/reporteWhatsApp.js';
 import VistaPreviaPdf from './VistaPreviaPdf.jsx';
 
 export default function ReporteModulo({ titulo, archivo, columnas, filas, indicadores = [], pdfPersonalizado, deshabilitado = false }) {
   const toast = useToast();
   const [abierto, setAbierto] = useState(false);
+  const [mensaje, setMensaje] = useState(null);
   const [documentoPdf, setDocumentoPdf] = useState(null);
   const [procesando, setProcesando] = useState(false);
   const permiteExportar = !deshabilitado && filas.length > 0;
   const vistaPrevia = abierto ? filas.slice(0, 8) : [];
   const fecha = new Intl.DateTimeFormat('es-VE', { dateStyle: 'short', timeZone: 'America/Caracas' }).format(new Date());
   const tarjetas = [['Registros', filas.length], ...indicadores, ['Emitido', fecha]];
-  const mensaje = ['ESCOLTAS | ' + titulo, ...tarjetas.map(([etiqueta, valor]) => etiqueta + ': ' + valor)].join('\n');
+  const cerrar = () => {
+    setMensaje(null);
+    setAbierto(false);
+  };
+
+  const compartir = async () => {
+    const text = mensaje.trim();
+    if (!text) return;
+    if (typeof navigator.share === 'function' && (navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches)) {
+      try {
+        await navigator.share({ text });
+      } catch (error) {
+        if (error.name !== 'AbortError') toast.error('No se pudo compartir. Puedes copiar el mensaje.');
+      }
+      return;
+    }
+    window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener,noreferrer');
+  };
+
+  const copiar = async () => {
+    try {
+      await navigator.clipboard.writeText(mensaje.trim());
+      toast.success('Mensaje copiado');
+    } catch {
+      toast.error('Selecciona el texto del mensaje para copiarlo.');
+    }
+  };
 
   const exportar = async (formato) => {
     setProcesando(true);
@@ -42,11 +70,11 @@ export default function ReporteModulo({ titulo, archivo, columnas, filas, indica
 
       <Modal
         open={abierto}
-        onClose={() => setAbierto(false)}
+        onClose={cerrar}
         title={titulo}
-        description="Vista previa del reporte del módulo"
+        description={mensaje === null ? "Vista previa del reporte del módulo" : "Resumen de los registros incluidos en el reporte"}
         size="lg"
-        footer={(
+        footer={mensaje === null && (
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" size="sm" variant="primary" disabled={!permiteExportar || procesando} onClick={() => exportar('pdf')}>
               Ver PDF
@@ -57,14 +85,30 @@ export default function ReporteModulo({ titulo, archivo, columnas, filas, indica
               </Button>
             ))}
             {permiteExportar && (
-              <a className="inline-flex min-h-10 items-center rounded-lg border border-emerald-500/40 px-3 text-sm font-semibold text-emerald-300" href={'https://wa.me/?text=' + encodeURIComponent(mensaje)} target="_blank" rel="noopener noreferrer">
+              <Button type="button" size="sm" variant="success" leftIcon={MessageCircle}
+                onClick={() => setMensaje(mensajeReporteWhatsApp({ titulo, columnas, filas, indicadores, fecha }))}>
                 Preparar WhatsApp
-              </a>
+              </Button>
             )}
           </div>
         )}
       >
-        {deshabilitado ? (
+        {mensaje !== null ? (
+          <section className="space-y-3 rounded-xl border border-brand-500/55 bg-chrome-800/50 p-3 sm:p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="flex items-center gap-2 text-sm font-semibold"><MessageCircle size={16} aria-hidden="true" /> Mensaje de WhatsApp</h3>
+              <Button size="sm" variant="outline" leftIcon={ArrowLeft} onClick={() => setMensaje(null)}>
+                Volver al reporte
+              </Button>
+            </div>
+            <textarea aria-label="Mensaje para WhatsApp" value={mensaje} onChange={(e) => setMensaje(e.target.value)}
+              rows={9} className="block w-full resize-y rounded-lg border border-chrome-700 bg-chrome-900 p-3 text-sm leading-relaxed text-chrome-100" />
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Button variant="success" leftIcon={MessageCircle} disabled={!mensaje.trim()} onClick={compartir}>Enviar por WhatsApp</Button>
+              <Button variant="outline" leftIcon={Copy} disabled={!mensaje.trim()} onClick={copiar}>Copiar</Button>
+            </div>
+          </section>
+        ) : deshabilitado ? (
           <p role="status" className="text-sm text-chrome-200">Cargando los datos del reporte…</p>
         ) : !filas.length ? (
           <p role="status" className="text-sm text-chrome-200">No hay registros para este reporte.</p>
