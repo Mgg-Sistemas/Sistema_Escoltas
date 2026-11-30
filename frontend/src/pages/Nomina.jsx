@@ -6,7 +6,6 @@ import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import {
   Banknote,
   Calculator,
-  CheckCircle2,
   CheckSquare,
   CreditCard,
   Download,
@@ -24,7 +23,6 @@ import {
   UsersRound,
   WalletCards,
   X,
-  XCircle,
 } from 'lucide-react';
 import DataTable from '../components/DataTable.jsx';
 import {
@@ -148,7 +146,6 @@ export default function Nomina({ pestanaActiva }) {
   const [periodos, setPeriodos] = useState([]);
   const [detalles, setDetalles] = useState([]);
   const [escoltas, setEscoltas] = useState([]);
-  const [pagos, setPagos] = useState([]);
   const [periodoId, setPeriodoId] = useState('');
   const [cargando, setCargando] = useState(true);
 
@@ -168,9 +165,6 @@ export default function Nomina({ pestanaActiva }) {
   // Modales Pagos
   const [modalPago, setModalPago] = useState(false);
   const [formPago, setFormPago] = useState(FORM_PAGO);
-  const [busquedaPago, setBusquedaPago] = useState('');
-  const [filtroEstadoPago, setFiltroEstadoPago] = useState('todos');
-  const [confirmacionPago, setConfirmacionPago] = useState(null);
 
   // Modal Recibo
   const [reciboSeleccionado, setReciboSeleccionado] = useState(null);
@@ -185,7 +179,6 @@ export default function Nomina({ pestanaActiva }) {
         listar(TABLAS.periodosNomina, { ordenarPor: 'fecha_inicio', ascendente: false }),
         listar(TABLAS.detallesNomina),
         listar(TABLAS.escoltas, { ordenarPor: 'nombres', ascendente: true }),
-        listar(TABLAS.pagos, { ordenarPor: 'fecha_pago', ascendente: false }),
       ]);
 
       if (resultados[0].status === 'fulfilled') {
@@ -194,7 +187,6 @@ export default function Nomina({ pestanaActiva }) {
       }
       if (resultados[1].status === 'fulfilled') setDetalles(resultados[1].value);
       if (resultados[2].status === 'fulfilled') setEscoltas(resultados[2].value);
-      if (resultados[3].status === 'fulfilled') setPagos(resultados[3].value);
     } catch (e) {
       toast.error('Error al sincronizar datos', e.message);
     } finally {
@@ -207,7 +199,7 @@ export default function Nomina({ pestanaActiva }) {
   }, [cargarDatos]);
 
   useRealtimeRecarga(cargarDatos, {
-    tablas: ['periodos_nomina', 'nomina_detalles', 'escoltas', 'pagos'],
+    tablas: ['periodos_nomina', 'nomina_detalles', 'escoltas'],
   });
 
   // Mapas y memorias de Nómina
@@ -444,18 +436,6 @@ export default function Nomina({ pestanaActiva }) {
   };
 
   // Funciones Pagos
-  const pagosFiltrados = useMemo(() => {
-    return pagos.filter((p) => {
-      const esc = escoltasPorId[p.escolta_id];
-      const matchBusqueda =
-        !busquedaPago ||
-        (esc && (esc.nombres + ' ' + esc.apellidos).toLowerCase().includes(busquedaPago.toLowerCase())) ||
-        (p.referencia && p.referencia.toLowerCase().includes(busquedaPago.toLowerCase()));
-      const matchEstado = filtroEstadoPago === 'todos' || p.estado === filtroEstadoPago;
-      return matchBusqueda && matchEstado;
-    });
-  }, [pagos, escoltasPorId, busquedaPago, filtroEstadoPago]);
-
   const abrirNuevoPago = (detalle = null) => {
     setFormPago({
       periodo_id: detalle?.periodo_id || periodoId || '',
@@ -499,42 +479,24 @@ export default function Nomina({ pestanaActiva }) {
     }
   };
 
-  const cambiarEstadoPago = async (pago, nuevoEstado) => {
-    try {
-      setGuardando(true);
-      await actualizar(TABLAS.pagos, pago.id, { estado: nuevoEstado });
-      toast.success(`Pago ${nuevoEstado === 'confirmado' ? 'confirmado' : 'anulado'}`);
-      setConfirmacionPago(null);
-      cargarDatos();
-    } catch (e) {
-      toast.error('No se pudo actualizar el pago', e.message);
-    } finally {
-      setGuardando(false);
-    }
-  };
-
   const verPdfRecibo = async (recibo) => {
     if (preparandoPdf) return;
     setPreparandoPdf(true);
     try {
       const esc = escoltasPorId[recibo.escolta_id] || {};
       const per = periodos.find((p) => p.id === recibo.periodo_id) || {};
-      const esDetalle = recibo.sueldo_base != null;
-      const neto = recibo.total ?? recibo.monto;
+      const neto = recibo.total ?? totalNomina(recibo);
       const filas = [
         ['Personal', nombreCompleto(esc)], ['Cédula', esc.cedula], ['Código', esc.codigo], ['Cargo', esc.cargo],
-        ['Periodo', per.nombre || 'Liquidación ordinaria'], ['Fecha', formatearFecha(recibo.fecha_pago || hoyISO())],
+        ['Periodo', per.nombre || 'Liquidación ordinaria'], ['Fecha', formatearFecha(recibo.created_at || hoyISO())],
         ['Estado', estadoLabel(recibo.estado)],
-      ];
-      if (esDetalle) filas.push(
         ['Sueldo base', formatearMoneda(recibo.sueldo_base)], ['Bonos', formatearMoneda(recibo.bonos ?? 0)],
         ['Horas extras', formatearMoneda(recibo.horas_extras ?? 0)], ['Deducciones', formatearMoneda(recibo.descuentos ?? 0)],
-      );
-      if (recibo.referencia) filas.push(['Referencia', recibo.referencia]);
-      filas.push([esDetalle ? 'Total neto' : 'Monto del pago', formatearMoneda(neto)]);
+        ['Total neto', formatearMoneda(neto)],
+      ];
       const { generarPdf } = await import('../lib/reportes.js');
       const pdf = await generarPdf({
-        titulo: esDetalle ? 'Recibo de nómina' : 'Comprobante de pago',
+        titulo: 'Recibo de nómina',
         columnas: ['Concepto', 'Detalle'],
         filas,
         tarjetas: [['Periodo', per.nombre || 'Ordinario'], ['Monto', formatearMoneda(neto)], ['Estado', estadoLabel(recibo.estado)]],
@@ -552,15 +514,12 @@ export default function Nomina({ pestanaActiva }) {
     <div className="space-y-6">
       <VistaPreviaPdf documento={documentoPdf} onClose={() => setDocumentoPdf(null)} />
       <ReporteModulo
-        titulo={pestanaActiva === 'nomina' ? 'Nómina' : 'Recibos y comprobantes'}
+        titulo={pestanaActiva === 'nomina' ? 'Nómina' : 'Recibos de nómina'}
         archivo={pestanaActiva === 'nomina' ? 'nomina' : 'recibos-comprobantes'}
         columnas={['Registro', 'Personal', 'Fecha', 'Monto', 'Estado']}
         filas={pestanaActiva === 'nomina'
           ? detallesDelPeriodo.map((r) => ['Nómina', nombreCompleto(escoltasPorId[r.escolta_id]), periodoActivo?.fecha_inicio, totalNomina(r), r.estado])
-          : [
-            ...detalles.map((r) => ['Recibo de nómina', nombreCompleto(escoltasPorId[r.escolta_id]), r.created_at, totalNomina(r), r.estado]),
-            ...pagosFiltrados.map((r) => ['Comprobante de pago', nombreCompleto(escoltasPorId[r.escolta_id]), r.fecha_pago, Number(r.monto), r.estado]),
-          ]}
+          : detalles.map((r) => ['Recibo de nómina', nombreCompleto(escoltasPorId[r.escolta_id]), r.created_at, totalNomina(r), r.estado])}
         indicadores={pestanaActiva === 'nomina' ? [['Total neto', formatearMoneda(totalGeneralNomina)]] : []}
         deshabilitado={cargando}
       />
@@ -838,94 +797,6 @@ export default function Nomina({ pestanaActiva }) {
               )}
             />
           </Card>
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-3 h-5 w-5 text-slate-400" />
-              <input
-                type="search"
-                value={busquedaPago}
-                onChange={(e) => setBusquedaPago(e.target.value.toLocaleUpperCase("es"))}
-                placeholder="Buscar por personal o referencia bancaria..."
-                className="w-full rounded-xl border border-slate-700 bg-slate-900/80 pl-10 pr-3 py-2 text-sm text-slate-100"
-              />
-            </div>
-            <select
-              value={filtroEstadoPago}
-              onChange={(e) => setFiltroEstadoPago(e.target.value)}
-              className="rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-sm text-slate-100"
-            >
-              <option value="todos">Todos los estados de pago</option>
-              {OPCIONES_ESTADO_PAGO.map((opc) => (
-                <option key={opc.value} value={opc.value}>{opc.label}</option>
-              ))}
-            </select>
-          </div>
-
-          <Card title="Comprobantes de pago" description="Comprobantes de transferencias y pagos procesados.">
-            <DataTable
-              columns={[
-                {
-                  key: 'escolta',
-                  label: 'Beneficiario',
-                  primary: true,
-                  render: (fila) => {
-                    const esc = escoltasPorId[fila.escolta_id];
-                    return (
-                      <div>
-                        <strong className="text-slate-100 block">{esc ? nombreCompleto(esc) : 'Personal sin asignar'}</strong>
-                        <span className="text-xs text-slate-400 font-mono">C.I. {esc?.cedula || '—'}</span>
-                      </div>
-                    );
-                  },
-                },
-                { key: 'monto', label: 'Monto Pagado', render: (f) => <strong className="text-slate-100">{formatearMoneda(f.monto)}</strong> },
-                { key: 'fecha_pago', label: 'Fecha', render: (f) => formatearFecha(f.fecha_pago) },
-                { key: 'metodo', label: 'Método', render: (f) => <span className="capitalize">{f.metodo}</span>, mobile: false },
-                { key: 'referencia', label: 'Referencia', render: (f) => f.referencia || '—', mobile: false },
-                { key: 'estado', label: 'Estado', render: (f) => <Badge tone={estadoTone(f.estado)}>{estadoLabel(f.estado)}</Badge> },
-              ]}
-              data={pagosFiltrados}
-              loading={cargando}
-              emptyTitle="No hay pagos registrados"
-              emptyDescription="Los pagos registrados desde la nómina aparecen aquí."
-              actions={(fila) => (
-                <div className="flex items-center gap-1.5 whitespace-nowrap">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    leftIcon={ReceiptText}
-                    onClick={() => verPdfRecibo(fila)}
-                    title="Imprimir Comprobante"
-                  >
-                    Comprobante
-                  </Button>
-                  {puedeEditar && fila.estado === 'registrado' && (
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      leftIcon={CheckCircle2}
-                      onClick={() => setConfirmacionPago({ pago: fila, estado: 'confirmado' })}
-                      title="Confirmar Pago"
-                    >
-                      Confirmar
-                    </Button>
-                  )}
-                  {puedeEditar && fila.estado !== 'anulado' && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      leftIcon={XCircle}
-                      onClick={() => setConfirmacionPago({ pago: fila, estado: 'anulado' })}
-                      title="Anular Pago"
-                      className="text-rose-400 hover:text-rose-300"
-                    />
-                  )}
-                </div>
-              )}
-            />
-          </Card>
-        </div>
         </div>
       )}
       </div>
@@ -1320,16 +1191,6 @@ export default function Nomina({ pestanaActiva }) {
         variant="success"
       />
 
-      <ConfirmDialog
-        open={Boolean(confirmacionPago)}
-        onClose={() => setConfirmacionPago(null)}
-        title={confirmacionPago?.estado === 'confirmado' ? '¿Confirmar este pago?' : '¿Anular este pago?'}
-        description={confirmacionPago ? `${nombreCompleto(escoltasPorId[confirmacionPago.pago.escolta_id])} · ${formatearMoneda(confirmacionPago.pago.monto)}` : ''}
-        confirmLabel={confirmacionPago?.estado === 'confirmado' ? 'Sí, confirmar' : 'Sí, anular'}
-        variant={confirmacionPago?.estado === 'confirmado' ? 'success' : 'danger'}
-        onConfirm={() => cambiarEstadoPago(confirmacionPago.pago, confirmacionPago.estado)}
-        loading={guardando}
-      />
     </div>
   );
 }

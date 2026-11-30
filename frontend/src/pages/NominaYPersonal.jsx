@@ -6,7 +6,7 @@ import Rrhh from './Rrhh.jsx';
 
 const SECCIONES = [
   { id: 'nomina', modulo: 'nomina', titulo: 'Cargar nómina', icono: FileSpreadsheet },
-  { id: 'recibos', modulo: 'nomina', titulo: 'Recibos y comprobantes', icono: ReceiptText },
+  { id: 'recibos', modulo: 'nomina', titulo: 'Recibos de nómina', icono: ReceiptText },
   { id: 'rrhh', modulo: 'rrhh', titulo: 'Préstamos y anticipos', icono: Banknote },
 ];
 
