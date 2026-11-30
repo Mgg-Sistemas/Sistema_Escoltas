@@ -39,7 +39,7 @@ const routerCrud = crearRouterCrud({
 const router = Router();
 const PREFIJO_CATEGORIA = 'personal.categoria.';
 const CATEGORIAS_RESERVADAS = new Set([
-  'todos', 'escolta', 'escolta-vip', 'seguridad', 'seguridad-y-vigilancia', 'chofer', 'choferes-de-seguridad',
+  'todos', 'todos-los-equipos', 'escolta', 'escolta-vip', 'seguridad', 'seguridad-y-vigilancia', 'chofer', 'choferes-de-seguridad',
 ]);
 
 router.get('/categorias', asyncHandler(async (req, res) => {
@@ -51,17 +51,44 @@ router.get('/categorias', asyncHandler(async (req, res) => {
   })));
 }));
 
-router.post('/categorias', requireRole('admin'), asyncHandler(async (req, res) => {
-  const nombre = typeof req.body?.nombre === 'string' ? req.body.nombre.trim().replace(/\s+/g, ' ') : '';
-  if (!nombre || nombre.length > 60 || !/^[\p{L}\p{M}0-9 /-]+$/u.test(nombre)) {
-    throw new ApiError(400, 'Escribe un nombre de hasta 60 caracteres para la categoría.', 'VALIDACION');
-  }
-  const id = nombre.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+const CATEGORIAS_BASE = new Map([
+  ['escolta', 'Escoltas VIP / Custodia'],
+  ['seguridad', 'Seguridad y Vigilancia'],
+  ['chofer', 'Choferes de Seguridad'],
+]);
+
+function idCategoria(nombre) {
+  return nombre.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  if (!id) throw new ApiError(400, 'El nombre necesita al menos una letra o un número.', 'VALIDACION');
+}
+
+function validarNombreCategoria(valor) {
+  const nombre = typeof valor === 'string' ? valor.trim().replace(/\s+/g, ' ') : '';
+  if (!nombre || nombre.length > 60 || !/^[\p{L}\p{M}0-9 /-]+$/u.test(nombre) || !idCategoria(nombre)) {
+    throw new ApiError(400, 'Escribe un nombre de hasta 60 caracteres con letras o números.', 'VALIDACION');
+  }
+  return nombre;
+}
+
+async function consultarNombreCategoria(nombre, excluido) {
+  const { data, error } = await supabase.from('ajustes_sistema')
+    .select('clave,valor').like('clave', PREFIJO_CATEGORIA + '%');
+  if (error) throw mapSupabaseError(error, 'No fue posible consultar las categorías.');
+  const nombres = new Map(CATEGORIAS_BASE);
+  for (const { clave, valor } of data ?? []) nombres.set(clave.slice(PREFIJO_CATEGORIA.length), valor);
+  if ([...nombres].some(([id, label]) => id !== excluido && idCategoria(label) === idCategoria(nombre))) {
+    throw new ApiError(409, 'Ya existe una categoría con ese nombre.', 'CONFLICTO');
+  }
+  return nombres;
+}
+
+router.post('/categorias', requireRole('admin'), asyncHandler(async (req, res) => {
+  const nombre = validarNombreCategoria(req.body?.nombre);
+  const id = idCategoria(nombre);
   if (CATEGORIAS_RESERVADAS.has(id)) {
     throw new ApiError(409, 'Ya existe una categoría con ese nombre.', 'CONFLICTO');
   }
+  await consultarNombreCategoria(nombre);
   const { error } = await supabase.from('ajustes_sistema').insert({
     clave: PREFIJO_CATEGORIA + id,
     valor: nombre,
@@ -74,6 +101,29 @@ router.post('/categorias', requireRole('admin'), asyncHandler(async (req, res) =
   if (error?.code === '23505') throw new ApiError(409, 'Ya existe una categoría con ese nombre.', 'CONFLICTO');
   if (error) throw mapSupabaseError(error, 'No fue posible crear la categoría.');
   return res.status(201).json({ ok: true, data: { id, label: nombre } });
+}));
+
+router.patch('/categorias/:id', requireRole('admin'), asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const nombre = validarNombreCategoria(req.body?.nombre);
+  if (idCategoria(nombre) === 'todos-los-equipos' || idCategoria(nombre) === 'todos') {
+    throw new ApiError(409, 'Ese nombre corresponde al filtro general de equipos.', 'CONFLICTO');
+  }
+  const categorias = await consultarNombreCategoria(nombre, id);
+  if (!categorias.has(id) || id === 'todos') {
+    throw new ApiError(404, 'No se encontró la categoría.', 'NO_ENCONTRADO');
+  }
+  const { error } = await supabase.from('ajustes_sistema').upsert({
+    clave: PREFIJO_CATEGORIA + id,
+    valor: nombre,
+    categoria: 'categorias_personal',
+    tipo: 'texto',
+    publico: false,
+    editable: false,
+    updated_by: req.user.id,
+  }, { onConflict: 'clave' });
+  if (error) throw mapSupabaseError(error, 'No fue posible editar la categoría.');
+  return ok(res, { id, label: nombre });
 }));
 
 // Endpoint seguro atómico para vaciado de papelera protegiendo historial en el backend

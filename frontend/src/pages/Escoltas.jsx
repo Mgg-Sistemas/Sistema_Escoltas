@@ -104,11 +104,33 @@ export default function Escoltas() {
   const [categoriasNuevas, setCategoriasNuevas] = useState([]);
   const [agregandoCategoria, setAgregandoCategoria] = useState(false);
   const [nombreCategoria, setNombreCategoria] = useState('');
+  const [categoriaEditando, setCategoriaEditando] = useState(null);
   const [guardandoCategoria, setGuardandoCategoria] = useState(false);
-  const categorias = useMemo(() => [
-    ...CATEGORIAS_PERSONAL,
-    ...categoriasNuevas.map((categoria) => ({ ...categoria, icon: Shield, countKey: categoria.id })),
-  ], [categoriasNuevas]);
+  const categorias = useMemo(() => {
+    const nombres = new Map(categoriasNuevas.map(({ id, label }) => [id, label]));
+    return [
+      ...CATEGORIAS_PERSONAL.map((c) => ({ ...c, label: nombres.get(c.id) || c.label })),
+      ...categoriasNuevas.filter(({ id }) => !CATEGORIAS_PERSONAL.some((c) => c.id === id))
+        .map((categoria) => ({ ...categoria, icon: Shield, countKey: categoria.id })),
+    ];
+  }, [categoriasNuevas]);
+
+  const renombrarCategoria = async () => {
+    if (!categoriaEditando?.nombre.trim() || guardandoCategoria || role !== 'admin') return;
+    setGuardandoCategoria(true);
+    try {
+      const guardada = await apiFetch('/escoltas/categorias/' + encodeURIComponent(categoriaEditando.id), {
+        method: 'PATCH', body: { nombre: categoriaEditando.nombre },
+      });
+      setCategoriasNuevas((prev) => [...prev.filter(({ id }) => id !== guardada.id), guardada]);
+      setCategoriaEditando(null);
+      toast.success('Nombre del equipo actualizado');
+    } catch (error) {
+      toast.error(error.message || 'No se pudo editar el equipo.');
+    } finally {
+      setGuardandoCategoria(false);
+    }
+  };
 
   const guardarCategoria = async () => {
     if (!nombreCategoria.trim() || guardandoCategoria) return;
@@ -460,7 +482,8 @@ export default function Escoltas() {
           chofer: { label: 'CHOFER', tone: 'verde' },
         }[cat] || { label: categorias.find(({ id }) => id === cat)?.label || cat, tone: 'gris' };
 
-        return <Badge tone={config.tone}>{config.label}</Badge>;
+        const nombreGuardado = categoriasNuevas.find(({ id }) => id === cat)?.label;
+        return <Badge tone={config.tone}>{nombreGuardado || config.label}</Badge>;
       },
     },
     { key: 'cedula', label: 'Cédula', render: (fila) => fila.cedula || '—' },
@@ -594,6 +617,12 @@ export default function Escoltas() {
             </button>
           );
         })}
+        {role === 'admin' && (
+          <Button size="sm" variant="outline" leftIcon={Pencil} onClick={() => {
+            const equipo = categorias.find(({ id }) => id === categoriaActiva && id !== 'todos') || categorias[1];
+            setCategoriaEditando({ id: equipo.id, nombre: equipo.label });
+          }}>Editar equipos</Button>
+        )}
       </div>
 
       {/* Tarjeta de Lista con Filtros */}
@@ -674,6 +703,24 @@ export default function Escoltas() {
       </div>
 
       {/* Modal Ficha Técnica y Carnet Oficial */}
+      <Modal open={Boolean(categoriaEditando)} title="Editar equipo"
+        onClose={() => { if (!guardandoCategoria) setCategoriaEditando(null); }}
+        footer={<Button onClick={renombrarCategoria} loading={guardandoCategoria}
+          disabled={!categoriaEditando?.nombre.trim()}>Guardar nombre</Button>}>
+        {categoriaEditando && (
+          <div className="space-y-4">
+            <Select label="Equipo" value={categoriaEditando.id} disabled={guardandoCategoria} onChange={(e) => {
+              const equipo = categorias.find(({ id }) => id === e.target.value);
+              if (equipo) setCategoriaEditando({ id: equipo.id, nombre: equipo.label });
+            }}>
+              {categorias.filter(({ id }) => id !== 'todos').map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+            </Select>
+            <Input label="Nombre del equipo" maxLength={60} value={categoriaEditando.nombre} disabled={guardandoCategoria}
+              onChange={(e) => setCategoriaEditando((prev) => ({ ...prev, nombre: e.target.value }))} />
+          </div>
+        )}
+      </Modal>
+
       <Modal
         open={Boolean(perfilFicha)}
         onClose={() => setPerfilFicha(null)}
