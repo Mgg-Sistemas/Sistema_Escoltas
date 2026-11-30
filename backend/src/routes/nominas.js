@@ -234,184 +234,46 @@ router.post(
   })
 );
 
+async function consultarLote(req, opciones) {
+  const { data, error } = await supabase.rpc('registrar_pago_nomina_lote', {
+    p_periodo_id: req.params.id,
+    p_usuario_id: req.user.id,
+    p_confirmacion: opciones?.confirmacion ?? null,
+    p_fecha_pago: opciones?.fecha_pago ?? null,
+    p_metodo: opciones?.metodo ?? null,
+    p_referencia: opciones?.referencia ?? null,
+  });
+  if (error?.code === 'P0001' || error?.code === '23505') {
+    throw new ApiError(409, error.code === '23505'
+      ? 'Se registró otro pago mientras se procesaba el lote. Vuelve a revisar el periodo.'
+      : error.message, 'LOTE_NO_PROCESABLE');
+  }
+  if (error) throw mapSupabaseError(error, 'No fue posible procesar el lote de nómina.');
+  return data;
+}
+
+router.get(
+  '/periodos/:id/pagar',
+  requireRole(...rolesNomina),
+  validate(esquemaId, 'params'),
+  asyncHandler(async (req, res) => ok(res, await consultarLote(req)))
+);
+
 router.post(
   '/periodos/:id/pagar',
   requireRole(...rolesNomina),
   validate(esquemaId, 'params'),
   asyncHandler(async (req, res) => {
     const opciones = parsear(esquemaPagarPeriodo, req.body ?? {});
-
-    const { data: periodo, error: errorLectura } = await supabase
-      .from('periodos_nomina')
-      .select('*')
-      .eq('id', req.params.id)
-      .single();
-
-    if (errorLectura?.code === 'PGRST116') throw noEncontrado('No se encontró el periodo de nómina indicado.');
-    if (errorLectura) throw mapSupabaseError(errorLectura, 'No fue posible consultar el periodo de nómina.');
-
-    if (periodo.estado === 'pagado') {
-      throw new ApiError(409, 'El periodo de nómina ya fue pagado.', 'PERIODO_YA_PAGADO');
-    }
-    if (periodo.estado !== 'cerrado') {
-      throw new ApiError(
-        409,
-        'El periodo debe estar cerrado antes de registrar los pagos.',
-        'PERIODO_NO_CERRADO'
-      );
-    }
-
-    const { data: detalles, error: errorDetalles } = await supabase
-      .from('nomina_detalles')
-      .select('*')
-      .eq('periodo_id', req.params.id);
-
-    if (errorDetalles) throw mapSupabaseError(errorDetalles, 'No fue posible consultar los detalles de la nómina.');
-
-    const pendientes = detalles.filter((detalle) => detalle.estado !== 'pagado');
-    // fecha_pago es date en "pagos"; pagado_at es timestamptz en "nomina_detalles".
-    const fechaPago = opciones.fecha_pago ?? new Date().toISOString().slice(0, 10);
-    const pagadoEn = new Date().toISOString();
-    // 1. Intentar ejecución atómica en PostgreSQL si la RPC está disponible
-    try {
-      const { data: rpcPago, error: rpcErr } = await supabase.rpc('registrar_pago_nomina_periodo', {
-        p_periodo_id: req.params.id,
-        p_metodo: opciones.metodo ?? 'transferencia',
-        p_referencia: opciones.referencia ?? null,
-        p_fecha_pago: fechaPago,
-        p_user_id: req.user.id,
-      });
-
-      if (!rpcErr && rpcPago && typeof rpcPago.pagos_registrados === 'number') {
-        await audit({
-          tabla: 'periodos_nomina',
-          operacion: 'PAGO_NOMINA_BATCH',
-          registro_id: req.params.id,
-          cambios: rpcPago,
-          usuario_id: req.user.id,
-        });
-
-        const { data: periodoActualizado } = await supabase
-          .from('periodos_nomina')
-          .select('*')
-          .eq('id', req.params.id)
-          .single();
-
-        return ok(res, {
-          periodo: periodoActualizado,
-          pagos_creados: rpcPago.pagos_registrados,
-          total_pagado: Number(Number(rpcPago.total_pagado ?? 0).toFixed(2)),
-          metodo_atomico: true,
-        });
-      }
-    } catch {}
-
-    const pagosCreados = [];
-    const estadosAnteriores = new Map();
-    let periodoActualizado = null;
-
-    try {
-      for (const detalle of pendientes) {
-        estadosAnteriores.set(detalle.id, {
-          estado: detalle.estado,
-          pagado_at: detalle.pagado_at ?? null,
-          pago_referencia: detalle.pago_referencia ?? null,
-        });
-
-        // Verificación de idempotencia: evitar registros duplicados ante fallos parciales o reintentos
-        const { data: pagoExistente } = await supabase
-          .from('pagos')
-          .select('id')
-          .eq('periodo_id', req.params.id)
-          .eq('escolta_id', detalle.escolta_id)
-          .maybeSingle();
-
-        if (pagoExistente) {
-          // Si ya existe el pago en la tabla, asegurar estado de detalle consistente y omitir inserción duplicada
-          const { error: errorDetalle } = await supabase
-            .from('nomina_detalles')
-            .update({
-              estado: 'pagado',
-              pagado_at: pagadoEn,
-              pago_referencia: opciones.referencia ?? null,
-            })
-            .eq('id', detalle.id);
-
-          if (errorDetalle) throw mapSupabaseError(errorDetalle, 'No fue posible marcar el detalle como pagado.');
-          continue;
-        }
-
-        const { data: pago, error: errorPago } = await supabase
-          .from('pagos')
-          .insert({
-            periodo_id: req.params.id,
-            escolta_id: detalle.escolta_id,
-            monto: Number(detalle.total ?? 0),
-            fecha_pago: fechaPago,
-            metodo: opciones.metodo ?? 'transferencia',
-            referencia: opciones.referencia ?? null,
-            estado: opciones.estado ?? 'registrado',
-            registrado_por: req.user.id,
-          })
-          .select('*')
-          .single();
-
-        if (errorPago) throw mapSupabaseError(errorPago, 'No fue posible registrar el pago de un escolta.');
-        pagosCreados.push(pago.id);
-
-        const { error: errorDetalle } = await supabase
-          .from('nomina_detalles')
-          .update({
-            estado: 'pagado',
-            pagado_at: pagadoEn,
-            pago_referencia: opciones.referencia ?? null,
-          })
-          .eq('id', detalle.id);
-
-        if (errorDetalle) throw mapSupabaseError(errorDetalle, 'No fue posible marcar un detalle como pagado.');
-      }
-
-      const { data: actualizado, error: errorPeriodo } = await supabase
-        .from('periodos_nomina')
-        .update({ estado: 'pagado' })
-        .eq('id', req.params.id)
-        .select('*')
-        .single();
-
-      if (errorPeriodo) throw mapSupabaseError(errorPeriodo, 'No fue posible actualizar el estado del periodo.');
-      periodoActualizado = actualizado;
-    } catch (error) {
-      // Compensación: se revierten los cambios parciales para no dejar la nómina incoherente.
-      if (periodoActualizado) {
-        await supabase.from('periodos_nomina').update({ estado: 'cerrado' }).eq('id', req.params.id);
-      }
-      if (pagosCreados.length > 0) {
-        await supabase.from('pagos').delete().in('id', pagosCreados);
-      }
-      for (const [detalleId, anterior] of estadosAnteriores) {
-        await supabase.from('nomina_detalles').update(anterior).eq('id', detalleId);
-      }
-      throw error;
-    }
-
+    const resultado = await consultarLote(req, opciones);
     await audit({
       tabla: 'periodos_nomina',
-      operacion: 'pagar',
+      operacion: 'PAGO_NOMINA_BATCH',
       registro_id: req.params.id,
-      cambios: {
-        anterior: { estado: periodo.estado },
-        nuevo: { estado: 'pagado', fecha_pago: fechaPago, pagos_creados: pagosCreados.length },
-      },
+      cambios: resultado,
       usuario_id: req.user.id,
     });
-
-    const totalPagado = pendientes.reduce((suma, detalle) => suma + Number(detalle.total ?? 0), 0);
-
-    return ok(res, {
-      periodo: periodoActualizado,
-      pagos_creados: pagosCreados.length,
-      total_pagado: Number(totalPagado.toFixed(2)),
-    });
+    return ok(res, resultado);
   })
 );
 

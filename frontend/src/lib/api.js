@@ -111,7 +111,8 @@ export const api = {
       body: { estado, notas_revision: notasRevision },
     }),
   cerrarPeriodo: (id) => apiFetch(`/nominas/periodos/${id}/cerrar`, { method: 'POST' }),
-  pagarPeriodo: (id) => apiFetch(`/nominas/periodos/${id}/pagar`, { method: 'POST' }),
+  consultarPagoPeriodo: (id) => apiFetch(`/nominas/periodos/${id}/pagar`),
+  pagarPeriodo: (id, datos) => apiFetch(`/nominas/periodos/${id}/pagar`, { method: 'POST', body: datos }),
   registrarPago: (pago) => apiFetch('/pagos', { method: 'POST', body: pago }),
   actualizarPago: (id, cambios) => apiFetch(`/pagos/${id}`, { method: 'PATCH', body: cambios }),
   // Usuarios, roles y ajustes (operaciones privilegiadas del backend).

@@ -284,10 +284,10 @@ export const esquemaDetalleNominaActualizar = z
   });
 
 export const esquemaPagarPeriodo = z.object({
-  metodo: metodosPago.optional(),
+  metodo: metodosPago,
   referencia: textoOpcional(100),
-  fecha_pago: fecha.optional(),
-  estado: z.enum(['registrado', 'confirmado']).optional(),
+  fecha_pago: fecha,
+  confirmacion: z.string().regex(/^[a-f0-9]{32}$/),
 });
 
 /* ---------- pagos ---------- */

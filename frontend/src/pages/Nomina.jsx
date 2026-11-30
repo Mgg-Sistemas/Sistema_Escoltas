@@ -1,3 +1,4 @@
+import { api } from '../lib/api.js';
 import VistaPreviaPdf from "../components/VistaPreviaPdf.jsx";
 import ReporteModulo from "../components/ReporteModulo.jsx";
 import { useOutletContext } from 'react-router-dom';
@@ -163,6 +164,8 @@ export default function Nomina({ pestanaActiva }) {
   const [confirmarCierre, setConfirmarCierre] = useState(false);
 
   // Modales Pagos
+  const [consultaLote, setConsultaLote] = useState(false);
+  const [lotePago, setLotePago] = useState(null);
   const [modalPago, setModalPago] = useState(false);
   const [formPago, setFormPago] = useState(FORM_PAGO);
 
@@ -479,6 +482,45 @@ export default function Nomina({ pestanaActiva }) {
     }
   };
 
+  const abrirPagoLote = async () => {
+    if (!puedeEditar || consultaLote || guardando || periodoActivo?.estado !== 'cerrado') return;
+    setConsultaLote(true);
+    try {
+      const resumen = await api.consultarPagoPeriodo(periodoActivo.id);
+      setLotePago({
+        ...resumen, id: periodoActivo.id, nombre: periodoActivo.nombre,
+        fecha_pago: hoyISO(), metodo: 'transferencia', referencia: '',
+      });
+    } catch (error) {
+      toast.error('No se pudo preparar el lote', error.message);
+      await cargarDatos();
+    } finally {
+      setConsultaLote(false);
+    }
+  };
+
+  const registrarPagoLote = async () => {
+    if (!lotePago?.fecha_pago || lotePago.fecha_pago > hoyISO() || guardando) return;
+    setGuardando(true);
+    try {
+      const resultado = await api.pagarPeriodo(lotePago.id, {
+        confirmacion: lotePago.confirmacion,
+        fecha_pago: lotePago.fecha_pago,
+        metodo: lotePago.metodo,
+        referencia: lotePago.referencia.trim(),
+      });
+      setLotePago(null);
+      toast.success('Lote de nómina registrado',
+        `${resultado.pagos_creados} nuevos · ${formatearMoneda(resultado.total_pagado)} · ${resultado.pagos_conciliados} ya registrados`);
+      await cargarDatos();
+    } catch (error) {
+      toast.error('No se pudo registrar el lote', error.message);
+      await cargarDatos();
+    } finally {
+      setGuardando(false);
+    }
+  };
+
   const verPdfRecibos = async (renglones, archivo) => {
     if (preparandoPdf || !renglones.length) return;
     setPreparandoPdf(true);
@@ -580,6 +622,12 @@ export default function Nomina({ pestanaActiva }) {
                   >
                     Agregar Individual
                   </Button>
+                  {periodoActivo?.estado === 'cerrado' && (
+                    <Button variant="success" leftIcon={Banknote} onClick={abrirPagoLote}
+                      loading={consultaLote} disabled={cargando || guardando || !detallesDelPeriodo.some((d) => d.estado !== 'pagado')}>
+                      Pagar en lote
+                    </Button>
+                  )}
                 </>
               )}
             </>
@@ -740,7 +788,7 @@ export default function Nomina({ pestanaActiva }) {
                       title="Editar Conceptos"
                     />
                   )}
-                  {puedeEditar && (
+                  {puedeEditar && fila.estado !== 'pagado' && periodoActivo?.estado !== 'pagado' && (
                     <Button
                       size="sm"
                       variant="primary"
@@ -818,6 +866,38 @@ export default function Nomina({ pestanaActiva }) {
         </div>
       )}
       </div>
+
+      <Modal open={Boolean(lotePago)} title="Registrar pago en lote"
+        onClose={() => { if (!guardando) setLotePago(null); }}
+        footer={lotePago && (
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="outline" disabled={guardando} onClick={() => setLotePago(null)}>Cancelar</Button>
+            <Button variant="success" leftIcon={Banknote} loading={guardando}
+              disabled={!lotePago.fecha_pago || lotePago.fecha_pago > hoyISO()} onClick={registrarPagoLote}>
+              Confirmar pagos registrados
+            </Button>
+          </div>
+        )}>
+        {lotePago && (
+          <div className="space-y-4">
+            <p className="font-semibold">{lotePago.nombre}</p>
+            <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-700 p-3 text-sm">
+              <div><p>Pagos nuevos</p><strong>{lotePago.nuevos}</strong></div>
+              <div><p>Total de pagos nuevos</p><strong>{formatearMoneda(lotePago.total_nuevo)}</strong></div>
+              {lotePago.existentes > 0 && <p className="col-span-2">{lotePago.existentes} pagos existentes se conciliarán con sus recibos.</p>}
+            </div>
+            <p className="text-sm text-slate-400">Confirma cuando los pagos se hayan realizado. Esta acción actualiza los recibos y el estado del periodo.</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input label="Fecha del pago" type="date" max={hoyISO()} value={lotePago.fecha_pago} disabled={guardando}
+                onChange={(e) => setLotePago((prev) => ({ ...prev, fecha_pago: e.target.value }))} />
+              <Select label="Método" value={lotePago.metodo} disabled={guardando} options={METODOS_PAGO}
+                onChange={(e) => setLotePago((prev) => ({ ...prev, metodo: e.target.value }))} />
+            </div>
+            <Input label="Referencia del lote (opcional)" maxLength={100} value={lotePago.referencia} disabled={guardando}
+              onChange={(e) => setLotePago((prev) => ({ ...prev, referencia: e.target.value }))} />
+          </div>
+        )}
+      </Modal>
 
       {/* MODAL CREAR PERIODO */}
       <Modal

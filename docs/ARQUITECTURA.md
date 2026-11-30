@@ -140,3 +140,7 @@ El sistema es **realtime** en las cuatro capas:
 En Distribución y Permisos, **Matriz de rotación** abre el mismo plan administrativo. El ciclo inicial es de 21 días de trabajo y 7 de descanso. Cada grupo elige un turno y el primer día libre del ciclo. Los integrantes se mueven entre grupos arrastrando su nombre o usando el selector junto a la ficha.
 
 La tabla muestra la cobertura diaria por turno. Al validar se cuentan los escoltas activos y se descuentan los permisos aprobados en las fechas evaluadas. El guardado exige cumplir todos los mínimos de cobertura del ciclo mostrado. La matriz es un plan de rotación y se guarda en la configuración privada existente con la clave `rotacion_operativa_v1`. Las asignaciones y solicitudes de permiso se registran en sus flujos habituales.
+
+## Registro de pagos de nómina por lote
+
+En **Cargar nómina**, un administrador o contador puede cerrar el periodo y abrir **Pagar en lote**. La revisión muestra el total y el número de pagos nuevos, además de los registros previos con importe coincidente. La confirmación registra los pagos ya realizados, actualiza los recibos y marca el periodo como pagado en una transacción. Si cambian los datos revisados, se exige una revisión nueva.
