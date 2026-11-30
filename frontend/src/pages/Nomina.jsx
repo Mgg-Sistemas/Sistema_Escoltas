@@ -479,35 +479,46 @@ export default function Nomina({ pestanaActiva }) {
     }
   };
 
-  const verPdfRecibo = async (recibo) => {
-    if (preparandoPdf) return;
+  const verPdfRecibos = async (renglones, archivo) => {
+    if (preparandoPdf || !renglones.length) return;
     setPreparandoPdf(true);
     try {
-      const esc = escoltasPorId[recibo.escolta_id] || {};
-      const per = periodos.find((p) => p.id === recibo.periodo_id) || {};
-      const neto = recibo.total ?? totalNomina(recibo);
-      const filas = [
-        ['Personal', nombreCompleto(esc)], ['Cédula', esc.cedula], ['Código', esc.codigo], ['Cargo', esc.cargo],
-        ['Periodo', per.nombre || 'Liquidación ordinaria'], ['Fecha', formatearFecha(recibo.created_at || hoyISO())],
-        ['Estado', estadoLabel(recibo.estado)],
-        ['Sueldo base', formatearMoneda(recibo.sueldo_base)], ['Bonos', formatearMoneda(recibo.bonos ?? 0)],
-        ['Horas extras', formatearMoneda(recibo.horas_extras ?? 0)], ['Deducciones', formatearMoneda(recibo.descuentos ?? 0)],
-        ['Total neto', formatearMoneda(neto)],
-      ];
-      const { generarPdf } = await import('../lib/reportes.js');
-      const pdf = await generarPdf({
-        titulo: 'Recibo de nómina',
-        columnas: ['Concepto', 'Detalle'],
-        filas,
-        tarjetas: [['Periodo', per.nombre || 'Ordinario'], ['Monto', formatearMoneda(neto)], ['Estado', estadoLabel(recibo.estado)]],
-        firmas: ['Firma del trabajador', 'Administración / Pagaduría'],
+      const recibos = renglones.map((recibo) => {
+        const personal = escoltasPorId[recibo.escolta_id] || {};
+        const periodo = periodos.find(({ id }) => id === recibo.periodo_id);
+        return {
+          nombre: nombreCompleto(personal),
+          cedula: personal.cedula,
+          codigo: personal.codigo,
+          cargo: personal.cargo || personal.notas?.match(/\[CARGO:([^\]]+)\]/)?.[1],
+          periodo: periodo?.nombre || 'Periodo de nómina',
+          estado: estadoLabel(recibo.estado),
+          pagado: recibo.estado === 'pagado',
+          neto: formatearMoneda(recibo.total ?? totalNomina(recibo)),
+          conceptos: [
+            ['Sueldo base', formatearMoneda(recibo.sueldo_base ?? 0)],
+            ['Bonos y primas', formatearMoneda(recibo.bonos ?? 0)],
+            ['Horas extras', formatearMoneda(recibo.horas_extras ?? 0)],
+            ['Deducciones', formatearMoneda(-(Number(recibo.descuentos) || 0))],
+          ],
+        };
       });
-      setDocumentoPdf({ pdf, archivo: 'recibo-' + (esc.codigo || 'nomina') + '.pdf' });
+      const { generarRecibosNomina } = await import('../lib/reciboNominaPdf.js');
+      const pdf = await generarRecibosNomina(recibos);
+      setDocumentoPdf({ pdf, archivo });
     } catch {
-      toast.error('No se pudo preparar el recibo.');
+      toast.error('No se pudo preparar el PDF de nómina.');
     } finally {
       setPreparandoPdf(false);
     }
+  };
+
+  const verPdfRecibo = (recibo) => verPdfRecibos([recibo], 'recibo-' + (escoltasPorId[recibo.escolta_id]?.codigo || 'nomina') + '.pdf');
+
+  const verLoteRecibos = () => {
+    const renglones = [...detallesDelPeriodo].sort((a, b) => nombreCompleto(escoltasPorId[a.escolta_id])
+      .localeCompare(nombreCompleto(escoltasPorId[b.escolta_id]), 'es'));
+    verPdfRecibos(renglones, 'recibos-' + (periodoActivo?.fecha_inicio || periodoId) + '.pdf');
   };
 
   return (
@@ -519,7 +530,7 @@ export default function Nomina({ pestanaActiva }) {
         columnas={['Registro', 'Personal', 'Fecha', 'Monto', 'Estado']}
         filas={pestanaActiva === 'nomina'
           ? detallesDelPeriodo.map((r) => ['Nómina', nombreCompleto(escoltasPorId[r.escolta_id]), periodoActivo?.fecha_inicio, totalNomina(r), r.estado])
-          : detalles.map((r) => ['Recibo de nómina', nombreCompleto(escoltasPorId[r.escolta_id]), r.created_at, totalNomina(r), r.estado])}
+          : detallesDelPeriodo.map((r) => ['Recibo de nómina', nombreCompleto(escoltasPorId[r.escolta_id]), r.created_at, totalNomina(r), r.estado])}
         indicadores={pestanaActiva === 'nomina' ? [['Total neto', formatearMoneda(totalGeneralNomina)]] : []}
         deshabilitado={cargando}
       />
@@ -752,8 +763,15 @@ export default function Nomina({ pestanaActiva }) {
         <div className="space-y-6">
           <Card
             title="Emisión de Recibos de Nómina"
-            description="Consulta rápida y descarga de comprobantes individuales por trabajador."
+            subtitle="Selecciona un periodo para imprimir sus recibos juntos o abrirlos individualmente."
+            actions={<Button size="sm" leftIcon={Printer} onClick={verLoteRecibos}
+              disabled={cargando || !detallesDelPeriodo.length} loading={preparandoPdf}>Ver lote para imprimir</Button>}
           >
+            <Select label="Periodo de nómina" value={periodoId} containerClassName="mb-4 max-w-xl"
+              onChange={(evento) => setPeriodoId(evento.target.value)} disabled={cargando || !periodos.length}>
+              {!periodos.length && <option value="">Sin periodos registrados</option>}
+              {periodos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+            </Select>
             <DataTable
               columns={[
                 {
@@ -781,7 +799,7 @@ export default function Nomina({ pestanaActiva }) {
                 { key: 'total', label: 'Neto a Percibir', render: (f) => <strong className="text-emerald-400">{formatearMoneda(totalNomina(f))}</strong> },
                 { key: 'estado', label: 'Estado', render: (f) => <Badge tone={estadoTone(f.estado)}>{estadoLabel(f.estado)}</Badge> },
               ]}
-              data={detalles}
+              data={detallesDelPeriodo}
               loading={cargando}
               emptyTitle="No hay recibos disponibles"
               emptyDescription="Los recibos se generarán a medida que agregues personal a la nómina."
