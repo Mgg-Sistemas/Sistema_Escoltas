@@ -216,6 +216,10 @@ export default function Nomina({ pestanaActiva }) {
   const [modalMasivo, setModalMasivo] = useState(false);
   const [busquedaMasiva, setBusquedaMasiva] = useState('');
   const [seleccionadosMasivos, setSeleccionadosMasivos] = useState(new Set());
+  const [sueldosMasivos, setSueldosMasivos] = useState({});
+  const faltanSueldos = [...seleccionadosMasivos].filter((id) =>
+    !/^\d+(?:\.\d{1,2})?$/.test(sueldosMasivos[id] ?? '') || Number(sueldosMasivos[id]) <= 0
+      || Number(sueldosMasivos[id]) > 1_000_000_000).length;
   const [editandoDetalle, setEditandoDetalle] = useState(null);
   const [frecuenciaPeriodo, setFrecuenciaPeriodo] = useState('quincenal');
   const [formPeriodo, setFormPeriodo] = useState(FORM_PERIODO);
@@ -332,9 +336,11 @@ export default function Nomina({ pestanaActiva }) {
       const resumen = pagosPorPersona.get(fila.escolta_id);
       if (errorPagos) return 'No disponible';
       if (!resumen) return '—';
+      const diferencia = Math.round((resumen.registrado + resumen.confirmado - totalNomina(fila)) * 100) / 100;
       return <div className="space-y-1 text-xs">
         {resumen.registrado !== 0 && <p>{formatearMoneda(resumen.registrado)} · Registrado</p>}
         {resumen.confirmado !== 0 && <p className="text-emerald-400">{formatearMoneda(resumen.confirmado)} · Confirmado</p>}
+        {diferencia !== 0 && fila.estado !== 'pagado' && <p className="font-semibold text-amber-300">Diferencia con el neto: {formatearMoneda(diferencia)}</p>}
       </div>;
     },
   };
@@ -399,6 +405,7 @@ export default function Nomina({ pestanaActiva }) {
     const yaEnPeriodo = new Set(detalles.filter((d) => d.periodo_id === pid).map((d) => d.escolta_id));
     const disponibles = escoltas.filter((e) => !yaEnPeriodo.has(e.id) && e.estado !== 'inactivo');
     setSeleccionadosMasivos(new Set(disponibles.map((e) => e.id)));
+    setSueldosMasivos({});
     setBusquedaMasiva('');
     setModalMasivo(true);
   };
@@ -429,12 +436,16 @@ export default function Nomina({ pestanaActiva }) {
       toast.warning('No hay un periodo abierto seleccionado.');
       return;
     }
+    if (faltanSueldos) {
+      toast.warning('Completa el sueldo base del período para cada integrante seleccionado.');
+      return;
+    }
     try {
       setGuardando(true);
       const registros = Array.from(seleccionadosMasivos, (escoltaId) => ({
         periodo_id: periodoActivo.id,
         escolta_id: escoltaId,
-        sueldo_base: Number(escoltasPorId[escoltaId]?.sueldo_base || 0),
+        sueldo_base: Number(sueldosMasivos[escoltaId]),
         bonos: 0,
         descuentos: 0,
         horas_extras: 0,
@@ -1549,7 +1560,7 @@ export default function Nomina({ pestanaActiva }) {
         open={modalMasivo}
         onClose={() => setModalMasivo(false)}
         title="Cargar Personal a la Nómina"
-        description="Selecciona los integrantes que formarán parte de este período quincenal. Puedes buscarlos y seleccionarlos todos con un solo clic."
+        description="Selecciona los integrantes e indica el sueldo base de este período para cada uno."
         size="lg"
         footer={
           <div className="flex flex-col gap-2 sm:flex-row-reverse sm:items-center sm:justify-between w-full">
@@ -1558,7 +1569,7 @@ export default function Nomina({ pestanaActiva }) {
                 variant="primary"
                 onClick={guardarCargaMasiva}
                 loading={guardando}
-                disabled={guardando || seleccionadosMasivos.size === 0}
+                disabled={guardando || seleccionadosMasivos.size === 0 || faltanSueldos > 0}
                 fullWidth
                 className="sm:w-auto"
               >
@@ -1576,6 +1587,7 @@ export default function Nomina({ pestanaActiva }) {
             </div>
             <span className="text-xs text-slate-400 text-center sm:text-left">
               {seleccionadosMasivos.size} de {personalDisponibleParaNomina.length} disponible(s) seleccionado(s)
+              {faltanSueldos > 0 && <span className="block text-amber-300">{faltanSueldos} sin sueldo base válido</span>}
             </span>
           </div>
         }
@@ -1637,7 +1649,7 @@ export default function Nomina({ pestanaActiva }) {
               personalFiltradoMasivo.map((esc) => {
                 const marcado = seleccionadosMasivos.has(esc.id);
                 return (
-                  <label
+                  <div
                     key={esc.id}
                     className={`flex items-center justify-between p-3 rounded-xl border transition-all cursor-pointer select-none ${
                       marcado
@@ -1645,7 +1657,7 @@ export default function Nomina({ pestanaActiva }) {
                         : 'border-slate-800/80 bg-[#161a22] hover:border-slate-700 hover:bg-[#1a1f29]'
                     }`}
                   >
-                    <div className="flex items-center gap-3 min-w-0">
+                    <label className="flex items-center gap-3 min-w-0 cursor-pointer">
                       <input
                         type="checkbox"
                         checked={marcado}
@@ -1668,14 +1680,14 @@ export default function Nomina({ pestanaActiva }) {
                           )}
                         </p>
                       </div>
+                    </label>
+                    <div className="w-28 shrink-0">
+                      <Input label="Base (USD)" aria-label={`Sueldo base de ${nombreCompleto(esc)}`}
+                        type="number" min="0.01" step="0.01" disabled={!marcado || guardando}
+                        value={sueldosMasivos[esc.id] ?? ''}
+                        onChange={(e) => setSueldosMasivos((actual) => ({ ...actual, [esc.id]: e.target.value }))} />
                     </div>
-                    <div className="text-right shrink-0 pl-2">
-                      <span className="text-xs font-mono font-bold text-slate-300 block">
-                        {esc.sueldo_base == null ? 'Por definir' : formatearMoneda(esc.sueldo_base)}
-                      </span>
-                      <span className="text-[10px] text-slate-500 uppercase">Sueldo Base ($)</span>
-                    </div>
-                  </label>
+                  </div>
                 );
               })
             )}
