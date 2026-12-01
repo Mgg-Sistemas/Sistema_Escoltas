@@ -1,5 +1,5 @@
 import { reporteRrhh } from '../reportes/fuentesReportes.js';
-import { Link } from 'react-router-dom';
+import { catalogoEquipos } from '../lib/equipos.js';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import VistaPreviaPdf from "../components/VistaPreviaPdf.jsx";
 import ReporteModulo from "../components/ReporteModulo.jsx";
@@ -30,8 +30,8 @@ import {
   useToast,
 } from '../components/ui.jsx';
 import DataTable from '../components/DataTable.jsx';
-import { api } from '../lib/api.js';
-import { formatoDinero, formatoFecha } from '../lib/data.js';
+import { api, apiFetch } from '../lib/api.js';
+import { categoriaEquipo, formatoDinero, formatoFecha, listar, nombreCompleto, TABLAS } from '../lib/data.js';
 
 const FORM_PERSONAL_INICIAL = {
   empresa: 'ESC',
@@ -73,7 +73,7 @@ export default function Rrhh({ soloPersonal = false }) {
   const [guardandoAnticipo, setGuardandoAnticipo] = useState(false);
   const [modalAnticipoAbierto, setModalAnticipoAbierto] = useState(false);
   const [formAnticipo, setFormAnticipo] = useState({
-    personal_id: '',
+    escolta_id: '',
     tipo: 'anticipo',
     monto_total: '',
     cuotas: 1,
@@ -81,6 +81,11 @@ export default function Rrhh({ soloPersonal = false }) {
   });
 
   const [errorAnticipos, setErrorAnticipos] = useState('');
+  const [personalOperativo, setPersonalOperativo] = useState([]);
+  const [equiposGuardados, setEquiposGuardados] = useState([]);
+  const [equipo, setEquipo] = useState('todos');
+  const [errorDestinatarios, setErrorDestinatarios] = useState('');
+  const equipos = useMemo(() => catalogoEquipos(equiposGuardados), [equiposGuardados]);
   const cargarDatos = useCallback(async () => {
     setCargando(true);
     try {
@@ -89,17 +94,26 @@ export default function Rrhh({ soloPersonal = false }) {
         setPersonal(fichas || []);
         return;
       }
-      const [resPersonal, resAnticipos] = await Promise.allSettled([
-        api.listarPersonal({ empresa: empresaFiltro || undefined, q: busqueda || undefined }),
+      const [resPersonal, resAnticipos, resEquipos] = await Promise.allSettled([
+        listar(TABLAS.escoltas, { select: 'id,nombres,apellidos,cedula,codigo,notas', ordenarPor: 'nombres' }),
         api.listarAnticipos(),
+        apiFetch('/escoltas/categorias'),
       ]);
-      if (resPersonal.status === 'fulfilled') setPersonal(resPersonal.value || []);
-      else toast.error('Error al cargar fichas administrativas', resPersonal.reason?.message);
+      if (resPersonal.status === 'fulfilled') {
+        setPersonalOperativo(resPersonal.value.filter((p) => p.cedula?.trim() && !p.notas?.includes('[PAPELERA:true]')));
+        setErrorDestinatarios('');
+      } else {
+        setErrorDestinatarios(resPersonal.reason?.message || 'Consulta fallida.');
+        toast.error('No se pudo cargar la lista de Personal', resPersonal.reason?.message);
+      }
+      if (resEquipos.status === 'fulfilled') setEquiposGuardados(resEquipos.value);
+      else toast.error('No se pudieron cargar los equipos', resEquipos.reason?.message);
       if (resAnticipos.status === 'fulfilled') {
         setAnticipos(resAnticipos.value || []);
         setErrorAnticipos('');
       } else {
         setErrorAnticipos(resAnticipos.reason?.message || 'Consulta fallida.');
+        toast.error('No se pudieron cargar los anticipos', resAnticipos.reason?.message);
       }
     } catch (err) {
       toast.error('Error al cargar datos de RRHH: ' + (err.message || 'Error de conexión'));
@@ -112,7 +126,7 @@ export default function Rrhh({ soloPersonal = false }) {
     cargarDatos();
   }, [cargarDatos]);
 
-  useRealtimeRecarga(cargarDatos, { tablas: ['personal', 'personal_sueldos', 'personal_cargos', 'anticipos_prestamos', 'rrhh_eventos', 'rrhh_descansos'] });
+  useRealtimeRecarga(cargarDatos, { tablas: ['personal', 'escoltas', 'ajustes_sistema', 'personal_sueldos', 'personal_cargos', 'anticipos_prestamos', 'rrhh_eventos', 'rrhh_descansos'] });
 
   // Manejadores
   const handleGuardarPersonal = async (e) => {
@@ -182,7 +196,8 @@ export default function Rrhh({ soloPersonal = false }) {
     }
   };
 
-  const destinatarioValido = personal.some(({ id }) => id === formAnticipo.personal_id);
+  const destinatarios = personalOperativo.filter((p) => equipo === 'todos' || categoriaEquipo(p) === equipo);
+  const destinatarioValido = !errorDestinatarios && destinatarios.some(({ id }) => id === formAnticipo.escolta_id);
   const handleGuardarAnticipo = async (e) => {
     e.preventDefault();
     if (cargando || guardandoAnticipo || !destinatarioValido) return;
@@ -191,7 +206,7 @@ export default function Rrhh({ soloPersonal = false }) {
       await api.crearAnticipo(formAnticipo);
       toast.success('Anticipo/Préstamo registrado');
       setModalAnticipoAbierto(false);
-      setFormAnticipo({ personal_id: '', tipo: 'anticipo', monto_total: '', cuotas: 1, motivo: '' });
+      setFormAnticipo({ escolta_id: '', tipo: 'anticipo', monto_total: '', cuotas: 1, motivo: '' });
       cargarDatos();
     } catch (err) {
       toast.error(err.message || 'Error al registrar anticipo');
@@ -333,17 +348,16 @@ export default function Rrhh({ soloPersonal = false }) {
           <Button
             variant="primary"
             leftIcon={Plus}
-            disabled={cargando || !personal.length}
-            onClick={() => setModalAnticipoAbierto(true)}
+            disabled={cargando || Boolean(errorDestinatarios) || !personalOperativo.length}
+            onClick={() => { setEquipo('todos'); setModalAnticipoAbierto(true); }}
           >
             Registrar préstamo o anticipo
           </Button>
         )}
       </div>
-      {!soloPersonal && !cargando && !personal.length && (
+      {!soloPersonal && !cargando && (errorDestinatarios || !personalOperativo.length) && (
         <p className="rounded-xl border border-slate-700 p-3 text-sm text-slate-300">
-          Registra primero una ficha del trabajador en{' '}
-          <Link to="/escoltas/administrativo" className="font-semibold text-[#ff8a00] underline">Fichas administrativas</Link>.
+          {errorDestinatarios ? 'No se pudo cargar la lista de Personal.' : 'No hay integrantes de Personal con cédula registrada.'}
         </p>
       )}
 
@@ -596,18 +610,23 @@ export default function Rrhh({ soloPersonal = false }) {
         titulo="Registrar préstamo o anticipo"
       >
         <form onSubmit={handleGuardarAnticipo} className="space-y-4 text-slate-200">
+          <Select label="Equipo" value={equipo} options={equipos.map(({ id, label }) => ({ value: id, label }))}
+            onChange={(e) => {
+              setEquipo(e.target.value);
+              setFormAnticipo((actual) => ({ ...actual, escolta_id: '' }));
+            }} />
           <Select
             label="Personal solicitante" buscable
-            disabled={cargando || guardandoAnticipo || !personal.length}
-            help={!cargando && !personal.length ? 'No hay fichas de personal disponibles para seleccionar.' : undefined}
+            disabled={cargando || guardandoAnticipo || Boolean(errorDestinatarios) || !destinatarios.length}
+            help={!cargando && !destinatarios.length ? 'No hay integrantes disponibles en este equipo.' : undefined}
             required
-            value={formAnticipo.personal_id}
-            onChange={(e) => setFormAnticipo({ ...formAnticipo, personal_id: e.target.value })}
+            value={formAnticipo.escolta_id}
+            onChange={(e) => setFormAnticipo({ ...formAnticipo, escolta_id: e.target.value })}
             options={[
               { value: '', label: 'Seleccionar trabajador...' },
-              ...personal.map((p) => ({
+              ...destinatarios.map((p) => ({
                 value: p.id,
-                label: `${p.nombre} ${p.apellido} (${p.ficha_nro || p.cedula || 'S/F'})`,
+                label: `${nombreCompleto(p)} · ${p.cedula} · ${p.codigo || 'Sin código'}`,
               })),
             ]}
           />

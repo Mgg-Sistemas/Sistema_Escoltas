@@ -334,8 +334,8 @@ router.post(
   '/anticipos',
   requireRole('admin', 'contador'),
   asyncHandler(async (req, res) => {
-    const { personal_id, tipo = 'anticipo', monto_total, cuotas = 1, motivo } = req.body;
-    if (!personal_id || !Number.isFinite(Number(monto_total)) || Number(monto_total) <= 0 || Number(monto_total) > 1_000_000_000) {
+    const { personal_id, escolta_id, tipo = 'anticipo', monto_total, cuotas = 1, motivo } = req.body;
+    if (Boolean(personal_id) === Boolean(escolta_id) || !Number.isFinite(Number(monto_total)) || Number(monto_total) <= 0 || Number(monto_total) > 1_000_000_000) {
       throw new ApiError(400, 'Personal y monto válido son obligatorios.');
     }
 
@@ -344,9 +344,34 @@ router.post(
       throw new ApiError(400, 'El número de cuotas debe estar entre 1 y 120.');
     }
     const montoCuota = Number((Number(monto_total) / nCuotas).toFixed(2));
+    if (!['anticipo', 'prestamo'].includes(tipo) || montoCuota <= 0) {
+      throw new ApiError(400, 'Selecciona un tipo válido y un importe suficiente para las cuotas.');
+    }
+
+    let destinatarioId = personal_id;
+    if (escolta_id) {
+      const { data: persona, error: errorPersona } = await supabase.from('escoltas')
+        .select('codigo,nombres,apellidos,cedula,estado,notas')
+        .eq('id', escolta_id).maybeSingle();
+      if (errorPersona) throw mapSupabaseError(errorPersona, 'No fue posible consultar al integrante.');
+      if (!persona || !persona.cedula?.trim() || persona.notas?.includes('[PAPELERA:true]')) {
+        throw new ApiError(400, 'Selecciona un integrante de Personal con cédula registrada.');
+      }
+      // La relación histórica del préstamo sigue apuntando a personal. Reutiliza
+      // la ficha por cédula o crea la referencia con datos del integrante real.
+      const cedula = persona.cedula.trim();
+      const { error: errorFicha } = await supabase.from('personal').upsert({
+        nombre: persona.nombres, apellido: persona.apellidos, cedula, ficha_nro: persona.codigo,
+        activo: persona.estado === 'activo',
+      }, { onConflict: 'cedula', ignoreDuplicates: true });
+      if (errorFicha) throw mapSupabaseError(errorFicha, 'No fue posible vincular al integrante de Personal.');
+      const { data: ficha, error: errorLectura } = await supabase.from('personal').select('id').eq('cedula', cedula).single();
+      if (errorLectura) throw mapSupabaseError(errorLectura, 'No fue posible obtener la referencia del integrante.');
+      destinatarioId = ficha.id;
+    }
 
     const nuevoAnticipo = {
-      personal_id,
+      personal_id: destinatarioId,
       tipo,
       monto_total: Number(monto_total),
       cuotas: nCuotas,
