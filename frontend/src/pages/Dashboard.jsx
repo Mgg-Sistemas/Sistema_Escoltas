@@ -1,6 +1,7 @@
 import { asignacionEnFecha, permisoEnFecha } from '../lib/rotacion.js';
 import React, { useCallback, useEffect, useState } from 'react';
 import AccionesRapidas from '../components/AccionesRapidas.jsx';
+import DisponibilidadEscoltas from '../components/DisponibilidadEscoltas.jsx';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import { Link, useNavigate, useOutletContext } from 'react-router-dom';
 import {
@@ -14,12 +15,11 @@ import {
   DollarSign,
   MapPin,
   RefreshCw,
-  ShieldCheck,
   Sparkles,
   UsersRound,
   WalletCards,
 } from 'lucide-react';
-import { Button, Card, useToast } from '../components/ui.jsx';
+import { Button, useToast } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
 import {
   contar,
@@ -87,10 +87,8 @@ export default function Dashboard() {
   const totalPersonal = conteos.escoltas;
   const enTurnoHoy = conteos.enTurno;
   const enDescansoHoy = conteos.enPermiso;
-  const disponiblesHoy = Math.max(0, totalPersonal - enTurnoHoy - enDescansoHoy);
   const porcentajeTurno = totalPersonal > 0 ? Math.round((enTurnoHoy / totalPersonal) * 100) : 0;
   const porcentajeDescanso = totalPersonal > 0 ? Math.round((enDescansoHoy / totalPersonal) * 100) : 0;
-  const porcentajeDisponibles = totalPersonal > 0 ? Math.round((disponiblesHoy / totalPersonal) * 100) : 0;
 
   // VISTA MÓVIL DEDICADA PARA ESCOLTAS / VIGILANTES (Según maqueta 2 del usuario)
   if (role === 'escolta') {
@@ -385,44 +383,8 @@ export default function Dashboard() {
         </Link>
       </div>
 
-      <Card bodyClassName="space-y-5">
-        <div className="flex items-center justify-between border-b border-[#333944] pb-3">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="h-5 w-5 text-[#ff8a00]" />
-            <h2 className="text-base font-bold text-slate-100">Disponibilidad de Escoltas</h2>
-          </div>
-          <span className="text-xs font-mono font-bold text-slate-400">{totalPersonal} Total</span>
-        </div>
-
-        <div className="rounded-xl border border-[#333944] bg-[#1c1f24] p-4 text-center">
-          <div className="flex items-center justify-center gap-4 py-2">
-            <div className="relative inline-flex h-24 w-24 items-center justify-center rounded-full border-4 border-[#ff8a00] bg-[#23272e] shadow-inner">
-              <div className="text-center">
-                <span className="block text-2xl font-black text-slate-100">{totalPersonal}</span>
-                <span className="text-[10px] font-bold uppercase text-slate-400">Personal</span>
-              </div>
-            </div>
-
-            <div className="space-y-2 text-left text-xs">
-              <div className="flex items-center gap-2">
-                <span className="h-3 w-3 rounded-full bg-[#ff8a00]" />
-                <span className="text-slate-300">En Turno:</span>
-                <strong className="text-slate-100">{enTurnoHoy} ({porcentajeTurno}%)</strong>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="h-3 w-3 rounded-full bg-blue-400" />
-                <span className="text-slate-300">En Descanso:</span>
-                <strong className="text-slate-100">{enDescansoHoy} ({porcentajeDescanso}%)</strong>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="h-3 w-3 rounded-full bg-[#29c081]" />
-                <span className="text-slate-300">Disponibles:</span>
-                <strong className="text-slate-100">{disponiblesHoy} ({porcentajeDisponibles}%)</strong>
-              </div>
-            </div>
-          </div>
-        </div>
-      </Card>
+      <DisponibilidadEscoltas total={totalPersonal} enTurno={enTurnoHoy} enDescanso={enDescansoHoy}
+        cargando={cargando} />
     </div>
   );
 }
