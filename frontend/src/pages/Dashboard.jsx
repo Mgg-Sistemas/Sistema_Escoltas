@@ -65,30 +65,10 @@ export default function Dashboard() {
   const [resumen, setResumen] = useState(null);
   const [conteos, setConteos] = useState({ escoltas: 0, pendientes: 0, enTurno: 0, enPermiso: 0, periodos: 0 });
   const [actividad, setActividad] = useState([]);
-  const [escoltas, setEscoltas] = useState([]);
   const [permisos, setPermisos] = useState([]);
-
-  // Matriz interactiva de turnos y descansos (D / N / L) estilo docs/escoltas.html
-  const [turnosMatriz, setTurnosMatriz] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('escoltas_turnos_matriz')) || {};
-    } catch {
-      return {};
-    }
-  });
 
   // Estado de disponibilidad personal (para rol escolta / vigilante)
   const [disponibilidadPersonal, setDisponibilidadPersonal] = useState(true);
-
-  const alternarTurno = (clave, actual) => {
-    const orden = { D: 'N', N: 'L', L: 'D' };
-    const nuevo = orden[actual] || 'D';
-    setTurnosMatriz((prev) => {
-      const act = { ...prev, [clave]: nuevo };
-      localStorage.setItem('escoltas_turnos_matriz', JSON.stringify(act));
-      return act;
-    });
-  };
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -124,8 +104,6 @@ export default function Dashboard() {
       if (resultados[4].status === 'fulfilled') setConteos((prev) => ({ ...prev, periodos: resultados[4].value }));
 
       if (resultados[5].status === 'fulfilled') setPermisos(resultados[5].value);
-      if (resultados[7].status === 'fulfilled') setEscoltas(resultados[7].value);
-
       const escoltasPorId = {};
       if (resultados[7].status === 'fulfilled') {
         resultados[7].value.forEach((esc) => {
@@ -171,16 +149,6 @@ export default function Dashboard() {
   const porcentajeTurno = totalPersonal > 0 ? Math.round((enTurnoHoy / totalPersonal) * 100) : 0;
   const porcentajeDescanso = totalPersonal > 0 ? Math.round((enDescansoHoy / totalPersonal) * 100) : 0;
   const porcentajeDisponibles = totalPersonal > 0 ? Math.round((disponiblesHoy / totalPersonal) * 100) : 0;
-
-  // Lista de personal para la matriz de turnos (estrictamente de la BD)
-  const listaMatriz = useMemo(() => {
-    return escoltas.map((esc, i) => ({
-      id: esc.id,
-      codigo: esc.codigo || `ESC-00${i + 1}`,
-      nombre: nombreCompleto(esc) || `Escolta ${i + 1}`,
-      cargo: esc.cargo || 'Escolta Operativo',
-    }));
-  }, [escoltas]);
 
   // Próximos descansos y permisos reales
   const proximosDescansos = useMemo(() => {
@@ -577,103 +545,7 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      {/* FILA 3: MATRIZ SEMANAL DE TURNOS Y DESCANSOS (SOLO INFORMATIVO EN DASHBOARD) */}
-      <Card bodyClassName="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-[#333944] pb-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <Calendar className="h-5 w-5 text-[#ff8a00]" />
-              <h2 className="text-base font-bold text-slate-100">
-                Matriz Semanal de Turnos y Descansos
-              </h2>
-              <span className="rounded-full bg-slate-800 border border-slate-700/80 px-2 py-0.5 text-[10px] font-bold text-slate-400">
-                Solo informativo
-              </span>
-            </div>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Vista general de asignaciones de la semana: <strong className="text-[#ff8a00]">D</strong> (Diurno) · <strong className="text-slate-300">N</strong> (Nocturno) · <strong className="text-slate-300">L</strong> (Libre / Descanso). Para editar, usa el módulo de Distribución.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 text-xs">
-            <span className="inline-flex items-center gap-1 rounded bg-[#ff8a00] px-2 py-0.5 font-bold text-black">D Diurno</span>
-            <span className="inline-flex items-center gap-1 rounded bg-[#333944] px-2 py-0.5 font-bold text-white">N Nocturno</span>
-            <span className="inline-flex items-center gap-1 rounded bg-slate-300 px-2 py-0.5 font-bold text-black">L Libre</span>
-            <Link
-              to="/permisos?vista=distribucion"
-              className="ml-2 inline-flex items-center gap-1 rounded-lg bg-[#2b3038] border border-[#ff8a00]/30 px-3 py-1 font-bold text-xs text-[#ff8a00] hover:bg-[#ff8a00] hover:text-black transition"
-            >
-              Ir a Turnos y Distribución →
-            </Link>
-          </div>
-        </div>
-
-        <div className="overflow-x-auto">
-          {listaMatriz.length === 0 ? (
-            <div className="py-10 text-center text-xs text-slate-400">
-              No hay personal registrado en el sistema. Registra personal en el módulo correspondiente para ver la matriz de turnos.
-            </div>
-          ) : (
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-[#333944] text-slate-400">
-                  <th className="py-2.5 px-3 font-bold">Personal / Escolta</th>
-                  <th className="py-2.5 px-2 text-center font-bold">Lun</th>
-                  <th className="py-2.5 px-2 text-center font-bold">Mar</th>
-                  <th className="py-2.5 px-2 text-center font-bold">Mié</th>
-                  <th className="py-2.5 px-2 text-center font-bold">Jue</th>
-                  <th className="py-2.5 px-2 text-center font-bold">Vie</th>
-                  <th className="py-2.5 px-2 text-center font-bold">Sáb</th>
-                  <th className="py-2.5 px-2 text-center font-bold">Dom</th>
-                  <th className="py-2.5 px-3 text-right font-bold">Módulo</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#333944]">
-                {listaMatriz.map((m, idx) => (
-                  <tr key={m.id} className="hover:bg-[#23272e]/60 transition">
-                    <td className="py-3 px-3">
-                      <p className="font-bold text-slate-100">{m.nombre}</p>
-                      <p className="text-[10px] text-slate-400">{m.codigo} · {m.cargo}</p>
-                    </td>
-
-                    {['Lun', 'Mar', 'Mie', 'Jue', 'Vie', 'Sab', 'Dom'].map((dia, diaIdx) => {
-                      const clave = `${m.id}-${diaIdx}`;
-                      const valorPorDefecto = ['D', 'D', 'N', 'N', 'L', 'L', 'D'][(diaIdx + idx) % 7];
-                      const valor = turnosMatriz[clave] || valorPorDefecto;
-
-                      const colorClase =
-                        valor === 'D'
-                          ? 'bg-[#ff8a00] text-black font-extrabold shadow'
-                          : valor === 'N'
-                            ? 'bg-[#333944] text-white font-extrabold'
-                            : 'bg-slate-300 text-black font-extrabold';
-
-                      return (
-                        <td key={dia} className="py-2 px-1 text-center">
-                          <span
-                            className={`inline-flex items-center justify-center h-8 w-8 rounded-lg text-xs select-none ${colorClase}`}
-                            title={`${m.nombre} - ${dia}: ${valor === 'D' ? 'Diurno' : valor === 'N' ? 'Nocturno' : 'Libre'}`}
-                          >
-                            {valor}
-                          </span>
-                        </td>
-                      );
-                    })}
-
-                    <td className="py-3 px-3 text-right">
-                      <Link to="/permisos?vista=distribucion" className="text-xs font-semibold text-[#ff8a00] hover:underline">
-                        Ajustar
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-      </Card>
-
-      {/* FILA 4: PRÓXIMOS DESCANSOS + RESUMEN FINANCIERO NÓMINA + ACTIVIDAD */}
+      {/* FILA 3: PRÓXIMOS DESCANSOS + RESUMEN FINANCIERO NÓMINA + ACTIVIDAD */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* PRÓXIMOS DESCANSOS */}
         <Card bodyClassName="space-y-4">
