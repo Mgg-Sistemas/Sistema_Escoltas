@@ -381,11 +381,7 @@ export default function Escoltas() {
 
   const seleccionarTabCategoria = (id) => {
     setCategoriaActiva(id);
-    if (id === 'todos') {
-      setVista('lista');
-    } else {
-      setVista('matriz');
-    }
+    setVista('lista');
   };
 
   const moverIntegranteDeEquipo = async (escoltaId, nuevoGrupoId) => {
