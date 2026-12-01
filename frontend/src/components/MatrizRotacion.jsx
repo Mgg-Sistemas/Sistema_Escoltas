@@ -1,66 +1,209 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarRange, Plus, Save } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRightLeft,
+  CalendarRange,
+  GripVertical,
+  Plus,
+  Save,
+  Search,
+  Settings2,
+  Shield,
+  Trash2,
+  UsersRound,
+  X,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
-import { listar, nombreCompleto, TABLAS } from '../lib/data.js';
+import { apiFetch } from '../lib/api.js';
+import { categoriaEquipo, listar, nombreCompleto, TABLAS } from '../lib/data.js';
+import { useFotoPersonal } from '../lib/fotosPersonal.js';
 import { supabase } from '../lib/supabase.js';
 import { calcularRotacion, CLAVE_ROTACION, leerRotacion, MAX_CICLO } from '../lib/rotacion.js';
-import { Button, Card, Input, Select, useToast } from './ui.jsx';
+import { Button, Input, Select, useToast } from './ui.jsx';
 
 const fechaLocal = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Caracas' }).format(new Date());
 const planInicial = () => ({ trabajo: 21, descanso: 7, inicio: fechaLocal(), grupos: [], minimos: {} });
 
-export default function MatrizRotacion({ acciones, alGuardar }) {
-  const { role } = useAuth();
-  const [visible, setVisible] = useState(false);
-  if (role !== 'admin') return acciones;
+const EQUIPOS_BASE = [
+  { id: 'escolta', label: 'LANCERO' },
+  { id: 'seguridad', label: 'KAIBIL' },
+  { id: 'chofer', label: 'PACHACUTE' },
+];
 
+function normalizar(texto) {
+  return String(texto || '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase();
+}
+
+function MiniAvatar({ ficha }) {
+  const foto = useFotoPersonal(ficha.foto_url);
+  if (foto) {
+    return (
+      <img
+        src={foto}
+        alt=""
+        className="h-9 w-9 shrink-0 rounded-lg border border-slate-700 object-cover"
+        loading="lazy"
+      />
+    );
+  }
+  const iniciales = nombreCompleto(ficha)
+    .split(' ')
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join('');
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="outline" leftIcon={CalendarRange} aria-expanded={visible} onClick={() => setVisible(!visible)}>
-          {visible ? 'Ocultar matriz' : 'Matriz de rotación'}
-        </Button>
-        {acciones}
-      </div>
-      {visible && <EditorRotacion alGuardar={alGuardar} />}
-    </div>
+    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#ff8a00]/90 text-[11px] font-black text-black">
+      {iniciales}
+    </span>
   );
 }
 
-function EditorRotacion({ alGuardar }) {
+export default function MatrizRotacion({ acciones, alGuardar }) {
+  const { role } = useAuth();
+  const [abierto, setAbierto] = useState(false);
+
+  useEffect(() => {
+    if (!abierto) return;
+    const alTecla = (e) => {
+      if (e.key === 'Escape') setAbierto(false);
+    };
+    window.addEventListener('keydown', alTecla);
+    return () => window.removeEventListener('keydown', alTecla);
+  }, [abierto]);
+
+  if (role !== 'admin') return acciones;
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="primary" leftIcon={CalendarRange} onClick={() => setAbierto(true)}>
+          Matriz de rotación
+        </Button>
+        {acciones}
+      </div>
+
+      {abierto && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Matriz de rotación"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-2 sm:p-4"
+          onClick={() => setAbierto(false)}
+        >
+          <div
+            className="flex flex-col w-full max-w-[96vw] xl:max-w-[1440px] max-h-[92vh] rounded-2xl border border-slate-700/80 bg-[#14171f] shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Cabecera del Modal con Volver atrás y X */}
+            <div className="flex items-center justify-between gap-3 border-b border-slate-800 bg-[#11141b] px-4 py-3.5 sm:px-6 shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  leftIcon={ArrowLeft}
+                  onClick={() => setAbierto(false)}
+                >
+                  Volver atrás
+                </Button>
+                <div className="min-w-0">
+                  <h2 className="truncate text-base sm:text-lg font-black text-white flex items-center gap-2">
+                    <CalendarRange className="h-5 w-5 text-[#ff8a00] shrink-0" aria-hidden="true" />
+                    Matriz de Rotación
+                  </h2>
+                  <p className="hidden sm:block text-xs text-slate-400">
+                    Organiza los grupos arrastrando integrantes y controla el ciclo de trabajo, descanso y cobertura.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setAbierto(false)}
+                aria-label="Cerrar matriz de rotación"
+                title="Cerrar"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-700 bg-slate-900/90 text-slate-300 hover:border-[#ff8a00] hover:text-white transition"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Contenido desplazable */}
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+              <EditorRotacion alGuardar={alGuardar} onCerrar={() => setAbierto(false)} />
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function EditorRotacion({ alGuardar, onCerrar }) {
   const toast = useToast();
   const [plan, setPlan] = useState(planInicial);
   const [registro, setRegistro] = useState(null);
   const [guardada, setGuardada] = useState(() => leerRotacion(null));
   const [personal, setPersonal] = useState([]);
+  const [grados, setGrados] = useState([]);
+  const [equiposPersonal, setEquiposPersonal] = useState([]);
   const [turnos, setTurnos] = useState([]);
   const [permisos, setPermisos] = useState([]);
   const [estado, setEstado] = useState('cargando');
 
+  // Estados interactivos de la Matriz (estilo Personal)
+  const [arrastrandoId, setArrastrandoId] = useState(null);
+  const [destinoHover, setDestinoHover] = useState(null);
+  const [busquedaGlobal, setBusquedaGlobal] = useState('');
+  const [filtroGrupo, setFiltroGrupo] = useState('');
+  const [busquedaPorGrupo, setBusquedaPorGrupo] = useState({});
+  const [configAbierta, setConfigAbierta] = useState({});
+
   useEffect(() => {
     let vigente = true;
-    Promise.all([
+    Promise.allSettled([
       listar('ajustes_sistema', { select: 'id,valor,updated_at', filtros: { clave: CLAVE_ROTACION } }),
-      listar(TABLAS.escoltas, { select: 'id,nombres,apellidos,estado', ordenarPor: 'nombres' }),
+      listar(TABLAS.escoltas, { select: 'id,codigo,nombres,apellidos,cedula,grado_id,estado,foto_url,notas', ordenarPor: 'nombres' }),
       listar(TABLAS.turnos, { select: 'id,nombre', ordenarPor: 'nombre' }),
       listar(TABLAS.permisos, { select: 'escolta_id,fecha_inicio,fecha_fin,estado', filtros: { estado: 'aprobado' }, ordenarPor: 'fecha_inicio', ascendente: false }),
-    ]).then(([filas, personas, horarios, ausencias]) => {
+      listar(TABLAS.grados, { select: 'id,nombre', ordenarPor: 'nombre' }),
+      apiFetch('/escoltas/categorias'),
+    ]).then(([resPlan, resPers, resTurnos, resPermisos, resGrados, resCats]) => {
       if (!vigente) return;
+      if (resPers.status === 'rejected' || resTurnos.status === 'rejected') {
+        setEstado('error');
+        return;
+      }
+      const filas = resPlan.status === 'fulfilled' ? resPlan.value : [];
       if (filas[0]) {
         const guardado = leerRotacion(filas[0].valor);
         setGuardada(guardado);
         setPlan(guardado.borrador || guardado.activa || planInicial());
         setRegistro(filas[0]);
       }
-      setPersonal(personas);
-      setTurnos(horarios);
-      setPermisos(ausencias);
+      const personasLimpias = (resPers.value || []).filter((p) => !String(p.notas || '').includes('[PAPELERA:true]'));
+      setPersonal(personasLimpias);
+      setTurnos(resTurnos.value || []);
+      setPermisos(resPermisos.status === 'fulfilled' ? (resPermisos.value || []) : []);
+      setGrados(resGrados.status === 'fulfilled' ? (resGrados.value || []) : []);
+      setEquiposPersonal(resCats.status === 'fulfilled' && Array.isArray(resCats.value) ? resCats.value : []);
       setEstado('listo');
     }).catch(() => { if (vigente) setEstado('error'); });
     return () => { vigente = false; };
   }, []);
 
-  const activos = personal.filter(({ estado: estadoPersona }) => estadoPersona === 'activo');
+  const gradosPorId = useMemo(
+    () => Object.fromEntries(grados.map((g) => [g.id, g.nombre])),
+    [grados],
+  );
+
+  const activos = useMemo(
+    () => personal.filter(({ estado: estadoPersona }) => estadoPersona === 'activo'),
+    [personal],
+  );
+
   const grupos = plan.grupos;
   const minimos = useMemo(() => ({
     ...Object.fromEntries(plan.grupos.filter((g) => g.turno && g.miembros.length).map((g) => [g.turno, 1])),
@@ -97,6 +240,43 @@ function EditorRotacion({ alGuardar }) {
     }));
   };
 
+  const importarGruposDesdePersonal = () => {
+    const mapaNombres = new Map(equiposPersonal.map((c) => [c.id, c.label]));
+    const catalogo = [
+      ...EQUIPOS_BASE.map((b) => ({ id: b.id, nombre: mapaNombres.get(b.id) || b.label })),
+      ...equiposPersonal
+        .filter(({ id }) => !EQUIPOS_BASE.some((b) => b.id === id))
+        .map((c) => ({ id: c.id, nombre: c.label })),
+    ];
+
+    const turnoDefault = turnos[0]?.id || '';
+    const cicloActual = Math.max(1, Number(plan.trabajo || 21) + Number(plan.descanso || 7));
+    const descansoActual = Math.max(1, Number(plan.descanso || 7));
+
+    const nuevosGrupos = catalogo
+      .map((eq, idx) => {
+        const miembros = activos
+          .filter((p) => categoriaEquipo(p) === eq.id)
+          .map((p) => p.id);
+        return {
+          id: crypto.randomUUID(),
+          nombre: eq.nombre,
+          turno: turnoDefault,
+          desfase: (idx * descansoActual) % cicloActual,
+          miembros,
+        };
+      })
+      .filter((g) => g.miembros.length > 0);
+
+    if (!nuevosGrupos.length) {
+      toast.warning('No hay personal activo clasificado en grupos para importar.');
+      return;
+    }
+
+    setPlan((actual) => ({ ...actual, grupos: nuevosGrupos }));
+    toast.success('Grupos importados desde Personal', `${nuevosGrupos.length} grupo(s) cargados con su personal actual.`);
+  };
+
   const guardar = async (comoBorrador = false) => {
     if (estado !== 'listo' || (!comoBorrador && aviso)) return;
     setEstado('guardando');
@@ -125,101 +305,464 @@ function EditorRotacion({ alGuardar }) {
     }
   };
 
+  const cambiarBusquedaGrupo = (grupoId, valor) => {
+    setBusquedaPorGrupo((prev) => ({ ...prev, [grupoId]: valor }));
+  };
+
+  const toggleConfigGrupo = (grupoId) => {
+    setConfigAbierta((prev) => ({ ...prev, [grupoId]: !prev[grupoId] }));
+  };
+
   if (estado === 'cargando' || estado === 'error') {
-    return <Card title="Matriz de rotación"><p role="status">{estado === 'cargando'
-      ? 'Cargando la rotación…' : 'No se pudo cargar la rotación. Cierra y vuelve a abrir la matriz.'}</p></Card>;
+    return (
+      <div className="py-12 text-center">
+        <p role="status" className="text-sm text-slate-300">
+          {estado === 'cargando'
+            ? 'Cargando la rotación…'
+            : 'No se pudo cargar la rotación. Cierra y vuelve a abrir la matriz.'}
+        </p>
+      </div>
+    );
   }
 
+  const qGlobalNorm = normalizar(busquedaGlobal.trim());
+  const filtroGrupoNorm = normalizar(filtroGrupo.trim());
+
+  const activosFiltradosGlobal = qGlobalNorm
+    ? activos.filter((p) =>
+        [p.nombres, p.apellidos, p.codigo, p.cedula, gradosPorId[p.grado_id]].some((v) =>
+          normalizar(v).includes(qGlobalNorm),
+        ),
+      )
+    : activos;
+
+  const columnas = [{ id: '', nombre: 'SIN GRUPO', esSinGrupo: true }, ...grupos];
+  const columnasVisibles = filtroGrupoNorm
+    ? columnas.filter((g) => normalizar(g.nombre).includes(filtroGrupoNorm))
+    : columnas;
+
+  const nombreTurnoPorId = Object.fromEntries(turnos.map((t) => [t.id, t.nombre]));
+
   return (
-    <Card title="Matriz de rotación" subtitle="Planifica los descansos por grupo y revisa la cobertura de cada turno.">
-      <fieldset disabled={estado === 'guardando'} className="min-w-0 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 pb-4">
-          <Button leftIcon={Save} disabled={Boolean(aviso)} loading={estado === 'guardando'} onClick={() => guardar()}>
-            Activar rotación
-          </Button>
-          <Button variant="outline" disabled={estado === 'guardando'} onClick={() => guardar(true)}>
-            Guardar borrador
-          </Button>
-          {guardada.borrador && <span className="text-sm text-slate-400">Hay un borrador guardado</span>}
-          {aviso && <p role="status" className="w-full text-sm">{aviso}</p>}
+    <fieldset disabled={estado === 'guardando'} className="min-w-0 space-y-5">
+        {/* Barra superior de acciones */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button leftIcon={Save} disabled={Boolean(aviso)} loading={estado === 'guardando'} onClick={() => guardar()}>
+              Activar rotación
+            </Button>
+            <Button variant="outline" disabled={estado === 'guardando'} onClick={() => guardar(true)}>
+              Guardar borrador
+            </Button>
+            <Button variant="outline" size="sm" leftIcon={UsersRound} onClick={importarGruposDesdePersonal}>
+              Traer grupos de Personal
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              leftIcon={Plus}
+              disabled={grupos.length >= 20}
+              onClick={() => {
+                const nuevoId = crypto.randomUUID();
+                cambiar('grupos', [
+                  ...grupos,
+                  { id: nuevoId, nombre: `GRUPO ${grupos.length + 1}`, turno: turnos[0]?.id || '', desfase: 0, miembros: [] },
+                ]);
+                setConfigAbierta((prev) => ({ ...prev, [nuevoId]: true }));
+              }}
+            >
+              Añadir grupo
+            </Button>
+          </div>
+          {guardada.borrador && <span className="text-xs font-semibold text-amber-300">Hay un borrador guardado</span>}
+          {aviso && (
+            <p role="status" className="w-full rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-200">
+              {aviso}
+            </p>
+          )}
         </div>
+
+        {/* Parámetros del ciclo y mínimos */}
         <div className="grid gap-3 sm:grid-cols-3">
           <Input label="Inicio del ciclo" type="date" value={plan.inicio} onChange={(e) => cambiar('inicio', e.target.value)} />
           <Input label="Días de trabajo" type="number" min="1" max={MAX_CICLO - 1} value={plan.trabajo} onChange={(e) => cambiar('trabajo', e.target.value)} />
           <Input label="Días de descanso" type="number" min="1" max={MAX_CICLO - 1} value={plan.descanso} onChange={(e) => cambiar('descanso', e.target.value)} />
         </div>
+
         <div>
-          <p className="mb-2 text-sm font-semibold">Cobertura mínima por turno</p>
+          <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">Cobertura mínima por turno</p>
           <div className="grid gap-3 sm:grid-cols-3">
-            {turnos.map((turno) => <Input key={turno.id} label={turno.nombre} type="number" min="0" max="999"
-              value={minimos[turno.id] ?? 0}
-              onChange={(e) => cambiar('minimos', { ...plan.minimos, [turno.id]: e.target.value })} />)}
-            {!turnos.length && <p>Registra turnos para configurar la cobertura.</p>}
+            {turnos.map((turno) => (
+              <Input
+                key={turno.id}
+                label={turno.nombre}
+                type="number"
+                min="0"
+                max="999"
+                value={minimos[turno.id] ?? 0}
+                onChange={(e) => cambiar('minimos', { ...plan.minimos, [turno.id]: e.target.value })}
+              />
+            ))}
+            {!turnos.length && <p className="text-xs text-slate-400">Registra turnos para configurar la cobertura.</p>}
           </div>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm">Arrastra al escolta a su grupo o selecciónalo en la lista.</p>
-          <Button variant="outline" size="sm" leftIcon={Plus} disabled={grupos.length >= 20}
-            onClick={() => cambiar('grupos', [...grupos, { id: crypto.randomUUID(), nombre: `GRUPO ${grupos.length + 1}`, turno: '', desfase: 0, miembros: [] }])}>Añadir grupo</Button>
+
+        {/* Barra de búsqueda y ayuda estilo Matriz de Personal */}
+        <div className="flex flex-col gap-3 rounded-xl border border-[#ff8a00]/25 bg-[#ff8a00]/5 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+            <div className="flex items-center gap-2">
+              <ArrowRightLeft className="h-4 w-4 text-[#ff8a00] shrink-0" />
+              <span>
+                Arrastra cualquier integrante de una columna a otra (o usa el selector rápido) para asignarlo a su grupo de rotación.
+              </span>
+            </div>
+            <span className="font-mono text-[11px] text-slate-400">
+              {grupos.length} grupo(s) · {activosFiltradosGlobal.length} activos
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" aria-hidden="true" />
+              <input
+                type="text"
+                value={busquedaGlobal}
+                onChange={(e) => setBusquedaGlobal(e.target.value.toLocaleUpperCase('es'))}
+                placeholder="Buscar integrante por nombre, grado, código o cédula…"
+                className="w-full rounded-xl border border-slate-700 bg-slate-900/90 pl-9 pr-8 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#ff8a00] focus:outline-none"
+              />
+              {busquedaGlobal && (
+                <button
+                  type="button"
+                  onClick={() => setBusquedaGlobal('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                  aria-label="Limpiar búsqueda de integrantes"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" aria-hidden="true" />
+              <input
+                type="text"
+                value={filtroGrupo}
+                onChange={(e) => setFiltroGrupo(e.target.value.toLocaleUpperCase('es'))}
+                placeholder="Filtrar columnas por nombre de grupo…"
+                className="w-full rounded-xl border border-slate-700 bg-slate-900/90 pl-9 pr-8 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#ff8a00] focus:outline-none"
+              />
+              {filtroGrupo && (
+                <button
+                  type="button"
+                  onClick={() => setFiltroGrupo('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                  aria-label="Limpiar filtro de grupos"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
         </div>
-        <div className="grid gap-3 lg:grid-cols-2">
-          {[{ id: '', nombre: 'Sin grupo' }, ...grupos].map((grupo) => {
-            const miembros = activos.filter(({ id }) => grupo.id ? grupo.miembros.includes(id) : !grupos.some((g) => g.miembros.includes(id)));
+
+        {/* Tablero Matricial de Grupos (estilo Personal) */}
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 items-start">
+          {columnasVisibles.map((grupo) => {
+            const todosColumna = activosFiltradosGlobal.filter(({ id }) =>
+              grupo.id ? grupo.miembros.includes(id) : !grupos.some((g) => g.miembros.includes(id)),
+            );
+            const qCol = busquedaPorGrupo[grupo.id] || '';
+            const qColNorm = normalizar(qCol.trim());
+            const miembros = qColNorm
+              ? todosColumna.filter((p) =>
+                  [p.nombres, p.apellidos, p.codigo, p.cedula, gradosPorId[p.grado_id]].some((v) =>
+                    normalizar(v).includes(qColNorm),
+                  ),
+                )
+              : todosColumna;
+
+            const esDestino = destinoHover === grupo.id;
+            const mostrarConfig = Boolean(configAbierta[grupo.id]) || (Boolean(grupo.id) && !grupo.turno && miembros.length > 0);
+
             return (
-              <div key={grupo.id} className="min-w-0 space-y-3 rounded-xl border border-slate-700 p-3"
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => { e.preventDefault(); mover(e.dataTransfer.getData('text/plain'), grupo.id); }}>
-                {grupo.id ? (
-                  <div className="space-y-2">
-                    <Input label="Nombre del grupo" maxLength={40} value={grupo.nombre} onChange={(e) => editarGrupo(grupo.id, { nombre: e.target.value })} />
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      <Select label="Turno" value={grupo.turno} onChange={(e) => editarGrupo(grupo.id, { turno: e.target.value })}>
-                        <option value="">Selecciona un turno</option>
-                        {turnos.map((t) => <option value={t.id} key={t.id}>{t.nombre}</option>)}
-                      </Select>
-                      <Input label="Primer día libre del ciclo" type="number" min="1" max={dias.length || MAX_CICLO}
-                        value={Number(grupo.desfase) + 1} onChange={(e) => editarGrupo(grupo.id, { desfase: Number(e.target.value) - 1 })} />
+              <div
+                key={grupo.id || '__sin_grupo__'}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  if (destinoHover !== grupo.id) setDestinoHover(grupo.id);
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget)) {
+                    setDestinoHover((actual) => (actual === grupo.id ? null : actual));
+                  }
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const personaId = e.dataTransfer.getData('text/plain') || arrastrandoId;
+                  setArrastrandoId(null);
+                  setDestinoHover(null);
+                  if (personaId) mover(personaId, grupo.id);
+                }}
+                className={`flex flex-col rounded-2xl border transition-all duration-150 ${
+                  esDestino
+                    ? 'border-2 border-dashed border-[#ff8a00] bg-[#ff8a00]/10 ring-2 ring-[#ff8a00]/30 scale-[1.01]'
+                    : grupo.id
+                      ? 'border-slate-800 bg-[#12151c] hover:border-slate-700'
+                      : 'border-slate-800/90 bg-[#0f131a] hover:border-slate-700'
+                }`}
+              >
+                {/* Cabecera de la columna */}
+                <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 bg-[#161a23] px-3.5 py-3 rounded-t-2xl">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {grupo.id ? (
+                      <Shield className="h-4 w-4 text-[#ff8a00] shrink-0" aria-hidden="true" />
+                    ) : (
+                      <UsersRound className="h-4 w-4 text-slate-400 shrink-0" aria-hidden="true" />
+                    )}
+                    <div className="min-w-0">
+                      <h3 className="truncate text-xs font-black uppercase tracking-wide text-white">
+                        {grupo.nombre || 'GRUPO SIN NOMBRE'}
+                      </h3>
+                      {grupo.id && (
+                        <p className="truncate text-[10px] text-slate-400">
+                          {nombreTurnoPorId[grupo.turno] || 'Sin turno'} · Libre día {Number(grupo.desfase) + 1}
+                        </p>
+                      )}
                     </div>
-                    {!miembros.length && <Button size="sm" variant="outline"
-                      onClick={() => cambiar('grupos', grupos.filter(({ id }) => id !== grupo.id))}>Quitar grupo</Button>}
                   </div>
-                ) : <strong className="block text-sm">Sin grupo</strong>}
-                {miembros.map((persona) => (
-                  <div key={persona.id} draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', persona.id)}
-                    className="flex cursor-grab flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-700 p-2 text-sm">
-                    <span>{nombreCompleto(persona)}</span>
-                    <select aria-label={`Mover a ${nombreCompleto(persona)}`} value={grupo.id}
-                      onChange={(e) => mover(persona.id, e.target.value)} className="max-w-full rounded border border-slate-700 bg-slate-900 p-1">
-                      <option value="">Sin grupo</option>
-                      {grupos.map((g) => <option key={g.id} value={g.id}>{g.nombre || 'Grupo sin nombre'}</option>)}
-                    </select>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="rounded-full bg-slate-800 border border-slate-700 px-2 py-0.5 text-[11px] font-mono font-bold text-slate-200">
+                      {qColNorm ? `${miembros.length}/${todosColumna.length}` : todosColumna.length}
+                    </span>
+                    {grupo.id && (
+                      <button
+                        type="button"
+                        onClick={() => toggleConfigGrupo(grupo.id)}
+                        title="Configurar nombre, turno y día libre del grupo"
+                        className={`rounded-lg p-1 transition ${
+                          mostrarConfig
+                            ? 'bg-[#ff8a00]/20 text-[#ffd54a]'
+                            : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                        }`}
+                      >
+                        <Settings2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                    {grupo.id && !grupo.miembros.length && (
+                      <button
+                        type="button"
+                        onClick={() => cambiar('grupos', grupos.filter(({ id }) => id !== grupo.id))}
+                        title="Quitar grupo vacío"
+                        className="rounded-lg p-1 text-slate-400 hover:bg-rose-500/20 hover:text-rose-300 transition"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
-                ))}
-                {!miembros.length && <p className="text-xs">Sin integrantes</p>}
+                </div>
+
+                {/* Configuración desplegable del grupo */}
+                {grupo.id && mostrarConfig && (
+                  <div className="space-y-2.5 border-b border-slate-800/80 bg-[#141821] p-3">
+                    <Input
+                      label="Nombre del grupo"
+                      maxLength={40}
+                      value={grupo.nombre}
+                      onChange={(e) => editarGrupo(grupo.id, { nombre: e.target.value })}
+                    />
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <Select
+                        label="Turno"
+                        value={grupo.turno}
+                        onChange={(e) => editarGrupo(grupo.id, { turno: e.target.value })}
+                      >
+                        <option value="">Selecciona un turno</option>
+                        {turnos.map((t) => (
+                          <option value={t.id} key={t.id}>{t.nombre}</option>
+                        ))}
+                      </Select>
+                      <Input
+                        label="Primer día libre"
+                        type="number"
+                        min="1"
+                        max={dias.length || MAX_CICLO}
+                        value={Number(grupo.desfase) + 1}
+                        onChange={(e) => editarGrupo(grupo.id, { desfase: Number(e.target.value) - 1 })}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Buscador interno de la columna */}
+                <div className="px-2.5 pt-2.5">
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+                    <input
+                      type="text"
+                      value={qCol}
+                      onChange={(e) => cambiarBusquedaGrupo(grupo.id, e.target.value.toLocaleUpperCase('es'))}
+                      placeholder={`Buscar en ${grupo.nombre || 'grupo'}…`}
+                      className="w-full rounded-lg border border-slate-800 bg-[#0d1016] pl-8 pr-7 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#ff8a00] focus:outline-none"
+                    />
+                    {qCol && (
+                      <button
+                        type="button"
+                        onClick={() => cambiarBusquedaGrupo(grupo.id, '')}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                        aria-label={`Limpiar búsqueda en ${grupo.nombre || 'grupo'}`}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Integrantes */}
+                <div className="p-2.5 space-y-2 min-h-[140px] max-h-[520px] overflow-y-auto">
+                  {esDestino && (
+                    <div className="rounded-xl border border-dashed border-[#ff8a00] bg-[#ff8a00]/15 px-3 py-2 text-center text-[11px] font-bold text-[#ffd54a]">
+                      Soltar aquí para mover a {grupo.nombre || 'este grupo'}
+                    </div>
+                  )}
+
+                  {miembros.length === 0 ? (
+                    <div
+                      className={`flex flex-col items-center justify-center rounded-xl border border-dashed py-8 px-3 text-center transition ${
+                        esDestino
+                          ? 'border-[#ff8a00]/60 text-[#ffd54a]'
+                          : 'border-slate-800 text-slate-500'
+                      }`}
+                    >
+                      <UsersRound className="h-6 w-6 mb-1.5 opacity-50" />
+                      <p className="text-xs font-semibold">{qColNorm ? 'Sin coincidencias' : 'Sin integrantes'}</p>
+                      {!qColNorm && <p className="text-[11px] mt-0.5 opacity-80">Arrastra un escolta aquí</p>}
+                    </div>
+                  ) : (
+                    miembros.map((persona) => {
+                      const enArrastre = arrastrandoId === persona.id;
+                      const grado = persona.grado_id ? gradosPorId[persona.grado_id] : null;
+                      return (
+                        <div
+                          key={persona.id}
+                          draggable
+                          onDragStart={(e) => {
+                            setArrastrandoId(persona.id);
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setData('text/plain', persona.id);
+                          }}
+                          onDragEnd={() => {
+                            setArrastrandoId(null);
+                            setDestinoHover(null);
+                          }}
+                          className={`group cursor-grab active:cursor-grabbing rounded-xl border p-2.5 transition-all ${
+                            enArrastre
+                              ? 'opacity-45 scale-[0.98] border-[#ff8a00] bg-[#ff8a00]/10'
+                              : 'border-slate-800/90 bg-[#181c26] hover:border-[#ff8a00]/50 hover:bg-[#1d2230]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <GripVertical
+                              className="h-4 w-4 shrink-0 text-slate-600 group-hover:text-[#ff8a00] transition"
+                              aria-hidden="true"
+                            />
+                            <MiniAvatar ficha={persona} />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                {grado && (
+                                  <span className="shrink-0 rounded bg-[#ff8a00]/15 border border-[#ff8a00]/40 px-1.5 py-0.2 text-[10px] font-black text-[#ffd54a] font-mono">
+                                    {grado}
+                                  </span>
+                                )}
+                                <p className="truncate text-xs font-bold text-slate-100">
+                                  {nombreCompleto(persona)}
+                                </p>
+                              </div>
+                              <p className="mt-0.5 truncate text-[11px] font-mono text-slate-400">
+                                {persona.codigo || 'S/C'} · C.I. {persona.cedula || '—'}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="mt-2 flex items-center justify-end border-t border-slate-800/80 pt-2">
+                            <select
+                              aria-label={`Mover a ${nombreCompleto(persona)}`}
+                              value={grupo.id}
+                              onChange={(e) => mover(persona.id, e.target.value)}
+                              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-bold text-slate-200 focus:border-[#ff8a00] focus:outline-none"
+                            >
+                              <option value="">Sin grupo</option>
+                              {grupos.map((g) => (
+                                <option key={g.id} value={g.id}>
+                                  {g.nombre || 'Grupo sin nombre'}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
               </div>
             );
           })}
         </div>
+
+        {/* Matriz de cobertura diaria */}
         {dias.length > 0 && grupos.length > 0 && (
-          <div className="overflow-x-auto rounded-xl border border-slate-700" tabIndex={0} aria-label="Matriz de cobertura diaria">
-            <table className="w-full text-center text-sm">
-              <thead><tr><th className="whitespace-nowrap p-2 text-left">Fecha</th>
-                {grupos.map((g) => <th key={g.id} className="min-w-24 p-2">{g.nombre}</th>)}
-                {dias[0].turnos.map((t) => <th key={t.id} className="min-w-24 p-2">{turnos.find(({ id }) => id === t.id)?.nombre || 'Turno'}</th>)}
-              </tr></thead>
-              <tbody>{dias.map(({ fecha, estados, turnos: cobertura }) => (
-                <tr key={fecha} className="border-t border-slate-700">
-                  <th scope="row" className="whitespace-nowrap p-2 text-left font-normal"><time dateTime={fecha}>{fecha.slice(8)}/{fecha.slice(5, 7)}</time></th>
-                  {estados.map((g, i) => <td key={grupos[i].id} className={`p-2 ${g.libre ? 'text-emerald-300' : 'text-amber-300'}`}>{g.libre ? 'Libre' : `Trabajan ${g.presentes}`}</td>)}
-                  {cobertura.map((t) => <td key={t.id} className={`p-2 font-bold ${t.presentes < t.minimo ? 'text-rose-400' : 'text-emerald-300'}`}>
-                    {t.presentes}/{t.minimo}{t.presentes < t.minimo ? ' · Falta' : ''}
-                  </td>)}
+          <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-[#12151c]" tabIndex={0} aria-label="Matriz de cobertura diaria">
+            <table className="w-full text-center text-xs">
+              <thead className="bg-[#161a23] text-slate-300 uppercase">
+                <tr>
+                  <th className="whitespace-nowrap p-2.5 text-left font-bold">Fecha</th>
+                  {grupos.map((g) => (
+                    <th key={g.id} className="min-w-24 p-2.5 font-bold">{g.nombre}</th>
+                  ))}
+                  {dias[0].turnos.map((t) => (
+                    <th key={t.id} className="min-w-24 p-2.5 font-bold text-[#ffd54a]">
+                      {turnos.find(({ id }) => id === t.id)?.nombre || 'Turno'}
+                    </th>
+                  ))}
                 </tr>
-              ))}</tbody>
+              </thead>
+              <tbody>
+                {dias.map(({ fecha, estados, turnos: cobertura }) => (
+                  <tr key={fecha} className="border-t border-slate-800/80 hover:bg-slate-800/30">
+                    <th scope="row" className="whitespace-nowrap p-2 text-left font-mono font-semibold text-slate-300">
+                      <time dateTime={fecha}>{fecha.slice(8)}/{fecha.slice(5, 7)}</time>
+                    </th>
+                    {estados.map((g, i) => (
+                      <td key={grupos[i].id} className={`p-2 font-semibold ${g.libre ? 'text-emerald-400' : 'text-amber-300'}`}>
+                        {g.libre ? 'Libre' : `Trabajan ${g.presentes}`}
+                      </td>
+                    ))}
+                    {cobertura.map((t) => (
+                      <td key={t.id} className={`p-2 font-mono font-bold ${t.presentes < t.minimo ? 'text-rose-400' : 'text-emerald-400'}`}>
+                        {t.presentes}/{t.minimo}{t.presentes < t.minimo ? ' · Falta' : ''}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
             </table>
           </div>
         )}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-4">
+          <Button variant="outline" leftIcon={ArrowLeft} onClick={onCerrar}>
+            Volver atrás
+          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" disabled={estado === 'guardando'} onClick={() => guardar(true)}>
+              Guardar borrador
+            </Button>
+            <Button leftIcon={Save} disabled={Boolean(aviso)} loading={estado === 'guardando'} onClick={() => guardar()}>
+              Activar rotación
+            </Button>
+          </div>
+        </div>
       </fieldset>
-    </Card>
   );
 }
