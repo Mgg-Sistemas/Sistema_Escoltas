@@ -13,6 +13,8 @@ import {
   FileText,
   Filter,
   IdCard,
+  LayoutGrid,
+  List,
   MapPin,
   Pencil,
   Phone,
@@ -30,6 +32,7 @@ import {
 } from 'lucide-react';
 import DataTable from '../components/DataTable.jsx';
 import CarnetPersonal from '../components/CarnetPersonal.jsx';
+import MatrizEquipos from '../components/MatrizEquipos.jsx';
 import SelectorFotoPersonal from '../components/SelectorFotoPersonal.jsx';
 import { subirFotoPersonal, useFotoPersonal } from '../lib/fotosPersonal.js';
 import PapeleraModal from '../components/PapeleraModal.jsx';
@@ -161,6 +164,9 @@ export default function Escoltas() {
   const [cargando, setCargando] = useState(true);
   const [busqueda, setBusqueda] = useState('');
   const [categoriaActiva, setCategoriaActiva] = useState('todos');
+  const [vista, setVista] = useState('lista'); // 'lista' | 'matriz'
+  const [moviendoId, setMoviendoId] = useState(null);
+  const [tabHoverId, setTabHoverId] = useState(null);
   const [destinos, setDestinos] = useState([]);
   const [nuevoDestino, setNuevoDestino] = useState(null);
   const [guardandoDestino, setGuardandoDestino] = useState(false);
@@ -348,19 +354,78 @@ export default function Escoltas() {
   }, [personal]);
 
   // Filtrado
-  const filtrados = useMemo(() => {
+  const filtradosMatriz = useMemo(() => {
     const texto = busqueda.trim().toLowerCase();
     return personal.filter((p) => {
-      const coincideCat = categoriaActiva === 'todos' || (p.categoria || 'escolta') === categoriaActiva;
       const coincideEstado = filtroEstado === 'todos' || p.estado === filtroEstado;
       const coincideTexto =
         !texto ||
         [p.nombres, p.apellidos, p.codigo, p.cedula, p.telefono, p.cargo, p.area, p.direccion, gradosPorId[p.grado_id]].some((val) =>
           String(val || '').toLowerCase().includes(texto),
         );
-      return coincideCat && coincideEstado && coincideTexto;
+      return coincideEstado && coincideTexto;
     });
-  }, [personal, categoriaActiva, filtroEstado, busqueda]);
+  }, [personal, filtroEstado, busqueda, gradosPorId]);
+
+  const filtrados = useMemo(() => {
+    return filtradosMatriz.filter((p) => categoriaActiva === 'todos' || (p.categoria || 'escolta') === categoriaActiva);
+  }, [filtradosMatriz, categoriaActiva]);
+
+  const seleccionarTabCategoria = (id) => {
+    setCategoriaActiva(id);
+    if (id === 'todos') {
+      setVista('lista');
+    } else {
+      setVista('matriz');
+    }
+  };
+
+  const moverIntegranteDeEquipo = async (escoltaId, nuevoGrupoId) => {
+    if (!puedeEditar || !escoltaId || !nuevoGrupoId || nuevoGrupoId === 'todos') return;
+    const ficha = personal.find((p) => p.id === escoltaId);
+    if (!ficha) return;
+    const grupoActual = ficha.categoria || 'escolta';
+    if (grupoActual === nuevoGrupoId) return;
+
+    const grupoDestino = categorias.find((c) => c.id === nuevoGrupoId);
+    const nombreDestino = grupoDestino?.label || nuevoGrupoId.toUpperCase();
+    const grado = ficha.grado_id ? gradosPorId[ficha.grado_id] : '';
+
+    // Actualizar [CAT:...] y mantener [CARGO:...] sincronizado si tenía formato "<GRADO> · <UNIDAD>"
+    let nuevasNotas = String(ficha.notas || '');
+    if (/\[CAT:[^\]]+\]/.test(nuevasNotas)) {
+      nuevasNotas = nuevasNotas.replace(/\[CAT:[^\]]+\]/, `[CAT:${nuevoGrupoId}]`);
+    } else {
+      nuevasNotas = `${nuevasNotas} [CAT:${nuevoGrupoId}]`.trim();
+    }
+
+    const nuevoCargo = grado ? `${grado} · ${nombreDestino}` : `Personal Profesional de ${nombreDestino}`;
+    if (/\[CARGO:[^\]]+\]/.test(nuevasNotas)) {
+      nuevasNotas = nuevasNotas.replace(/\[CARGO:[^\]]+\]/, `[CARGO:${nuevoCargo}]`);
+    } else {
+      nuevasNotas = `${nuevasNotas} [CARGO:${nuevoCargo}]`.trim();
+    }
+
+    const estadoPrevio = personal;
+    setMoviendoId(escoltaId);
+    setPersonal((prev) =>
+      prev.map((p) =>
+        p.id === escoltaId
+          ? { ...p, categoria: nuevoGrupoId, cargo: nuevoCargo, notas: nuevasNotas }
+          : p,
+      ),
+    );
+
+    try {
+      await actualizar(TABLAS.escoltas, escoltaId, { notas: nuevasNotas });
+      toast.success('Integrante reasignado', `${nombreCompleto(ficha)} ahora pertenece a ${nombreDestino}.`);
+    } catch (error) {
+      setPersonal(estadoPrevio);
+      toast.error('No se pudo mover de grupo', error.message);
+    } finally {
+      setMoviendoId(null);
+    }
+  };
 
   useEffect(() => {
     setPagina(1);
@@ -704,21 +769,42 @@ export default function Escoltas() {
 
       {/* Contenedor completo: visible en desktop (md:block) o bajo demanda en móvil */}
       <div className={mostrarDirectorioMobile ? 'space-y-6 block' : (telefono ? 'hidden' : 'hidden md:block') + ' space-y-6'}>
-        {/* Pestañas de Selección de Categoría (Escoltas / Seguridad / Choferes) */}
+        {/* Pestañas de Selección de Categoría */}
       <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl border border-slate-800 bg-[#0e1217]">
         {categorias.map((cat) => {
           const Icono = cat.icon;
           const activa = categoriaActiva === cat.id;
           const cantidad = conteoPorCategoria[cat.countKey] || 0;
+          const esDropTab = tabHoverId === cat.id && cat.id !== 'todos';
 
           return (
             <button
               key={cat.id}
-              onClick={() => setCategoriaActiva(cat.id)}
+              onClick={() => seleccionarTabCategoria(cat.id)}
+              onDragOver={(e) => {
+                if (!puedeEditar || cat.id === 'todos') return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                if (tabHoverId !== cat.id) setTabHoverId(cat.id);
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget)) {
+                  setTabHoverId((actual) => (actual === cat.id ? null : actual));
+                }
+              }}
+              onDrop={(e) => {
+                if (!puedeEditar || cat.id === 'todos') return;
+                e.preventDefault();
+                const id = e.dataTransfer.getData('text/plain');
+                setTabHoverId(null);
+                if (id) moverIntegranteDeEquipo(id, cat.id);
+              }}
               className={`flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
-                activa
-                  ? 'bg-gradient-to-r from-[#ff8a00] to-[#e67a00] text-black shadow-lg shadow-[#ff8a00]/20 font-black'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                esDropTab
+                  ? 'border-2 border-dashed border-[#ff8a00] bg-[#ff8a00]/20 text-white scale-105'
+                  : activa
+                    ? 'bg-gradient-to-r from-[#ff8a00] to-[#e67a00] text-black shadow-lg shadow-[#ff8a00]/20 font-black'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
               }`}
             >
               {cat.emoji ? <span aria-hidden="true" className="inline-flex h-4 w-4 items-center justify-center text-base">{cat.emoji}</span>
@@ -737,18 +823,57 @@ export default function Escoltas() {
             </button>
           );
         })}
-        {role === 'admin' && (
-          <Button size="sm" variant="outline" leftIcon={Pencil} onClick={() => {
-            const equipo = categorias.find(({ id }) => id === categoriaActiva && id !== 'todos') || categorias[1];
-            editarEquipo(equipo);
-          }}>Editar equipos</Button>
-        )}
+
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {/* Conmutador Listado / Matriz */}
+          <div className="inline-flex items-center rounded-xl border border-slate-700 bg-slate-900/90 p-0.5" role="group" aria-label="Modo de vista">
+            <button
+              type="button"
+              onClick={() => setVista('lista')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
+                vista === 'lista'
+                  ? 'bg-[#ff8a00] text-black shadow'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <List className="h-3.5 w-3.5" />
+              Listado
+            </button>
+            <button
+              type="button"
+              onClick={() => setVista('matriz')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
+                vista === 'matriz'
+                  ? 'bg-[#ff8a00] text-black shadow'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+              Matriz
+            </button>
+          </div>
+
+          {role === 'admin' && (
+            <Button size="sm" variant="outline" leftIcon={Pencil} onClick={() => {
+              const equipo = categorias.find(({ id }) => id === categoriaActiva && id !== 'todos') || categorias[1];
+              editarEquipo(equipo);
+            }}>Editar equipos</Button>
+          )}
+        </div>
       </div>
 
-      {/* Tarjeta de Lista con Filtros */}
+      {/* Tarjeta de Lista o Matriz de Equipos con Filtros */}
       <Card
-        title={`Listado: ${categorias.find((c) => c.id === categoriaActiva)?.label || 'Personal'}`}
-        subtitle={`${filtrados.length} integrantes registrados en base de datos`}
+        title={
+          vista === 'matriz'
+            ? `Matriz de Equipos${categoriaActiva !== 'todos' ? ` · ${categorias.find((c) => c.id === categoriaActiva)?.label || ''}` : ''}`
+            : `Listado: ${categorias.find((c) => c.id === categoriaActiva)?.label || 'Personal'}`
+        }
+        subtitle={
+          vista === 'matriz'
+            ? `${filtradosMatriz.length} integrantes distribuidos en ${categorias.length - 1} grupos`
+            : `${filtrados.length} integrantes registrados en base de datos`
+        }
         actions={
           <HelpTip title="Gestión de Personal">
             Selecciona una fila para abrir la ficha, emitir el carnet o imprimir el expediente.
@@ -762,7 +887,7 @@ export default function Escoltas() {
               type="search"
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value.toLocaleUpperCase("es"))}
-              placeholder="Buscar por nombre, código, cédula, cargo o área…"
+              placeholder="Buscar por nombre, grado, código, cédula o dirección…"
               className="block min-h-11 w-full rounded-xl border border-slate-700 bg-slate-900/80 pl-10 pr-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-[#ff8a00] focus:outline-none focus:ring-2 focus:ring-[#ff8a00]/20"
             />
           </div>
@@ -781,44 +906,64 @@ export default function Escoltas() {
           </div>
         </div>
 
-        <DataTable
-          columns={columnas}
-          data={visibles}
-          loading={cargando}
-          emptyTitle="No hay integrantes en esta sección"
-          emptyDescription="Puedes cambiar de pestaña o registrar un nuevo integrante."
-          emptyActionLabel={puedeEditar ? 'Registrar Personal' : undefined}
-          onEmptyAction={puedeEditar ? abrirNuevo : undefined}
-          emptyIcon={UsersRound}
-          onRowClick={(fila) => setPerfilFicha(fila)}
-          actions={(fila) => (
-            <div className="flex items-center gap-1.5 whitespace-nowrap">
-              <Button
-                variant="primary"
-                size="sm"
-                leftIcon={IdCard}
-                onClick={() => setPerfilFicha(fila)}
-                title="Ver Carnet y Ficha Oficial"
-                className="whitespace-nowrap px-3 text-xs font-bold"
-              >
-                Carnet
-              </Button>
-              {puedeEditar && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  leftIcon={Pencil}
-                  onClick={() => abrirEdicion(fila)}
-                  title="Editar"
-                />
+        {vista === 'matriz' ? (
+          <MatrizEquipos
+            grupos={categorias}
+            personal={filtradosMatriz}
+            categoriaActiva={categoriaActiva}
+            gradosPorId={gradosPorId}
+            nombreDestinoEquipo={nombreDestinoEquipo}
+            puedeEditar={puedeEditar}
+            esAdmin={role === 'admin'}
+            moviendoId={moviendoId}
+            onMover={moverIntegranteDeEquipo}
+            onVerFicha={(fila) => setPerfilFicha(fila)}
+            onEditarFicha={(fila) => abrirEdicion(fila)}
+            onEditarEquipo={(eq) => editarEquipo(eq)}
+            onSeleccionarGrupo={(id) => setCategoriaActiva(id)}
+          />
+        ) : (
+          <>
+            <DataTable
+              columns={columnas}
+              data={visibles}
+              loading={cargando}
+              emptyTitle="No hay integrantes en esta sección"
+              emptyDescription="Puedes cambiar de pestaña o registrar un nuevo integrante."
+              emptyActionLabel={puedeEditar ? 'Registrar Personal' : undefined}
+              onEmptyAction={puedeEditar ? abrirNuevo : undefined}
+              emptyIcon={UsersRound}
+              onRowClick={(fila) => setPerfilFicha(fila)}
+              actions={(fila) => (
+                <div className="flex items-center gap-1.5 whitespace-nowrap">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    leftIcon={IdCard}
+                    onClick={() => setPerfilFicha(fila)}
+                    title="Ver Carnet y Ficha Oficial"
+                    className="whitespace-nowrap px-3 text-xs font-bold"
+                  >
+                    Carnet
+                  </Button>
+                  {puedeEditar && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      leftIcon={Pencil}
+                      onClick={() => abrirEdicion(fila)}
+                      title="Editar"
+                    />
+                  )}
+                </div>
               )}
-            </div>
-          )}
-        />
+            />
 
-        <div className="mt-4">
-          <Pagination page={pagina} totalPages={totalPaginas} totalItems={filtrados.length} onChange={setPagina} />
-        </div>
+            <div className="mt-4">
+              <Pagination page={pagina} totalPages={totalPaginas} totalItems={filtrados.length} onChange={setPagina} />
+            </div>
+          </>
+        )}
       </Card>
       </div>
 
