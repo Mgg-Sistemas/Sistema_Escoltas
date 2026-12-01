@@ -1,58 +1,32 @@
 import { asignacionEnFecha, permisoEnFecha } from '../lib/rotacion.js';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import AccionesRapidas from '../components/AccionesRapidas.jsx';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import { Link, useNavigate, useOutletContext } from 'react-router-dom';
 import {
-  AlertTriangle,
   ArrowRight,
   Bed,
   Bell,
-  Briefcase,
   Calendar,
   CalendarCheck2,
   CalendarRange,
-  CheckCircle2,
-  CircleHelp,
-  ClipboardCheck,
   Clock,
-  CreditCard,
   DollarSign,
-  Eye,
-  FileSpreadsheet,
-  Layers,
-  ListChecks,
   MapPin,
-  Moon,
-  Plus,
   RefreshCw,
-  Shield,
-  ShieldAlert,
   ShieldCheck,
-  SlidersHorizontal,
   Sparkles,
-  Sun,
-  TrendingUp,
-  Truck,
-  UserCheck,
-  UserPlus,
   UsersRound,
   WalletCards,
 } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, HelpTip, Skeleton, StatCard, useToast } from '../components/ui.jsx';
+import { Button, Card, useToast } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
 import {
   contar,
-  formatearFecha,
-  formatearFechaHora,
-  formatearMoneda,
-  formatearNumero,
   hoyISO,
   listar,
-  nombreCompleto,
   TABLAS,
 } from '../lib/data.js';
-import { estadoLabel, estadoTone } from '../lib/constants.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function Dashboard() {
@@ -63,9 +37,7 @@ export default function Dashboard() {
 
   const [cargando, setCargando] = useState(true);
   const [resumen, setResumen] = useState(null);
-  const [conteos, setConteos] = useState({ escoltas: 0, pendientes: 0, enTurno: 0, enPermiso: 0, periodos: 0 });
-  const [actividad, setActividad] = useState([]);
-  const [permisos, setPermisos] = useState([]);
+  const [conteos, setConteos] = useState({ escoltas: 0, enTurno: 0, enPermiso: 0 });
 
   // Estado de disponibilidad personal (para rol escolta / vigilante)
   const [disponibilidadPersonal, setDisponibilidadPersonal] = useState(true);
@@ -77,55 +49,25 @@ export default function Dashboard() {
       const resultados = await Promise.allSettled([
         api.resumenDashboard(),
         contar(TABLAS.escoltas, { estado: 'activo' }),
-        contar(TABLAS.permisos, { estado: 'pendiente' }),
         listar(TABLAS.asignaciones, { select: 'escolta_id,estado,fecha_inicio,fecha_fin', filtros: [
           { column: 'estado', op: 'in', value: ['activa', 'activo'] },
           { column: 'fecha_inicio', op: 'lte', value: fechaHoy },
         ], ordenarPor: 'fecha_inicio', ascendente: false }),
-        contar(TABLAS.periodosNomina),
-        listar(TABLAS.permisos, { ordenarPor: 'fecha_inicio', ascendente: false, limite: 6 }),
         listar(TABLAS.permisos, { select: 'escolta_id,estado,fecha_inicio,fecha_fin', filtros: [
           { column: 'estado', value: 'aprobado' },
           { column: 'fecha_inicio', op: 'lte', value: fechaHoy },
         ], ordenarPor: 'fecha_inicio', ascendente: false }),
-        listar(TABLAS.escoltas, { ordenarPor: 'nombres', ascendente: true, limite: 20 }),
       ]);
 
       if (resultados[0].status === 'fulfilled') setResumen(resultados[0].value);
       if (resultados[1].status === 'fulfilled') setConteos((prev) => ({ ...prev, escoltas: resultados[1].value }));
-      if (resultados[2].status === 'fulfilled') setConteos((prev) => ({ ...prev, pendientes: resultados[2].value }));
-      const conPermiso = new Set((resultados[6].value || [])
+      const conPermiso = new Set((resultados[3].value || [])
         .filter((p) => permisoEnFecha(p, p.escolta_id, fechaHoy)).map((p) => p.escolta_id));
-      if (resultados[3].status === 'fulfilled' && resultados[6].status === 'fulfilled') {
-        const enTurno = new Set(resultados[3].value.filter((a) => !conPermiso.has(a.escolta_id)
+      if (resultados[2].status === 'fulfilled' && resultados[3].status === 'fulfilled') {
+        const enTurno = new Set(resultados[2].value.filter((a) => !conPermiso.has(a.escolta_id)
           && asignacionEnFecha(a, a.escolta_id, fechaHoy)).map((a) => a.escolta_id)).size;
         setConteos((prev) => ({ ...prev, enTurno, enPermiso: conPermiso.size }));
       }
-      if (resultados[4].status === 'fulfilled') setConteos((prev) => ({ ...prev, periodos: resultados[4].value }));
-
-      if (resultados[5].status === 'fulfilled') setPermisos(resultados[5].value);
-      const escoltasPorId = {};
-      if (resultados[7].status === 'fulfilled') {
-        resultados[7].value.forEach((esc) => {
-          escoltasPorId[esc.id] = esc;
-        });
-      }
-
-      const eventos = [];
-      if (resultados[5].status === 'fulfilled') {
-        resultados[5].value.forEach((perm) => {
-          eventos.push({
-            id: `permiso-${perm.id}`,
-            titulo: `Permiso/Descanso · ${nombreCompleto(escoltasPorId[perm.escolta_id])}`,
-            fecha: perm.fecha_inicio,
-            estado: perm.estado,
-            icono: ClipboardCheck,
-            ruta: '/permisos',
-          });
-        });
-      }
-      eventos.sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')));
-      setActividad(eventos.slice(0, 6));
     } catch (err) {
       toast.error('No se pudo cargar el panel', err.message);
     } finally {
@@ -149,11 +91,6 @@ export default function Dashboard() {
   const porcentajeTurno = totalPersonal > 0 ? Math.round((enTurnoHoy / totalPersonal) * 100) : 0;
   const porcentajeDescanso = totalPersonal > 0 ? Math.round((enDescansoHoy / totalPersonal) * 100) : 0;
   const porcentajeDisponibles = totalPersonal > 0 ? Math.round((disponiblesHoy / totalPersonal) * 100) : 0;
-
-  // Próximos descansos y permisos reales
-  const proximosDescansos = useMemo(() => {
-    return permisos.filter((p) => p.estado === 'aprobado' || p.estado === 'pendiente').slice(0, 5);
-  }, [permisos]);
 
   // VISTA MÓVIL DEDICADA PARA ESCOLTAS / VIGILANTES (Según maqueta 2 del usuario)
   if (role === 'escolta') {
@@ -448,218 +385,44 @@ export default function Dashboard() {
         </Link>
       </div>
 
-      {/* FILA 2: DISPONIBILIDAD OPERATIVA + ASIGNACIÓN DE SERVICIOS + ALERTAS OPERATIVAS */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* PANEL 1: DISPONIBILIDAD Y DISTRIBUCIÓN OPERATIVA */}
-        <Card bodyClassName="space-y-5">
-          <div className="flex items-center justify-between border-b border-[#333944] pb-3">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="h-5 w-5 text-[#ff8a00]" />
-              <h2 className="text-base font-bold text-slate-100">Disponibilidad de Escoltas</h2>
-            </div>
-            <span className="text-xs font-mono font-bold text-slate-400">{totalPersonal} Total</span>
+      <Card bodyClassName="space-y-5">
+        <div className="flex items-center justify-between border-b border-[#333944] pb-3">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="h-5 w-5 text-[#ff8a00]" />
+            <h2 className="text-base font-bold text-slate-100">Disponibilidad de Escoltas</h2>
           </div>
+          <span className="text-xs font-mono font-bold text-slate-400">{totalPersonal} Total</span>
+        </div>
 
-          <div className="rounded-xl border border-[#333944] bg-[#1c1f24] p-4 text-center">
-            <div className="flex items-center justify-center gap-4 py-2">
-              <div className="relative inline-flex h-24 w-24 items-center justify-center rounded-full border-4 border-[#ff8a00] bg-[#23272e] shadow-inner">
-                <div className="text-center">
-                  <span className="block text-2xl font-black text-slate-100">{totalPersonal}</span>
-                  <span className="text-[10px] font-bold uppercase text-slate-400">Personal</span>
-                </div>
+        <div className="rounded-xl border border-[#333944] bg-[#1c1f24] p-4 text-center">
+          <div className="flex items-center justify-center gap-4 py-2">
+            <div className="relative inline-flex h-24 w-24 items-center justify-center rounded-full border-4 border-[#ff8a00] bg-[#23272e] shadow-inner">
+              <div className="text-center">
+                <span className="block text-2xl font-black text-slate-100">{totalPersonal}</span>
+                <span className="text-[10px] font-bold uppercase text-slate-400">Personal</span>
               </div>
+            </div>
 
-              <div className="space-y-2 text-left text-xs">
-                <div className="flex items-center gap-2">
-                  <span className="h-3 w-3 rounded-full bg-[#ff8a00]" />
-                  <span className="text-slate-300">En Turno:</span>
-                  <strong className="text-slate-100">{enTurnoHoy} ({porcentajeTurno}%)</strong>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="h-3 w-3 rounded-full bg-blue-400" />
-                  <span className="text-slate-300">En Descanso:</span>
-                  <strong className="text-slate-100">{enDescansoHoy} ({porcentajeDescanso}%)</strong>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="h-3 w-3 rounded-full bg-[#29c081]" />
-                  <span className="text-slate-300">Disponibles:</span>
-                  <strong className="text-slate-100">{disponiblesHoy} ({porcentajeDisponibles}%)</strong>
-                </div>
+            <div className="space-y-2 text-left text-xs">
+              <div className="flex items-center gap-2">
+                <span className="h-3 w-3 rounded-full bg-[#ff8a00]" />
+                <span className="text-slate-300">En Turno:</span>
+                <strong className="text-slate-100">{enTurnoHoy} ({porcentajeTurno}%)</strong>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="h-3 w-3 rounded-full bg-blue-400" />
+                <span className="text-slate-300">En Descanso:</span>
+                <strong className="text-slate-100">{enDescansoHoy} ({porcentajeDescanso}%)</strong>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="h-3 w-3 rounded-full bg-[#29c081]" />
+                <span className="text-slate-300">Disponibles:</span>
+                <strong className="text-slate-100">{disponiblesHoy} ({porcentajeDisponibles}%)</strong>
               </div>
             </div>
           </div>
-        </Card>
-
-        {/* PANEL 2: ASIGNACIÓN DE SERVICIOS (HOY) */}
-        <Card bodyClassName="space-y-4">
-          <div className="flex items-center justify-between border-b border-[#333944] pb-3">
-            <div className="flex items-center gap-2">
-              <MapPin className="h-5 w-5 text-amber-400" />
-              <h2 className="text-base font-bold text-slate-100">Asignación de Servicios (Hoy)</h2>
-            </div>
-            <Link to="/permisos?vista=distribucion" className="text-xs font-semibold text-[#ff8a00] hover:underline">
-              Ver todos →
-            </Link>
-          </div>
-
-          <div className="space-y-2.5 text-xs">
-            {enTurnoHoy === 0 ? (
-              <p className="text-xs text-slate-400 py-8 text-center">
-                No hay personal con turno activo hoy.
-              </p>
-            ) : (
-              <div className="rounded-xl border border-[#333944] bg-[#1c1f24] p-3 text-center">
-                <span className="text-xs font-bold text-slate-200">{enTurnoHoy} escolta(s) con asignación activa</span>
-              </div>
-            )}
-          </div>
-        </Card>
-
-        {/* PANEL 3: ALERTAS OPERATIVAS */}
-        <Card bodyClassName="space-y-4">
-          <div className="flex items-center justify-between border-b border-[#333944] pb-3">
-            <div className="flex items-center gap-2">
-              <ShieldAlert className="h-5 w-5 text-[#ef4f5e]" />
-              <h2 className="text-base font-bold text-slate-100">Alertas Operativas</h2>
-            </div>
-            <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${conteos.pendientes > 0 ? 'bg-[#ef4f5e]/15 border border-[#ef4f5e]/30 text-[#ef4f5e]' : 'bg-[#29c081]/15 border border-[#29c081]/30 text-[#29c081]'}`}>
-              {conteos.pendientes > 0 ? `${conteos.pendientes} activa(s)` : '0 activas'}
-            </span>
-          </div>
-
-          <div className="space-y-3 text-xs">
-            {conteos.pendientes > 0 ? (
-              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-amber-400">Permisos pendientes</span>
-                  <span className="text-[10px] text-slate-400">Hoy</span>
-                </div>
-                <p className="mt-1 text-slate-300">Hay {conteos.pendientes} solicitud(es) de permiso/descanso por revisar.</p>
-              </div>
-            ) : (
-              <p className="text-xs text-slate-400 py-8 text-center">
-                No hay alertas operativas pendientes. El sistema está al día.
-              </p>
-            )}
-          </div>
-        </Card>
-      </div>
-
-      {/* FILA 3: PRÓXIMOS DESCANSOS + RESUMEN FINANCIERO NÓMINA + ACTIVIDAD */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* PRÓXIMOS DESCANSOS */}
-        <Card bodyClassName="space-y-4">
-          <div className="flex items-center justify-between border-b border-[#333944] pb-3">
-            <div className="flex items-center gap-2">
-              <Bed className="h-5 w-5 text-oro" />
-              <h2 className="text-base font-bold text-slate-100">Próximos Descansos</h2>
-            </div>
-            <Link to="/permisos" className="text-xs font-semibold text-oro hover:underline">
-              Ver todos →
-            </Link>
-          </div>
-
-          <div className="space-y-2.5 text-xs">
-            {proximosDescansos.length === 0 ? (
-              <p className="text-xs text-slate-400 py-8 text-center">
-                No hay descansos o permisos programados.
-              </p>
-            ) : (
-              proximosDescansos.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between rounded-xl border border-[#333944] bg-[#1c1f24] p-3 transition hover:bg-[#2b3038]"
-                >
-                  <div>
-                    <p className="font-bold text-slate-100">{item.motivo || 'Permiso/Descanso'}</p>
-                    <p className="text-[11px] text-slate-400">{item.dias || 1} día(s)</p>
-                  </div>
-                  <span className="rounded-lg bg-blue-500/15 border border-blue-500/30 px-2 py-1 font-mono font-bold text-blue-400">
-                    {item.fecha_inicio}
-                  </span>
-                </div>
-              ))
-            )}
-          </div>
-        </Card>
-
-        {/* RESUMEN DE NÓMINA */}
-        <Card bodyClassName="space-y-4">
-          <div className="flex items-center justify-between border-b border-[#333944] pb-3">
-            <div className="flex items-center gap-2">
-              <WalletCards className="h-5 w-5 text-emerald-400" />
-              <h2 className="text-base font-bold text-slate-100">Resumen de Nómina</h2>
-            </div>
-            <Link to="/nomina" className="text-xs font-semibold text-[#ff8a00] hover:underline">
-              Gestionar →
-            </Link>
-          </div>
-
-          <div className="space-y-2 text-xs">
-            <div className="flex justify-between py-1.5 border-b border-[#333944]/60">
-              <span className="text-slate-400">Personal en Nómina:</span>
-              <span className="font-bold text-slate-100">{resumen?.periodo_abierto ? totalPersonal : 0}</span>
-            </div>
-            <div className="flex justify-between py-1.5 border-b border-[#333944]/60">
-              <span className="text-slate-400">Estado del Período:</span>
-              <span className="font-bold text-emerald-400">{resumen?.periodo_abierto ? 'Abierto / En cálculo' : 'Sin período abierto'}</span>
-            </div>
-
-            <div className="mt-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-center">
-              <span className="text-xs font-bold uppercase text-slate-300">Total a Pagar (Período)</span>
-              <p className="text-2xl font-black text-emerald-400 mt-0.5">
-                ${Number(resumen?.total_nomina_periodo || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </p>
-              <p className="text-xs text-oro mt-0.5 font-medium">
-                {resumen?.periodo_abierto?.nombre || 'Ningún período de nómina activo'}
-              </p>
-            </div>
-          </div>
-        </Card>
-
-        {/* ACTIVIDAD RECIENTE EN VIVO */}
-        <Card bodyClassName="space-y-4">
-          <div className="flex items-center justify-between border-b border-[#333944] pb-3">
-            <div className="flex items-center gap-2">
-              <Clock className="h-5 w-5 text-slate-300" />
-              <h2 className="text-base font-bold text-slate-100">Actividad Reciente</h2>
-            </div>
-            <Link to="/ayuda" className="text-xs font-semibold text-slate-400 hover:underline">
-              Ayuda
-            </Link>
-          </div>
-
-          {cargando ? (
-            <div className="space-y-2">
-              <Skeleton className="h-10" />
-              <Skeleton className="h-10" />
-              <Skeleton className="h-10" />
-            </div>
-          ) : actividad.length ? (
-            <ul className="divide-y divide-[#333944] text-xs">
-              {actividad.map((ev) => {
-                const Icono = ev.icono;
-                return (
-                  <li key={ev.id} className="py-2.5">
-                    <Link to={ev.ruta} className="flex items-center gap-2.5 hover:text-[#ff8a00] transition">
-                      <Icono className="h-4 w-4 text-[#ff8a00] shrink-0" />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate font-semibold text-slate-200">{ev.titulo}</p>
-                        <p className="text-[10px] text-slate-400">{formatearFechaHora(ev.fecha)}</p>
-                      </div>
-                      <Badge tone={estadoTone(ev.estado)}>{estadoLabel(ev.estado)}</Badge>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <p className="text-xs text-slate-400 py-8 text-center">
-              Sin actividad reciente registrada.
-            </p>
-          )}
-        </Card>
-      </div>
+        </div>
+      </Card>
     </div>
   );
 }
