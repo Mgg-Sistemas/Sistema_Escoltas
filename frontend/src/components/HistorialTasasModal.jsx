@@ -211,7 +211,6 @@ export default function HistorialTasasModal({ open, onClose, tasasActivas, onTas
       open={open}
       onClose={onClose}
       title={tab === 'tasas' ? 'Historial y Control de Tasas' : 'Calendario Bancario (SUDEBAN)'}
-      description="Consulta el historial por fecha, edita tasas manualmente con prioridad sobre la API y revisa los feriados bancarios de Venezuela."
       size="xl"
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2 w-full">
