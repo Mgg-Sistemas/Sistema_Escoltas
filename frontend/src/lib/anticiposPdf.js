@@ -74,29 +74,41 @@ function encabezado(doc, logo, W, M, titulo, sub, rango, detallePersona) {
       doc.addImage(logo, 'PNG', M, y - 2, 42, 42, 'logo-escoltas');
     } catch { /* Logo opcional */ }
   }
+  const anchoCentro = Math.max(200, W - (M + 50) * 2);
+
   doc.setTextColor(...NARANJA);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(14);
-  doc.text(pdfSafe(titulo), W / 2, y + 12, { align: 'center' });
+  let tSize = 14;
+  doc.setFontSize(tSize);
+  const titSafe = pdfSafe(titulo);
+  while (doc.getTextWidth(titSafe) > anchoCentro && tSize > 10) {
+    tSize -= 0.5;
+    doc.setFontSize(tSize);
+  }
+  doc.text(titSafe, W / 2, y + 12, { align: 'center' });
 
   doc.setTextColor(51, 65, 85);
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.text(pdfSafe(sub), W / 2, y + 25, { align: 'center' });
+  doc.setFontSize(8.2);
+  const subLineas = doc.splitTextToSize(pdfSafe(sub), anchoCentro);
+  doc.text(subLineas, W / 2, y + 24, { align: 'center' });
 
-  doc.setFontSize(7.5);
+  const yLinea3 = y + 24 + subLineas.length * 10;
+  doc.setFontSize(7.4);
   doc.setTextColor(...GRIS);
   const emision = fmtFecha(new Date().toISOString());
   const linea3 = [detallePersona, rango ? `Período: ${rango}` : '', `Emitido el ${emision}`]
     .filter(Boolean)
     .join(' · ');
-  doc.text(pdfSafe(linea3), W / 2, y + 36, { align: 'center' });
+  const linea3Wrap = doc.splitTextToSize(pdfSafe(linea3), anchoCentro);
+  doc.text(linea3Wrap, W / 2, yLinea3, { align: 'center' });
 
+  const yDiv = Math.max(y + 43, yLinea3 + linea3Wrap.length * 9 + 2);
   doc.setDrawColor(...BORDE);
   doc.setLineWidth(0.6);
-  doc.line(M, y + 43, W - M, y + 43);
+  doc.line(M, yDiv, W - M, yDiv);
 
-  return y + 52;
+  return yDiv + 9;
 }
 
 function cajasMetricas(doc, W, M, y, cajas) {
@@ -117,9 +129,15 @@ function cajasMetricas(doc, W, M, y, cajas) {
 
     // Rótulo
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(6.6);
+    let lblSz = 6.6;
+    doc.setFontSize(lblSz);
+    const lblTxt = pdfSafe(c.label);
+    while (doc.getTextWidth(lblTxt) > ancho - 6 && lblSz > 5) {
+      lblSz -= 0.3;
+      doc.setFontSize(lblSz);
+    }
     doc.setTextColor(...GRIS);
-    doc.text(pdfSafe(c.label), x + ancho / 2, y + 13, { align: 'center' });
+    doc.text(lblTxt, x + ancho / 2, y + 13, { align: 'center' });
 
     // Cifra (auto-ajuste si hay texto largo)
     doc.setFont('helvetica', 'bold');
@@ -160,16 +178,22 @@ function bannerTrabajador(doc, W, M, y, persona, saldoDebe, moneda = 'USD') {
   doc.setFillColor(...NARANJA);
   doc.rect(M, y, 4, alto, 'F');
 
-  const nombre = [persona?.nombre, persona?.apellido].filter(Boolean).join(' ').trim() || 'PERSONAL SIN NOMBRE';
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10.5);
-  doc.setTextColor(...TINTA);
-  doc.text(pdfSafe(nombre.toUpperCase()), M + 10, y + 13);
-
+  const saldoTxt = pdfSafe(`Saldo pendiente: ${fmtMonto(saldoDebe, moneda)}`);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9.5);
+  const saldoW = doc.getTextWidth(saldoTxt);
   doc.setTextColor(...(saldoDebe > 0 ? ROJO : VERDE));
-  doc.text(pdfSafe(`Saldo pendiente: ${fmtMonto(saldoDebe, moneda)}`), W - M - 8, y + 13, { align: 'right' });
+  doc.text(saldoTxt, W - M - 8, y + 13, { align: 'right' });
+
+  const nombre = [persona?.nombre, persona?.apellido].filter(Boolean).join(' ').trim() || 'PERSONAL SIN NOMBRE';
+  const maxNomW = Math.max(120, ancho - 28 - saldoW);
+  let nomTxt = pdfSafe(nombre.toUpperCase());
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  while (doc.getTextWidth(nomTxt) > maxNomW && nomTxt.length > 6) nomTxt = nomTxt.slice(0, -1);
+  if (nomTxt !== pdfSafe(nombre.toUpperCase())) nomTxt = nomTxt.trimEnd() + '…';
+  doc.setTextColor(...TINTA);
+  doc.text(nomTxt, M + 10, y + 13);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
@@ -181,7 +205,10 @@ function bannerTrabajador(doc, W, M, y, persona, saldoDebe, moneda = 'USD') {
     persona?.cargo ? `Cargo: ${persona.cargo}` : '',
     persona?.departamento ? `Dpto: ${persona.departamento}` : '',
   ].filter(Boolean).join(' · ');
-  doc.text(pdfSafe(lineaDatos || 'Personal operativo'), M + 10, y + 26);
+  let datosTxt = pdfSafe(lineaDatos || 'Personal operativo');
+  while (doc.getTextWidth(datosTxt) > ancho - 20 && datosTxt.length > 8) datosTxt = datosTxt.slice(0, -1);
+  if (datosTxt !== pdfSafe(lineaDatos || 'Personal operativo')) datosTxt = datosTxt.trimEnd() + '…';
+  doc.text(datosTxt, M + 10, y + 26);
 
   return y + alto + 10;
 }

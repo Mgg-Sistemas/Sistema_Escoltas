@@ -159,28 +159,38 @@ export async function generarRecibosNomina(recibos) {
     }
     const tx = logo ? MARGIN + LOGO + 14 : MARGIN;
 
-    doc.setTextColor(15, 23, 42);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(15);
-    doc.text(pdfSafe(recibo.empresa || 'ESCOLTAS · SEGURIDAD Y VIGILANCIA'), tx, y + 16);
-
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9);
-    doc.setTextColor(71, 85, 105);
-    doc.text(pdfSafe(recibo.subtituloEmpresa || 'Comprobante de Pago de Personal'), tx, y + 32);
-
+    const codTxt = pdfSafe(codigoRecibo(recibo, idx));
     doc.setTextColor(15, 23, 42);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(11);
-    doc.text(pdfSafe(codigoRecibo(recibo, idx)), PAGE_W - MARGIN, y + 16, { align: 'right' });
+    const codW = doc.getTextWidth(codTxt);
+    doc.text(codTxt, PAGE_W - MARGIN, y + 16, { align: 'right' });
+
+    const fechaDoc = recibo.pagado && recibo.fechaPago
+      ? `Pagado el ${formatearFechaVe(recibo.fechaPago)}`
+      : `Emitido el ${hoyTexto}`;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(71, 85, 105);
+    const fechaW = doc.getTextWidth(pdfSafe(fechaDoc));
+    doc.text(pdfSafe(fechaDoc), PAGE_W - MARGIN, y + 32, { align: 'right' });
+
+    const maxEmpW = Math.max(140, PAGE_W - MARGIN - tx - Math.max(codW, fechaW) - 16);
+    const empTxt = pdfSafe(recibo.empresa || 'ESCOLTAS · SEGURIDAD Y VIGILANCIA');
+    doc.setTextColor(15, 23, 42);
+    doc.setFont('helvetica', 'bold');
+    let empSz = 15;
+    doc.setFontSize(empSz);
+    while (doc.getTextWidth(empTxt) > maxEmpW && empSz > 10) {
+      empSz -= 0.5;
+      doc.setFontSize(empSz);
+    }
+    doc.text(empTxt, tx, y + 16);
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
     doc.setTextColor(71, 85, 105);
-    const fechaDoc = recibo.pagado && recibo.fechaPago
-      ? `Pagado el ${formatearFechaVe(recibo.fechaPago)}`
-      : `Emitido el ${hoyTexto}`;
-    doc.text(pdfSafe(fechaDoc), PAGE_W - MARGIN, y + 32, { align: 'right' });
+    doc.text(pdfSafe(recibo.subtituloEmpresa || 'Comprobante de Pago de Personal'), tx, y + 32, { maxWidth: maxEmpW });
 
     y += Math.max(LOGO, 40) + 6;
 

@@ -38,9 +38,15 @@ function cajasMetricas(doc, W, M, y, cajas) {
     doc.rect(x + 2, y, ancho - 4, 2.5, 'F');
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(6.5);
+    let lblSz = 6.5;
+    doc.setFontSize(lblSz);
+    const lblTxt = pdfSafe(c.label);
+    while (doc.getTextWidth(lblTxt) > ancho - 6 && lblSz > 5) {
+      lblSz -= 0.3;
+      doc.setFontSize(lblSz);
+    }
     doc.setTextColor(...GRIS);
-    doc.text(pdfSafe(c.label), x + ancho / 2, y + 13, { align: 'center' });
+    doc.text(lblTxt, x + ancho / 2, y + 13, { align: 'center' });
 
     doc.setFont('helvetica', 'bold');
     let sz = 10.5;
@@ -89,24 +95,36 @@ export async function generarHistorialPagosPdf({ pagos = [], trabajador = null, 
   if (logo) {
     try { doc.addImage(logo, 'PNG', M, y - 2, 42, 42, 'logo-escoltas'); } catch { /* opcional */ }
   }
+  const anchoCentro = Math.max(200, W - (M + 50) * 2);
+
   doc.setTextColor(...NARANJA);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13.5);
-  doc.text(pdfSafe(titulo), W / 2, y + 12, { align: 'center' });
+  let tSize = 13.5;
+  doc.setFontSize(tSize);
+  const titSafe = pdfSafe(titulo);
+  while (doc.getTextWidth(titSafe) > anchoCentro && tSize > 10) {
+    tSize -= 0.5;
+    doc.setFontSize(tSize);
+  }
+  doc.text(titSafe, W / 2, y + 12, { align: 'center' });
 
   doc.setTextColor(51, 65, 85);
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.text(pdfSafe('ESCOLTAS · SEGURIDAD Y VIGILANCIA · ALIANZA MGG / GOLDEN LION 1127'), W / 2, y + 25, { align: 'center' });
+  doc.setFontSize(8.2);
+  const subLineas = doc.splitTextToSize(pdfSafe('ESCOLTAS · SEGURIDAD Y VIGILANCIA · ALIANZA MGG / GOLDEN LION 1127'), anchoCentro);
+  doc.text(subLineas, W / 2, y + 24, { align: 'center' });
 
-  doc.setFontSize(7.5);
+  const yLinea3 = y + 24 + subLineas.length * 10;
+  doc.setFontSize(7.4);
   doc.setTextColor(...GRIS);
-  doc.text(pdfSafe(`${nombreTrab} · Período: ${rangoTxt} · Emitido el ${emision}`), W / 2, y + 36, { align: 'center' });
+  const l3Wrap = doc.splitTextToSize(pdfSafe(`${nombreTrab} · Período: ${rangoTxt} · Emitido el ${emision}`), anchoCentro);
+  doc.text(l3Wrap, W / 2, yLinea3, { align: 'center' });
 
+  const yDiv = Math.max(y + 43, yLinea3 + l3Wrap.length * 9 + 2);
   doc.setDrawColor(...BORDE);
   doc.setLineWidth(0.6);
-  doc.line(M, y + 43, W - M, y + 43);
-  y += 52;
+  doc.line(M, yDiv, W - M, yDiv);
+  y = yDiv + 9;
 
   // Cálculos KPI reales
   let totalUsdEq = 0;
@@ -151,15 +169,21 @@ export async function generarHistorialPagosPdf({ pagos = [], trabajador = null, 
     doc.setFillColor(...NARANJA);
     doc.rect(M, y, 4, altoBanner, 'F');
 
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10.5);
-    doc.setTextColor(...TINTA);
-    doc.text(pdfSafe(nombreTrab.toUpperCase()), M + 10, y + 13);
-
+    const totTxt = pdfSafe(`Total percibido: ${fmtUsdPago(totalUsdEq)}`);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.5);
+    const totW = doc.getTextWidth(totTxt);
     doc.setTextColor(...VERDE);
-    doc.text(pdfSafe(`Total percibido: ${fmtUsdPago(totalUsdEq)}`), W - M - 8, y + 13, { align: 'right' });
+    doc.text(totTxt, W - M - 8, y + 13, { align: 'right' });
+
+    const maxNomW = Math.max(120, util - 28 - totW);
+    let nomTxt = pdfSafe(nombreTrab.toUpperCase());
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10.5);
+    while (doc.getTextWidth(nomTxt) > maxNomW && nomTxt.length > 6) nomTxt = nomTxt.slice(0, -1);
+    if (nomTxt !== pdfSafe(nombreTrab.toUpperCase())) nomTxt = nomTxt.trimEnd() + '…';
+    doc.setTextColor(...TINTA);
+    doc.text(nomTxt, M + 10, y + 13);
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.5);
@@ -169,7 +193,10 @@ export async function generarHistorialPagosPdf({ pagos = [], trabajador = null, 
       trabajador.cedula ? `C.I.: ${trabajador.cedula}` : '',
       trabajador.telefono ? `Tel: ${trabajador.telefono}` : '',
     ].filter(Boolean).join(' · ');
-    doc.text(pdfSafe(datos || 'Personal operativo'), M + 10, y + 26);
+    let datosTxt = pdfSafe(datos || 'Personal operativo');
+    while (doc.getTextWidth(datosTxt) > util - 20 && datosTxt.length > 8) datosTxt = datosTxt.slice(0, -1);
+    if (datosTxt !== pdfSafe(datos || 'Personal operativo')) datosTxt = datosTxt.trimEnd() + '…';
+    doc.text(datosTxt, M + 10, y + 26);
 
     y += altoBanner + 10;
   }

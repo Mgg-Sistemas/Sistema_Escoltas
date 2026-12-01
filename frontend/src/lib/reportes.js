@@ -74,7 +74,7 @@ function tarjetasResumen(pdf, tarjetas, ancho, y, altoPagina) {
   for (const fila of filas) {
     const anchoTarjeta = (ancho - (fila.length - 1) * espacio) / fila.length;
     const medidas = fila.map(({ tarjeta }) => medirTarjeta(pdf, tarjeta, anchoTarjeta));
-    const alto = Math.max(...medidas.map(({ etiquetas, valores }) => 20 + etiquetas.length * 9.5 + valores.length * 14));
+    const alto = Math.max(...medidas.map(({ etiquetas, valores }) => 24 + etiquetas.length * 10 + valores.length * 15));
     if (altoPagina && y + alto > limiteInferiorPdf(altoPagina) - 10) {
       pdf.addPage();
       y = margen;
@@ -101,7 +101,7 @@ function tarjetasResumen(pdf, tarjetas, ancho, y, altoPagina) {
       pdf.setFont('helvetica', 'bold');
       pdf.setFontSize(12);
       pdf.setTextColor(...(idxGlobal === 0 ? NARANJA_OSCURO : TINTA));
-      pdf.text(valores, izq + 10, y + 16 + etiquetas.length * 9.5);
+      pdf.text(valores, izq + 10, y + 17 + etiquetas.length * 10);
     });
     y += alto + espacio;
   }
@@ -217,13 +217,14 @@ export async function generarPdf({
   pdf.setTextColor(...TINTA);
   pdf.text(tituloLineas, textoX, y + 25);
 
-  const subY = y + 25 + (tituloLineas.length - 1) * (titleSize + 2) + 11;
+  const subY = y + 25 + (tituloLineas.length - 1) * (titleSize + 2) + 12;
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7.4);
   pdf.setTextColor(...GRIS);
-  pdf.text(pdfSafe('ALIANZA MGG / GOLDEN LION 1127 · CONTROL OPERATIVO'), textoX, Math.min(subY, y + 48));
+  const subLineas = pdf.splitTextToSize(pdfSafe('ALIANZA MGG / GOLDEN LION 1127 · CONTROL OPERATIVO'), anchoIzq);
+  pdf.text(subLineas, textoX, subY);
 
-  y = Math.max(y + cajaLogo, y + boxH, subY) + 8;
+  y = Math.max(y + cajaLogo, y + boxH, subY + subLineas.length * 9.5) + 8;
 
   // Línea naranja divisoria corporativa
   pdf.setDrawColor(...NARANJA);
@@ -291,8 +292,8 @@ export async function generarPdf({
       theme: 'grid',
       styles: {
         font: 'helvetica',
-        fontSize: 8.5,
-        cellPadding: 5,
+        fontSize: columnas.length > 7 ? 7.5 : 8.5,
+        cellPadding: columnas.length > 7 ? 3.5 : 5,
         overflow: 'linebreak',
         textColor: TINTA,
         lineColor: BORDE,
@@ -302,6 +303,7 @@ export async function generarPdf({
       headStyles: {
         fillColor: NARANJA,
         textColor: [255, 255, 255],
+        fontSize: columnas.length > 7 ? 7.5 : 8.5,
         fontStyle: 'bold',
         halign: 'left',
         lineColor: NARANJA_OSCURO,
