@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Bed, CalendarCheck2, ShieldCheck, UserCheck } from 'lucide-react';
-import { Card } from './ui.jsx';
+import { Card, Modal } from './ui.jsx';
+import { nombreCompleto } from '../lib/data.js';
 
 const ESTADOS = [
   { id: 'turno', nombre: 'En turno', color: '#ff8a00', icono: CalendarCheck2 },
@@ -8,9 +9,9 @@ const ESTADOS = [
   { id: 'disponibles', nombre: 'Disponibles', color: '#29c081', icono: UserCheck },
 ];
 
-export default function DisponibilidadEscoltas({ total, enTurno, enDescanso, cargando }) {
+export default function DisponibilidadEscoltas({ grupos, cargando }) {
   const [seleccion, setSeleccion] = useState(null);
-  const cantidades = [enTurno, enDescanso, Math.max(0, total - enTurno - enDescanso)];
+  const cantidades = ESTADOS.map(({ id }) => grupos[id].length);
   const totalGrafico = cantidades.reduce((suma, cantidad) => suma + cantidad, 0);
 
   let acumulado = 0;
@@ -42,8 +43,8 @@ export default function DisponibilidadEscoltas({ total, enTurno, enDescanso, car
 
         <div className="space-y-2.5">
           {estados.map(({ id, nombre, cantidad, proporcion, color, icono: Icono }) => (
-            <button key={id} type="button" aria-pressed={seleccion === id}
-              onClick={() => setSeleccion((anterior) => anterior === id ? null : id)}
+            <button key={id} type="button" aria-pressed={seleccion === id} aria-haspopup="dialog"
+              disabled={cargando} onClick={() => setSeleccion(id)}
               className="w-full rounded-xl border border-[#414853] bg-[#1c1f24] px-3.5 py-2.5 text-left transition-colors hover:bg-[#2b3038] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#ff8a00] aria-pressed:border-slate-400 aria-pressed:bg-[#2b3038]">
               <span className="flex items-center gap-2 text-sm">
                 <Icono className="h-4 w-4 shrink-0" style={{ color }} aria-hidden="true" />
@@ -60,6 +61,18 @@ export default function DisponibilidadEscoltas({ total, enTurno, enDescanso, car
           {!totalGrafico && !cargando && <p className="text-sm text-slate-400">Sin personal para mostrar.</p>}
         </div>
       </div>
+      {activo && <Modal open title={activo.nombre}
+        description={`${activo.cantidad} integrantes · ${formato(activo.proporcion)} del personal activo`}
+        onClose={() => setSeleccion(null)}>
+        {activo.cantidad > 0 ? <ul className="divide-y divide-slate-700">
+          {grupos[activo.id].map((persona) => (
+            <li key={persona.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+              <span className="font-semibold">{nombreCompleto(persona)}</span>
+              {persona.codigo && <span className="text-slate-400">{persona.codigo}</span>}
+            </li>
+          ))}
+        </ul> : <p className="text-sm text-slate-400">No hay integrantes en este estado.</p>}
+      </Modal>}
     </Card>
   );
 }

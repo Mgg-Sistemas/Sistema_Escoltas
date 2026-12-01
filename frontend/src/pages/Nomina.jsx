@@ -1,4 +1,5 @@
 import { catalogoEquipos } from '../lib/equipos.js';
+import ImportarNominaModal from '../components/ImportarNominaModal.jsx';
 import { categoriaEquipo } from '../lib/data.js';
 import { reporteNomina } from '../reportes/fuentesReportes.js';
 import { fechaRotacion } from '../lib/rotacion.js';
@@ -214,6 +215,7 @@ export default function Nomina({ pestanaActiva }) {
   const [modalPeriodo, setModalPeriodo] = useState(false);
   const [modalDetalle, setModalDetalle] = useState(false);
   const [modalMasivo, setModalMasivo] = useState(false);
+  const [importacion, setImportacion] = useState(null);
   const [busquedaMasiva, setBusquedaMasiva] = useState('');
   const [seleccionadosMasivos, setSeleccionadosMasivos] = useState(new Set());
   const [sueldosMasivos, setSueldosMasivos] = useState({});
@@ -907,6 +909,9 @@ export default function Nomina({ pestanaActiva }) {
   return (
     <div className="space-y-6">
       <VistaPreviaPdf documento={documentoPdf} onClose={() => setDocumentoPdf(null)} />
+      {importacion && <ImportarNominaModal periodo={importacion}
+        detalles={detalles.filter((d) => d.periodo_id === importacion.id && d.estado !== 'pagado')}
+        personas={escoltasPorId} recargar={cargarDatos} cerrar={() => setImportacion(null)} />}
       <ReporteModulo key={pestanaActiva} archivo="nomina" cargarAmbitos={cargarReporte} />
       {errorPagos && <p role="alert" className="rounded-xl border border-amber-500/40 p-3 text-sm text-amber-300">No se pudieron consultar los pagos. {errorPagos}</p>}
       {/* Cabecera Principal */}
@@ -943,6 +948,12 @@ export default function Nomina({ pestanaActiva }) {
                 </Button>
                 <Button variant="outline" leftIcon={Plus} disabled={cargando || guardando} onClick={abrirNuevoDetalle}>
                   Agregar Individual
+                </Button>
+                <Button variant="outline" leftIcon={FileSpreadsheet}
+                  disabled={cargando || guardando || !['abierto', 'cerrado'].includes(periodoActivo?.estado)
+                    || !detallesDelPeriodo.some((d) => d.estado !== 'pagado')}
+                  onClick={() => setImportacion(periodoActivo)}>
+                  Importar Excel
                 </Button>
                 {periodoActivo?.estado === 'cerrado' && (
                   <Button variant="success" leftIcon={Banknote} onClick={() => abrirPagoLote(periodoActivo)}

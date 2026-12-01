@@ -24,7 +24,6 @@ import {
 import { Button, useToast } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
 import {
-  contar,
   hoyISO,
   listar,
   TABLAS,
@@ -42,7 +41,7 @@ export default function Dashboard() {
 
   const [cargando, setCargando] = useState(true);
   const [resumen, setResumen] = useState(null);
-  const [conteos, setConteos] = useState({ escoltas: 0, enTurno: 0, enPermiso: 0 });
+  const [gruposDisponibilidad, setGruposDisponibilidad] = useState({ turno: [], descanso: [], disponibles: [] });
 
   // Estado de disponibilidad personal (para rol escolta / vigilante)
   const [disponibilidadPersonal, setDisponibilidadPersonal] = useState(true);
@@ -53,7 +52,7 @@ export default function Dashboard() {
       const fechaHoy = hoyISO();
       const resultados = await Promise.allSettled([
         api.resumenDashboard(),
-        contar(TABLAS.escoltas, { estado: 'activo' }),
+        listar(TABLAS.escoltas, { select: 'id,nombres,apellidos,codigo,notas', filtros: { estado: 'activo' }, ordenarPor: 'nombres' }),
         listar(TABLAS.asignaciones, { select: 'escolta_id,estado,fecha_inicio,fecha_fin', filtros: [
           { column: 'estado', op: 'in', value: ['activa', 'activo'] },
           { column: 'fecha_inicio', op: 'lte', value: fechaHoy },
@@ -65,14 +64,18 @@ export default function Dashboard() {
       ]);
 
       if (resultados[0].status === 'fulfilled') setResumen(resultados[0].value);
-      if (resultados[1].status === 'fulfilled') setConteos((prev) => ({ ...prev, escoltas: resultados[1].value }));
-      const conPermiso = new Set((resultados[3].value || [])
-        .filter((p) => permisoEnFecha(p, p.escolta_id, fechaHoy)).map((p) => p.escolta_id));
-      if (resultados[2].status === 'fulfilled' && resultados[3].status === 'fulfilled') {
-        const enTurno = new Set(resultados[2].value.filter((a) => !conPermiso.has(a.escolta_id)
-          && asignacionEnFecha(a, a.escolta_id, fechaHoy)).map((a) => a.escolta_id)).size;
-        setConteos((prev) => ({ ...prev, enTurno, enPermiso: conPermiso.size }));
-      }
+      const [personal, asignaciones, permisos] = resultados.slice(1);
+      if (personal.status === 'fulfilled' && asignaciones.status === 'fulfilled' && permisos.status === 'fulfilled') {
+        const descanso = new Set(permisos.value.filter((p) => permisoEnFecha(p, p.escolta_id, fechaHoy)).map((p) => p.escolta_id));
+        const turno = new Set(asignaciones.value.filter((a) => asignacionEnFecha(a, a.escolta_id, fechaHoy)).map((a) => a.escolta_id));
+        const grupos = { turno: [], descanso: [], disponibles: [] };
+        for (const persona of personal.value) {
+          if (persona.notas?.includes('[PAPELERA:true]')) continue;
+          const estado = descanso.has(persona.id) ? 'descanso' : turno.has(persona.id) ? 'turno' : 'disponibles';
+          grupos[estado].push(persona);
+        }
+        setGruposDisponibilidad(grupos);
+      } else toast.error('No se pudo actualizar la disponibilidad de Personal');
     } catch (err) {
       toast.error('No se pudo cargar el panel', err.message);
     } finally {
@@ -89,9 +92,9 @@ export default function Dashboard() {
   });
 
   // Métricas calculadas operativas (estrictamente basadas en datos reales)
-  const totalPersonal = conteos.escoltas;
-  const enTurnoHoy = conteos.enTurno;
-  const enDescansoHoy = conteos.enPermiso;
+  const enTurnoHoy = gruposDisponibilidad.turno.length;
+  const enDescansoHoy = gruposDisponibilidad.descanso.length;
+  const totalPersonal = enTurnoHoy + enDescansoHoy + gruposDisponibilidad.disponibles.length;
   const porcentajeTurno = totalPersonal > 0 ? Math.round((enTurnoHoy / totalPersonal) * 100) : 0;
   const porcentajeDescanso = totalPersonal > 0 ? Math.round((enDescansoHoy / totalPersonal) * 100) : 0;
 
@@ -389,7 +392,7 @@ export default function Dashboard() {
         </Link>
       </div>
 
-      <DisponibilidadEscoltas total={totalPersonal} enTurno={enTurnoHoy} enDescanso={enDescansoHoy}
+      <DisponibilidadEscoltas grupos={gruposDisponibilidad}
         cargando={cargando} />
     </div>
   );
