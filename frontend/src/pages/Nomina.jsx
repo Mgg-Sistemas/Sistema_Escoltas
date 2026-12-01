@@ -1,9 +1,8 @@
 import { catalogoEquipos } from '../lib/equipos.js';
-import { apiFetch } from '../lib/api.js';
 import { categoriaEquipo } from '../lib/data.js';
 import { reporteNomina } from '../reportes/fuentesReportes.js';
 import { fechaRotacion } from '../lib/rotacion.js';
-import { api } from '../lib/api.js';
+import { api, apiFetch } from '../lib/api.js';
 import VistaPreviaPdf from "../components/VistaPreviaPdf.jsx";
 import BotonRestablecerModulo from "../components/BotonRestablecerModulo.jsx";
 import ReporteModulo from "../components/ReporteModulo.jsx";
@@ -871,12 +870,12 @@ export default function Nomina({ pestanaActiva }) {
             </Card>
 
             <StatCard
-              label="Integrantes en Periodo"
+              label={equipoActual.id === 'todos' ? 'Integrantes en período' : 'Integrantes del equipo'}
               value={formatearNumero(detallesVisibles.length)}
               help={periodoActivo ? `Estado: ${periodoActivo.estado}` : 'Sin periodo'}
             />
             <StatCard
-              label="Total Nómina"
+              label={equipoActual.id === 'todos' ? 'Total nómina' : 'Total del equipo'}
               value={formatearMoneda(totalVisibleNomina)}
               tone="brand"
               help="Monto neto a desembolsar"
@@ -958,7 +957,7 @@ export default function Nomina({ pestanaActiva }) {
         <div className="space-y-6">
           <Card
             title="Emisión de Recibos de Nómina"
-            subtitle="Selecciona un periodo para imprimir sus recibos juntos o abrirlos individualmente."
+            subtitle="Selecciona el período y el equipo para imprimir sus recibos juntos o abrirlos individualmente."
             actions={<Button size="sm" leftIcon={Printer} onClick={verLoteRecibos}
               disabled={cargando || !detallesVisibles.length} loading={preparandoPdf}>Ver lote para imprimir</Button>}
           >

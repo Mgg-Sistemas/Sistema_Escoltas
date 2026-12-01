@@ -27,8 +27,6 @@ import {
   Printer,
   QrCode,
   Search,
-  Shield,
-  ShieldAlert,
   ShieldCheck,
   Trash2,
   UserCheck,
