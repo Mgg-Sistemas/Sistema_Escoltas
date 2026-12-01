@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import documentosIdentidad from './documentosIdentidad.js';
 import { supabase } from '../lib/supabase.js';
 import { audit } from '../lib/audit.js';
 import { ApiError, mapSupabaseError } from '../lib/errors.js';
@@ -37,6 +38,7 @@ const routerCrud = crearRouterCrud({
 });
 
 const router = Router();
+router.use('/documentos-identidad', documentosIdentidad);
 const PREFIJO_CATEGORIA = 'personal.categoria.';
 const CATEGORIAS_RESERVADAS = new Set([
   'todos', 'todos-los-equipos', 'escolta', 'escolta-vip', 'seguridad', 'seguridad-y-vigilancia', 'chofer', 'choferes-de-seguridad',

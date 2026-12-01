@@ -48,7 +48,8 @@ export async function apiFetch(ruta, { method = 'GET', body, senal } = {}) {
   const token = await obtenerToken();
   const headers = { Accept: 'application/json' };
 
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const binario = typeof Blob !== 'undefined' && body instanceof Blob;
+  if (body !== undefined) headers['Content-Type'] = binario ? body.type : 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
 
   // Las lecturas y la confirmación de clave son idempotentes: se reintentan
@@ -65,7 +66,7 @@ export async function apiFetch(ruta, { method = 'GET', body, senal } = {}) {
       respuesta = await fetch(`${API_URL}/api${rutaNormalizada.startsWith('/') ? rutaNormalizada : `/${rutaNormalizada}`}`, {
         method,
         headers,
-        body: body !== undefined ? JSON.stringify(body) : undefined,
+        body: binario || body === undefined ? body : JSON.stringify(body),
         signal: senal,
       });
       break;

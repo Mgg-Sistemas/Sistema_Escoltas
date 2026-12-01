@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import DataTable from '../components/DataTable.jsx';
 import BotonRestablecerModulo from '../components/BotonRestablecerModulo.jsx';
+import DocumentosIdentidad from '../components/DocumentosIdentidad.jsx';
 import CarnetPersonal from '../components/CarnetPersonal.jsx';
 import MatrizEquipos from '../components/MatrizEquipos.jsx';
 import SelectorFotoPersonal from '../components/SelectorFotoPersonal.jsx';
@@ -263,6 +264,7 @@ export default function Escoltas() {
   const [modoAvanzado, setModoAvanzado] = useState(false);
   const [modalAbierto, setModalAbierto] = useState(false);
   const [editando, setEditando] = useState(null);
+  const [expedienteDocumentos, setExpedienteDocumentos] = useState(null);
   const [perfilFicha, setPerfilFicha] = useState(null);
   const [modalPapelera, setModalPapelera] = useState(false);
   const [guardando, setGuardando] = useState(false);
@@ -1100,6 +1102,12 @@ export default function Escoltas() {
           <div className="space-y-6">
             {/* Componente de Carnet Digital Integrado (Frente y Reverso sin hueco central, QR Real) */}
             <CarnetPersonal escolta={perfilFicha} grado={perfilFicha.cargo} />
+            {puedeEditar && (
+              <Button variant="outline" onClick={() => {
+                setExpedienteDocumentos(perfilFicha);
+                setPerfilFicha(null);
+              }}>Documentos de identidad</Button>
+            )}
 
             {/* Datos detallados de expediente */}
             <div className="border-t border-slate-800 pt-5">
@@ -1153,6 +1161,14 @@ export default function Escoltas() {
         <Input label="Nombre del grupo" required value={nombreCategoria} maxLength={60}
           disabled={guardandoCategoria} onChange={(evento) => setNombreCategoria(evento.target.value)} />
       </Modal>
+
+      {expedienteDocumentos && (
+        <DocumentosIdentidad escoltaId={expedienteDocumentos.id} puedeCrearCategoria={role === 'admin'}
+          onClose={() => {
+            setPerfilFicha(expedienteDocumentos);
+            setExpedienteDocumentos(null);
+          }} />
+      )}
 
       {/* Modal Formulario Registro / Edición */}
       <Modal

@@ -17,7 +17,7 @@ export default function VistaPreviaPdf({ documento, onClose }) {
         const pdfjs = await import('pdfjs-dist');
         if (!activa) return;
         pdfjs.GlobalWorkerOptions.workerSrc = worker;
-        tarea = pdfjs.getDocument({ data: documento.pdf.output('arraybuffer') });
+        tarea = pdfjs.getDocument({ data: documento.bytes?.slice(0) ?? documento.pdf.output('arraybuffer') });
         const pdf = await tarea.promise;
         const paginas = [];
         for (let numero = 1; activa && numero <= pdf.numPages; numero++) {
@@ -62,9 +62,9 @@ export default function VistaPreviaPdf({ documento, onClose }) {
   const imprimir = () => {
     const paginas = actual?.paginas;
     if (!paginas?.length) {
-      const url = documento.pdf.output('bloburl');
+      const url = documento.url ?? documento.pdf.output('bloburl');
       window.open(url, '_blank', 'noopener,noreferrer');
-      setTimeout(() => URL.revokeObjectURL(url), 120_000);
+      if (!documento.url) setTimeout(() => URL.revokeObjectURL(url), 120_000);
       return;
     }
 
@@ -99,7 +99,11 @@ export default function VistaPreviaPdf({ documento, onClose }) {
       footer={(
         <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="outline" leftIcon={Printer} disabled={!actual} onClick={imprimir}>Imprimir</Button>
-          <Button type="button" variant="primary" leftIcon={Download} onClick={() => documento.pdf.save(documento.archivo)}>Descargar PDF</Button>
+          {documento.url ? (
+            <a href={documento.url} download={documento.archivo} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-naranja-cromado px-4 text-sm font-semibold text-white">
+              <Download className="h-4 w-4" aria-hidden="true" /> Descargar PDF
+            </a>
+          ) : <Button type="button" variant="primary" leftIcon={Download} onClick={() => documento.pdf.save(documento.archivo)}>Descargar PDF</Button>}
         </div>
       )}
     >
