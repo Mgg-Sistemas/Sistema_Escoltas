@@ -35,7 +35,7 @@ export default function DisponibilidadEscoltas({ total, enTurno, enDescanso, car
         <div className="relative mx-auto grid aspect-square w-full max-w-48 place-items-center rounded-full"
           style={{ background: fondo }}>
           <div className="absolute inset-[11%] grid place-content-center rounded-full border border-[#333944] bg-[#1c1f24] text-center shadow-inner" aria-live="polite">
-            <strong className="text-4xl font-black tabular-nums text-white">{activo?.cantidad ?? totalGrafico}</strong>
+            <strong className="text-4xl font-black tabular-nums text-slate-100">{activo?.cantidad ?? totalGrafico}</strong>
             <span className="text-xs font-semibold text-slate-300">{activo?.nombre ?? 'Personal total'}</span>
           </div>
         </div>
@@ -48,7 +48,7 @@ export default function DisponibilidadEscoltas({ total, enTurno, enDescanso, car
               <span className="flex items-center gap-2 text-sm">
                 <Icono className="h-4 w-4 shrink-0" style={{ color }} aria-hidden="true" />
                 <span className="flex-1 font-semibold text-slate-100">{nombre}</span>
-                <strong className="tabular-nums text-white">{cantidad}</strong>
+                <strong className="tabular-nums text-slate-100">{cantidad}</strong>
                 <span className="w-12 text-right tabular-nums text-slate-300">{formato(proporcion)}</span>
               </span>
               <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-[#414853]" aria-hidden="true">
