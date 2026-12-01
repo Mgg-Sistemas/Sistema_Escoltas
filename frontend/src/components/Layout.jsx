@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useRealtime } from '../context/RealtimeContext.jsx';
-import { Badge, Button, Modal, buttonClasses } from './ui.jsx';
+import { Badge, Button, Input, Modal, buttonClasses, useToast } from './ui.jsx';
 import { iniciales } from '../lib/data.js';
 import { api, apiFetch } from '../lib/api.js';
 import { hoyVE, infoDiaBancario } from '../lib/calendarioBancario.js';
@@ -116,23 +116,49 @@ function EnlaceNav({ item, alNavegar, barra = false, soloIcono = false }) {
 }
 
 export default function Layout() {
-  const { user, profile, role, roleLabel, signOut, puede } = useAuth();
+  const { user, profile, role, roleLabel, signOut, puede, recargarPerfil } = useAuth();
   const { conectado, estado: estadoTiempoReal } = useRealtime();
   const location = useLocation();
   const navigate = useNavigate();
   const [drawerAbierto, setDrawerAbierto] = useState(false);
   const [menuPlegado, setMenuPlegado] = useState(false);
   const [cerrandoSesion, setCerrandoSesion] = useState(false);
+  const toastCuenta = useToast();
   const [cuentaAbierta, setCuentaAbierta] = useState(false);
+  const [telefonoCuenta, setTelefonoCuenta] = useState('');
+  const [guardandoCuenta, setGuardandoCuenta] = useState(false);
+  const abrirCuenta = () => {
+    setTelefonoCuenta(profile?.phone || '');
+    setCuentaAbierta(true);
+  };
+  const guardarTelefono = async () => {
+    if (guardandoCuenta) return;
+    setGuardandoCuenta(true);
+    try {
+      await apiFetch('/me', { method: 'PATCH', body: { telefono: telefonoCuenta } });
+      await recargarPerfil();
+      setCuentaAbierta(false);
+      toastCuenta.success('Teléfono actualizado');
+    } catch (error) {
+      toastCuenta.error('No se pudo actualizar el teléfono', error.message);
+    } finally {
+      setGuardandoCuenta(false);
+    }
+  };
   const cuenta = (
-    <Modal open={cuentaAbierta} title="Mi cuenta" onClose={() => setCuentaAbierta(false)}
-      footer={<Link to="/cambiar-clave" className={buttonClasses({ variant: 'outline' })}
-        onClick={() => setCuentaAbierta(false)}>Cambiar contraseña</Link>}>
+    <Modal open={cuentaAbierta} title="Mi cuenta" onClose={() => { if (!guardandoCuenta) setCuentaAbierta(false); }}
+      footer={<div className="flex flex-wrap justify-end gap-2">
+        {!guardandoCuenta && <Link to="/cambiar-clave" className={buttonClasses({ variant: 'outline' })}>Cambiar contraseña</Link>}
+        <Button onClick={guardarTelefono} loading={guardandoCuenta}
+          disabled={telefonoCuenta.trim() === (profile?.phone || '')}>Guardar teléfono</Button>
+      </div>}>
       <dl className="space-y-3">
         <div><dt className="text-sm text-slate-400">Nombre</dt><dd>{profile?.full_name || 'Sin registrar'}</dd></div>
         <div><dt className="text-sm text-slate-400">Usuario</dt><dd>{profile?.usuario || 'Sin registrar'}</dd></div>
         <div><dt className="text-sm text-slate-400">Rol</dt><dd>{roleLabel}</dd></div>
       </dl>
+      <Input label="Teléfono de la cuenta" type="tel" value={telefonoCuenta} disabled={guardandoCuenta}
+        containerClassName="mt-4" onChange={(e) => setTelefonoCuenta(e.target.value)} />
     </Modal>
   );
   const [tasas, setTasas] = useState(null);
@@ -258,7 +284,7 @@ export default function Layout() {
       <main className="mx-auto min-h-screen w-full max-w-2xl space-y-4 p-4">
         {cuenta}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <Button size="sm" variant="ghost" onClick={() => setCuentaAbierta(true)}>Mi cuenta</Button>
+          <Button size="sm" variant="ghost" onClick={abrirCuenta}>Mi cuenta</Button>
           {!esInicio && (accesosTelefono.length > 1 || !soloTelefono) && (
             <Link className="inline-flex min-h-11 items-center rounded-xl border border-slate-700 px-3 text-sm font-semibold text-brand-400" to={soloTelefono ? '/?telefono=1' : '/'}>Volver al inicio</Link>
           )}
@@ -402,7 +428,7 @@ export default function Layout() {
               <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#2b3038] border border-[#ff8a00]/40 text-xs font-bold text-[#ff8a00]">
                 {iniciales(profile) || 'US'}
               </div>
-              <Button size="sm" variant="ghost" onClick={() => setCuentaAbierta(true)}>Mi cuenta</Button>
+              <Button size="sm" variant="ghost" onClick={abrirCuenta}>Mi cuenta</Button>
               <Button
                 variant="ghost"
                 size="sm"
@@ -510,7 +536,7 @@ export default function Layout() {
               </div>
               <Button variant="ghost" fullWidth onClick={() => {
                 setDrawerAbierto(false);
-                setCuentaAbierta(true);
+                abrirCuenta();
               }}>Mi cuenta</Button>
               <Button variant="outline" fullWidth onClick={cerrarSesion} loading={cerrandoSesion} leftIcon={LogOut}>
                 Cerrar sesión

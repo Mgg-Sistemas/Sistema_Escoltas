@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { supabase } from '../lib/supabase.js';
 import { asyncHandler, ok } from '../lib/http.js';
-import { mapSupabaseError } from '../lib/errors.js';
+import { ApiError, mapSupabaseError } from '../lib/errors.js';
 
 const router = Router();
 
@@ -40,5 +40,18 @@ router.get(
     });
   })
 );
+
+router.patch('/', asyncHandler(async (req, res) => {
+  const entrada = req.body?.telefono;
+  if (typeof entrada !== 'string') throw new ApiError(400, 'Indica un teléfono válido.');
+  const telefono = entrada.trim();
+  if (telefono && (!/^\+?[0-9 ()-]{7,20}$/.test(telefono) || telefono.replace(/\D/g, '').length < 7)) {
+    throw new ApiError(400, 'Indica un teléfono válido.');
+  }
+  const { data, error } = await supabase.from('profiles').update({ phone: telefono || null })
+    .eq('id', req.user.id).select('phone').single();
+  if (error) throw mapSupabaseError(error, 'No se pudo guardar tu teléfono.');
+  return ok(res, data);
+}));
 
 export default router;

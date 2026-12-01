@@ -582,7 +582,7 @@ export default function Rrhh({ soloPersonal = false }) {
               })),
             ]}
           />
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Select
               label="Tipo"
               value={formAnticipo.tipo}
@@ -608,11 +608,12 @@ export default function Rrhh({ soloPersonal = false }) {
             value={formAnticipo.cuotas}
             onChange={(e) => setFormAnticipo({ ...formAnticipo, cuotas: e.target.value })}
           />
-          <Input
-            label="Motivo / Observación" maxLength={500}
-            value={formAnticipo.motivo}
-            onChange={(e) => setFormAnticipo({ ...formAnticipo, motivo: e.target.value })}
-          />
+          <details className="rounded-xl border border-slate-700 p-3">
+            <summary className="cursor-pointer text-sm font-semibold">Opciones avanzadas</summary>
+            <Input label="Motivo / Observación" maxLength={500} containerClassName="mt-3"
+              value={formAnticipo.motivo}
+              onChange={(e) => setFormAnticipo({ ...formAnticipo, motivo: e.target.value })} />
+          </details>
           <div className="flex justify-end gap-2 pt-4">
             <Button variant="outline" type="button" disabled={guardandoAnticipo} onClick={() => setModalAnticipoAbierto(false)}>
               Cancelar
