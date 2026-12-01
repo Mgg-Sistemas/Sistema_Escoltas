@@ -1,3 +1,4 @@
+import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import VistaPreviaPdf from "../components/VistaPreviaPdf.jsx";
 import ReporteModulo from "../components/ReporteModulo.jsx";
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -100,6 +101,8 @@ export default function Rrhh({ soloPersonal = false }) {
   useEffect(() => {
     cargarDatos();
   }, [cargarDatos]);
+
+  useRealtimeRecarga(cargarDatos, { tablas: ['personal', 'personal_sueldos', 'personal_cargos', 'anticipos_prestamos', 'rrhh_eventos', 'rrhh_descansos'] });
 
   // Manejadores
   const handleGuardarPersonal = async (e) => {

@@ -1,3 +1,4 @@
+import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import React, { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useOutletContext, useSearchParams } from 'react-router-dom';
 import BotonRestablecerModulo from '../components/BotonRestablecerModulo.jsx';
@@ -23,6 +24,7 @@ export default function DescansosYPermisos() {
   const { role } = useAuth();
   const [parametros] = useSearchParams();
   const [permisos, setReportePermisos] = useState(CARGANDO);
+  const [revisionRotacion, setRevisionRotacion] = useState(0);
   const [rotacion, setRotacion] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const verPermisos = seccionesDescansos.includes('permisos');
@@ -35,7 +37,11 @@ export default function DescansosYPermisos() {
       .then(([fila]) => { if (vigente) setRotacion(fila?.valor ? leerRotacion(fila.valor).activa : null); })
       .catch(() => {});
     return () => { vigente = false; };
-  }, [role, verPermisos, verTurnos, refreshKey]);
+  }, [role, verPermisos, verTurnos, refreshKey, revisionRotacion]);
+  useRealtimeRecarga(() => setRevisionRotacion((valor) => valor + 1), {
+    tablas: ['ajustes_sistema'], enabled: role === 'admin',
+    filtro: ({ nuevo, anterior }) => (nuevo?.clave || anterior?.clave) === CLAVE_ROTACION,
+  });
 
   if (!verPermisos && !verTurnos) return <p role="alert">Tu rol no tiene acceso a Descansos y Permisos.</p>;
 

@@ -1,3 +1,4 @@
+import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import ReporteModulo from "../components/ReporteModulo.jsx";
 import BotonRestablecerModulo from "../components/BotonRestablecerModulo.jsx";
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -42,6 +43,8 @@ export default function Auditoria() {
   useEffect(() => {
     cargar();
   }, [cargar]);
+
+  useRealtimeRecarga(cargar, { tablas: ['auditoria'] });
 
   // Tablas únicas presentes en auditoría
   const tablasDisponibles = useMemo(() => {

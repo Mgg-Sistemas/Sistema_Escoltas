@@ -1,7 +1,8 @@
+import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import ReporteModulo from "../components/ReporteModulo.jsx";
 import BotonRestablecerModulo from "../components/BotonRestablecerModulo.jsx";
 import HistorialTasasModal from "../components/HistorialTasasModal.jsx";
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Bell,
@@ -33,6 +34,7 @@ export default function Ajustes() {
   const { user, role, roleLabel } = useAuth();
   const toast = useToast();
   const [ajustes, setAjustes] = useState([]);
+  const clavesEditadas = useRef(new Set());
   const [valores, setValores] = useState({});
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
@@ -54,12 +56,13 @@ export default function Ajustes() {
         api.obtenerTasas(),
       ]);
 
-      const lista = datos.status === 'fulfilled' ? datos.value || [] : [];
-      setAjustes(lista);
-      const mapeo = Object.fromEntries(
-        lista.map((a) => [a.clave, a.valor ?? ''])
-      );
-      setValores(mapeo);
+      if (datos.status === 'fulfilled') {
+        const lista = datos.value || [];
+        setAjustes(lista);
+        setValores((actual) => Object.fromEntries(lista.map(({ clave, valor }) => [
+          clave, clavesEditadas.current.has(clave) ? actual[clave] : valor ?? '',
+        ])));
+      }
 
       if (tasas.status === 'fulfilled' && tasas.value) {
         setTasasEnVivo(tasas.value);
@@ -77,7 +80,10 @@ export default function Ajustes() {
     document.documentElement.setAttribute('data-paleta', paletaGuardada);
   }, [cargar]);
 
+  useRealtimeRecarga(cargar, { tablas: ['ajustes_sistema'], enabled: !guardando && !restableciendo });
+
   const handleChange = (clave, valor) => {
+    clavesEditadas.current.add(clave);
     setValores((prev) => ({ ...prev, [clave]: valor }));
   };
 
@@ -95,6 +101,7 @@ export default function Ajustes() {
     setGuardando(true);
     try {
       await api.guardarAjustes(cambios);
+      cambios.forEach(({ clave }) => clavesEditadas.current.delete(clave));
       const guardados = new Map(cambios.map(({ clave, valor }) => [clave, valor]));
       setAjustes((prev) => prev.map((ajuste) =>
         guardados.has(ajuste.clave) ? { ...ajuste, valor: guardados.get(ajuste.clave) } : ajuste,

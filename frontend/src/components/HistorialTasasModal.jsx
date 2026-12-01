@@ -1,3 +1,4 @@
+import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import CalculadoraTasas from './CalculadoraTasas.jsx';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
@@ -134,6 +135,11 @@ export default function HistorialTasasModal({ open, onClose, tasasActivas, onTas
       cargarHistorial();
     }
   }, [open, tab, cargarHistorial]);
+
+  useRealtimeRecarga(cargarHistorial, {
+    tablas: ['ajustes_sistema'], enabled: open,
+    filtro: ({ nuevo, anterior }) => (nuevo?.clave || anterior?.clave) === 'tasas_historial_v1',
+  });
 
   const guardarManual = async () => {
     const val = Number(mTasa);

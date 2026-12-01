@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCheck,
   KeyRound,
@@ -35,6 +35,7 @@ export default function RolesPermisos() {
   const toast = useToast();
   const [roles, setRoles] = useState([]);
   const [customRoles, setCustomRoles] = useState([]);
+  const rolesEditados = useRef(new Set());
   const [matrices, setMatrices] = useState({});
   const [telefonoConfig, setTelefonoConfig] = useState({});
   const [rolActivo, setRolActivo] = useState('admin');
@@ -63,7 +64,8 @@ export default function RolesPermisos() {
         ]),
       );
 
-      setMatrices(porRol);
+      setMatrices((prev) => ({ ...porRol, ...Object.fromEntries([...rolesEditados.current]
+        .filter((rol) => prev[rol]).map((rol) => [rol, prev[rol]])) }));
       setTelefonoConfig(tel);
       setRoles(datos?.roles ?? []);
       setCustomRoles(custom ?? []);
@@ -77,6 +79,8 @@ export default function RolesPermisos() {
   useEffect(() => {
     cargar();
   }, [cargar]);
+
+  useRealtimeRecarga(cargar, { tablas: ['roles', 'permisos_sistema', 'rol_permisos', 'roles_permisos', 'custom_roles'] });
 
   const listaRolesCompleta = useMemo(() => {
     const baseKeys = new Set(ROLES);
@@ -105,6 +109,7 @@ export default function RolesPermisos() {
 
   const handleToggle = (moduloKey, nivel) => {
     if (rolActivo === 'admin') return;
+    rolesEditados.current.add(rolActivo);
     setMatrices((prev) => {
       const actualRol = prev[rolActivo] ?? {};
       const actualMod = actualRol[moduloKey] ?? { lectura: false, escritura: false, full: false };
@@ -143,6 +148,7 @@ export default function RolesPermisos() {
         solo_telefono: tel.solo_telefono,
         vistas_telefono: tel.vistas_telefono,
       });
+      rolesEditados.current.delete(rolActivo);
       toast.success(`Matriz y accesos de "${ROLES_LABELS[rolActivo] || rolActivo}" guardados.`);
     } catch (error) {
       toast.error(error.message || 'No fue posible guardar la matriz.');

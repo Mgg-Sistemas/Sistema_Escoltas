@@ -7,12 +7,14 @@ import { useRealtime } from '../context/RealtimeContext.jsx';
  * cuando una operación escribe en varias tablas a la vez.
  *
  * @param {() => void|Promise<void>} recargar función `cargar` de la pantalla
- * @param {{ tablas?: string[], debounce?: number, enabled?: boolean }} opciones
+ * @param {{ tablas?: string[], debounce?: number, enabled?: boolean, filtro?: (evento: object) => boolean }} opciones
  */
-export function useRealtimeRecarga(recargar, { tablas = [], debounce = 350, enabled = true } = {}) {
+export function useRealtimeRecarga(recargar, { tablas = [], debounce = 350, enabled = true, filtro } = {}) {
   const { suscribirseCambios } = useRealtime();
   const recargarRef = useRef(recargar);
   recargarRef.current = recargar;
+  const filtroRef = useRef(filtro);
+  filtroRef.current = filtro;
 
   const claveTablas = tablas.join('|');
 
@@ -21,10 +23,11 @@ export function useRealtimeRecarga(recargar, { tablas = [], debounce = 350, enab
 
     let temporizador;
     const unsubscribe = suscribirseCambios((evento) => {
-      if (tablas.length && !tablas.includes(evento.tabla)) return;
+      if (evento.tipo !== 'RECONEXION' && (tablas.length && !tablas.includes(evento.tabla)
+        || filtroRef.current && !filtroRef.current(evento))) return;
       window.clearTimeout(temporizador);
       temporizador = window.setTimeout(() => {
-        Promise.resolve(recargarRef.current?.()).catch(() => {});
+        Promise.resolve().then(() => recargarRef.current?.()).catch(() => {});
       }, debounce);
     });
 

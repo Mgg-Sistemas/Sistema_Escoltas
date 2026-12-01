@@ -1,3 +1,4 @@
+import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import ReporteModulo from "../components/ReporteModulo.jsx";
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -136,6 +137,8 @@ export default function Choferes() {
   useEffect(() => {
     cargarDatos();
   }, [cargarDatos]);
+
+  useRealtimeRecarga(cargarDatos, { tablas: ['personal', 'vehiculos_catalogo', 'choferes_conductores', 'choferes_viajes', 'choferes_viaticos', 'choferes_pagos', 'choferes_clasificaciones_viaje'] });
 
   // Handlers
   const handleGuardarConductor = async (e) => {

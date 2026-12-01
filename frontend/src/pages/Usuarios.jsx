@@ -1,6 +1,6 @@
 import MatrizRoles, { normalizarNiveles } from "../components/MatrizRoles.jsx";
 import ReporteModulo from "../components/ReporteModulo.jsx";
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { VISTAS_TELEFONO } from '../lib/vistasTelefono.js';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -90,6 +90,7 @@ export default function Usuarios() {
 
   // Roles y Permisos (Estilo GT)
   const [roles, setRoles] = useState([]);
+  const rolesEditados = useRef(new Set());
   const [matrices, setMatrices] = useState({});
   const [configTelefono, setConfigTelefono] = useState({});
   const [rolActivo, setRolActivo] = useState('');
@@ -126,6 +127,7 @@ export default function Usuarios() {
   const telefonoRol = configTelefono[rolActivo] ?? { vistas_telefono: [], solo_telefono: false };
 
   const actualizarTelefonoRol = (cambios) => {
+    rolesEditados.current.add(rolActivo);
     setConfigTelefono((prev) => ({ ...prev, [rolActivo]: { ...telefonoRol, ...cambios } }));
   };
   const [guardandoPermisos, setGuardandoPermisos] = useState(false);
@@ -166,11 +168,14 @@ export default function Usuarios() {
         const porRol = Object.fromEntries(
           datosRoles.matriz.map((fila) => [fila.role, fila.permisos ?? {}]),
         );
-        setMatrices(porRol);
-        setConfigTelefono(Object.fromEntries(datosRoles.matriz.map((fila) => [
+        setMatrices((prev) => ({ ...porRol, ...Object.fromEntries([...rolesEditados.current]
+          .filter((rol) => prev[rol]).map((rol) => [rol, prev[rol]])) }));
+        const telefonoRemoto = Object.fromEntries(datosRoles.matriz.map((fila) => [
           fila.role,
           { vistas_telefono: fila.vistas_telefono ?? [], solo_telefono: fila.solo_telefono === true },
-        ])));
+        ]));
+        setConfigTelefono((prev) => ({ ...telefonoRemoto, ...Object.fromEntries([...rolesEditados.current]
+          .filter((rol) => prev[rol]).map((rol) => [rol, prev[rol]])) }));
       }
       if (datosRoles?.roles) {
         setRoles(datosRoles.roles);
@@ -186,7 +191,8 @@ export default function Usuarios() {
     cargar();
   }, [cargar]);
 
-  useRealtimeRecarga(TABLAS.profiles, cargar);
+  useRealtimeRecarga(cargar, { tablas: ['profiles', 'escoltas', 'roles', 'permisos_sistema', 'rol_permisos',
+    'roles_permisos', 'custom_roles', 'usuarios_autorizados'] });
 
   const perfilesFiltrados = useMemo(() => {
     if (!busqueda) return perfiles;
@@ -264,6 +270,7 @@ export default function Usuarios() {
   };
 
   const handleTogglePermiso = (moduloKey, nivel) => {
+    rolesEditados.current.add(rolActivo);
     setMatrices((actuales) => {
       const actualRol = actuales[rolActivo] ?? {};
       const actualModulo = normalizarNiveles(actualRol[moduloKey]);
@@ -357,6 +364,7 @@ export default function Usuarios() {
         ...telefonoRol,
         vistas_telefono: telefonoRol.vistas_telefono ?? [],
       });
+      rolesEditados.current.delete(rolActivo);
       toast.success(`Matriz de permisos de "${ROLES_LABELS[rolActivo] || rolActivo}" guardada.`);
     } catch (error) {
       toast.error(error.message || 'No fue posible guardar la matriz.');

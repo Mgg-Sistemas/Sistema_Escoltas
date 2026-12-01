@@ -1,3 +1,4 @@
+import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
@@ -274,6 +275,9 @@ function EditorRotacion({ alGuardar, onCerrar }) {
     const temporizador = setTimeout(cargarPermisos, 180);
     return () => { clearTimeout(temporizador); consulta.abort(); };
   }, [estado, fin, inicio, rango, reintentoPermisos]);
+  useRealtimeRecarga(() => setReintentoPermisos((valor) => valor + 1), {
+    tablas: ['permisos'], enabled: Boolean(rango),
+  });
   const permisosDelRango = consultaPermisos?.rango === rango ? consultaPermisos : null;
   const permisosListos = Boolean(permisosDelRango?.filas);
 

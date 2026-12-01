@@ -1,3 +1,4 @@
+import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import AccionesRapidas from './AccionesRapidas.jsx';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -169,27 +170,28 @@ export default function Layout() {
   const esBancarioHoy = tasas?.esBancario ?? infoSudebanHoy.esBancario;
   const motivoBancarioHoy = tasas?.motivoBancario ?? infoSudebanHoy.motivo;
 
+  const consultarTasas = useCallback(async () => {
+    const nuevas = await api.obtenerTasas();
+    if (nuevas) setTasas(nuevas);
+  }, []);
+
   useEffect(() => {
-    let activo = true;
-    const consultar = () => {
-      api.obtenerTasas()
-        .then((t) => {
-          if (activo && t) setTasas(t);
-        })
-        .catch(() => {});
-    };
+    const consultar = () => consultarTasas().catch(() => {});
     consultar();
     const timer = setInterval(consultar, 60_000);
-    return () => {
-      activo = false;
-      clearInterval(timer);
-    };
-  }, []);
+    return () => clearInterval(timer);
+  }, [consultarTasas]);
+
+  useRealtimeRecarga(consultarTasas, {
+    tablas: ['ajustes_sistema'],
+    filtro: ({ nuevo, anterior }) => (nuevo?.clave || anterior?.clave) === 'tasas_historial_v1',
+  });
 
   useEffect(() => {
     setDrawerAbierto(false);
   }, [location.pathname]);
 
+  const [revisionTelefono, setRevisionTelefono] = useState(0);
   const [configTelefono, setConfigTelefono] = useState(null);
 
   useEffect(() => {
@@ -197,9 +199,15 @@ export default function Layout() {
     if (!user?.id) return;
     apiFetch('/me', { senal: consulta.signal })
       .then((datos) => { if (!consulta.signal.aborted) setConfigTelefono({ id: user.id, datos }); })
-      .catch(() => { if (!consulta.signal.aborted) setConfigTelefono({ id: user.id, error: true }); });
+      .catch(() => {
+        if (!consulta.signal.aborted) setConfigTelefono((prev) => prev?.id === user.id && prev.datos
+          ? prev : { id: user.id, error: true });
+      });
     return () => consulta.abort();
-  }, [user?.id, role]);
+  }, [user?.id, role, revisionTelefono]);
+  useRealtimeRecarga(() => setRevisionTelefono((actual) => actual + 1), {
+    tablas: ['roles_permisos', 'rol_permisos', 'roles', 'custom_roles'],
+  });
 
   const configuracion = configTelefono?.id === user?.id ? configTelefono?.datos : null;
   const rolPersonalizado = !['admin', 'supervisor', 'contador', 'escolta', 'rrhh', 'chofer'].includes(role);

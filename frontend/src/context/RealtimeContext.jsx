@@ -13,25 +13,34 @@ import { cerrarCanal, crearCanal } from '../lib/realtime.js';
 
 const RealtimeContext = createContext(null);
 
+const TABLAS_RRHH = ['personal', 'personal_sueldos', 'personal_cargos', 'anticipos_prestamos', 'rrhh_eventos', 'rrhh_descansos'];
+const TABLAS_CHOFERES = ['choferes_conductores', 'choferes_viajes', 'choferes_viaticos', 'choferes_pagos',
+  'vehiculos_catalogo', 'choferes_clasificaciones_viaje'];
+
 /** Qué tablas puede observar cada rol. RLS decide qué filas llegan. */
 const TABLAS_POR_ROL = {
   admin: [
     'profiles', 'escoltas', 'grados', 'clientes', 'turnos', 'tipos_permiso',
     'asignaciones', 'asistencias', 'permisos', 'periodos_nomina',
     'nomina_detalles', 'pagos', 'auditoria',
+    'custom_roles', 'usuarios_autorizados', ...TABLAS_RRHH, ...TABLAS_CHOFERES,
     'roles', 'permisos_sistema', 'rol_permisos', 'roles_permisos', 'ajustes_sistema',
   ],
   supervisor: [
+    ...TABLAS_RRHH, ...TABLAS_CHOFERES,
     'profiles', 'escoltas', 'grados', 'clientes', 'turnos', 'tipos_permiso',
     'asignaciones', 'asistencias', 'permisos', 'periodos_nomina',
     'roles', 'permisos_sistema', 'rol_permisos', 'roles_permisos', 'ajustes_sistema',
   ],
   contador: [
+    ...TABLAS_RRHH, ...TABLAS_CHOFERES,
     'profiles', 'escoltas', 'periodos_nomina', 'nomina_detalles', 'pagos',
     'roles', 'permisos_sistema', 'rol_permisos', 'roles_permisos', 'ajustes_sistema',
   ],
+  rrhh: ['profiles', 'escoltas', 'roles_permisos', 'ajustes_sistema', ...TABLAS_RRHH],
+  chofer: ['profiles', 'roles_permisos', 'ajustes_sistema', ...TABLAS_CHOFERES],
   escolta: [
-    'profiles', 'asignaciones', 'asistencias', 'permisos', 'nomina_detalles',
+    'profiles', 'escoltas', 'tipos_permiso', 'asignaciones', 'asistencias', 'permisos', 'nomina_detalles',
     'periodos_nomina', 'roles', 'permisos_sistema', 'rol_permisos',
     'roles_permisos', 'ajustes_sistema',
   ],
@@ -91,25 +100,37 @@ export function RealtimeProvider({ children }) {
     const tablas = TABLAS_POR_ROL[role] || TABLAS_POR_ROL.escolta;
     setEstado('conectando');
 
+    let vigente = true;
+    let conectadoAntes = false;
+    const publicar = (evento) => {
+      listeners.current.forEach((callback) => {
+        try { callback(evento); } catch { /* un listener no debe romper a los demás */ }
+      });
+    };
     const canal = crearCanal({
       nombre: `escoltas-${role}-${user?.id || 'anon'}`,
       tablas,
       onCambio: (evento) => {
+        if (!vigente) return;
         setUltimoEvento(evento);
-        listeners.current.forEach((callback) => {
-          try { callback(evento); } catch { /* un listener no debe romper a los demás */ }
-        });
+        publicar(evento);
         notificarCambioCritico(evento, user?.id, toast);
       },
     });
 
     canal.subscribe((estadoCanal) => {
-      if (estadoCanal === 'SUBSCRIBED') setEstado('conectado');
+      if (!vigente) return;
+      if (estadoCanal === 'SUBSCRIBED') {
+        setEstado('conectado');
+        if (conectadoAntes) publicar({ tipo: 'RECONEXION' });
+        conectadoAntes = true;
+      }
       else if (estadoCanal === 'CHANNEL_ERROR' || estadoCanal === 'TIMED_OUT') setEstado('reconectando');
       else setEstado('conectando');
     });
 
     return () => {
+      vigente = false;
       cerrarCanal(canal);
       setEstado('desconectado');
     };
