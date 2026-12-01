@@ -594,7 +594,7 @@ export default function Nomina({ pestanaActiva }) {
         deshabilitado={cargando}
       />
       {/* Cabecera Principal */}
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-slate-800 pb-5">
+      <header className="space-y-4 border-b border-slate-800 pb-5">
         <div>
           <div className="flex items-center gap-2.5">
             <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#ff8a00] to-[#ffd54a] p-0.5 shadow-md">
@@ -613,52 +613,45 @@ export default function Nomina({ pestanaActiva }) {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-center">
-          <BotonRestablecerModulo
-            modulo="nomina"
-            size="md"
-            label="Restablecer Nómina"
-            onRestablecido={async () => {
-              setPeriodoId('');
-              await cargarDatos();
-            }}
-          />
-          {puedeEditar && (
-            <>
-              {pestanaActiva === 'nomina' && (
-                <>
-                  <Button variant="outline" size="md" leftIcon={Plus} onClick={abrirPeriodo}>
-                    Nuevo Periodo
+        {((puedeEditar && pestanaActiva === 'nomina') || role === 'admin') && (
+          <div role="group" aria-label="Acciones de nómina" className="grid gap-2 sm:flex sm:flex-wrap sm:items-center">
+            {puedeEditar && pestanaActiva === 'nomina' && (
+              <>
+                <Button variant="outline" leftIcon={Plus} onClick={abrirPeriodo}>
+                  Nuevo Periodo
+                </Button>
+                <Button variant="primary" leftIcon={UsersRound}
+                  disabled={cargando || guardando || !periodoActivo || periodoActivo.estado !== 'abierto'}
+                  onClick={() => abrirCargaMasiva()}>
+                  Cargar Personal ({personalDisponibleParaNomina.length})
+                </Button>
+                <Button variant="outline" leftIcon={Plus} disabled={cargando || guardando} onClick={abrirNuevoDetalle}>
+                  Agregar Individual
+                </Button>
+                {periodoActivo?.estado === 'cerrado' && (
+                  <Button variant="success" leftIcon={Banknote} onClick={() => abrirPagoLote(periodoActivo)}
+                    loading={consultaLote} disabled={cargando || guardando || !detallesDelPeriodo.some((d) => d.estado !== 'pagado')}>
+                    Pagar en lote
                   </Button>
-                  <Button
-                    variant="primary"
-                    size="md"
-                    leftIcon={UsersRound}
-                    disabled={cargando || guardando || !periodoActivo || periodoActivo.estado !== 'abierto'}
-                    onClick={() => abrirCargaMasiva()}
-                  >
-                    Cargar Personal ({personalDisponibleParaNomina.length})
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="md"
-                    leftIcon={Plus}
-                    disabled={cargando || guardando}
-                    onClick={abrirNuevoDetalle}
-                  >
-                    Agregar Individual
-                  </Button>
-                  {periodoActivo?.estado === 'cerrado' && (
-                    <Button variant="success" leftIcon={Banknote} onClick={() => abrirPagoLote(periodoActivo)}
-                      loading={consultaLote} disabled={cargando || guardando || !detallesDelPeriodo.some((d) => d.estado !== 'pagado')}>
-                      Pagar en lote
-                    </Button>
-                  )}
-                </>
-              )}
-            </>
-          )}
-        </div>
+                )}
+              </>
+            )}
+            {role === 'admin' && (
+              <div className="sm:ml-auto">
+                <BotonRestablecerModulo
+                  modulo="nomina"
+                  size="md"
+                  label="Restablecer Nómina"
+                  fullWidth
+                  onRestablecido={async () => {
+                    setPeriodoId('');
+                    await cargarDatos();
+                  }}
+                />
+              </div>
+            )}
+          </div>
+        )}
       </header>
 
       {/* Vista resumida de acción rápida para teléfonos */}
