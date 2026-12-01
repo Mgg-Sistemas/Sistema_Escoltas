@@ -104,6 +104,21 @@ async function consultarNombreCategoria(nombre, excluido) {
   return nombres;
 }
 
+async function validarDestinoEquipo(entrada) {
+  let destino = null;
+  if (entrada != null) {
+    if (!['persona', 'lugar'].includes(entrada.tipo)
+      || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(entrada.id)) {
+      throw new ApiError(400, 'Selecciona una persona o un lugar del catálogo.', 'VALIDACION');
+    }
+    const { data, error: errorDestino } = await supabase.from('clientes').select('id').eq('id', entrada.id).maybeSingle();
+    if (errorDestino) throw mapSupabaseError(errorDestino, 'No fue posible verificar el destino.');
+    if (!data) throw new ApiError(404, 'El destino ya no está en el catálogo.', 'NO_ENCONTRADO');
+    destino = { id: data.id, tipo: entrada.tipo };
+  }
+  return destino;
+}
+
 router.post('/categorias', requireRole('admin'), asyncHandler(async (req, res) => {
   const nombre = validarNombreCategoria(req.body?.nombre);
   const id = idCategoria(nombre);
@@ -111,9 +126,11 @@ router.post('/categorias', requireRole('admin'), asyncHandler(async (req, res) =
     throw new ApiError(409, 'Ya existe una categoría con ese nombre.', 'CONFLICTO');
   }
   await consultarNombreCategoria(nombre);
+  const emoji = validarEmoji(req.body?.emoji);
+  const destino = await validarDestinoEquipo(req.body?.destino);
   const { error } = await supabase.from('ajustes_sistema').insert({
     clave: PREFIJO_CATEGORIA + id,
-    valor: nombre,
+    valor: emoji || destino ? JSON.stringify({ label: nombre, emoji, destino }) : nombre,
     categoria: 'categorias_personal',
     tipo: 'texto',
     publico: false,
@@ -122,7 +139,7 @@ router.post('/categorias', requireRole('admin'), asyncHandler(async (req, res) =
   });
   if (error?.code === '23505') throw new ApiError(409, 'Ya existe una categoría con ese nombre.', 'CONFLICTO');
   if (error) throw mapSupabaseError(error, 'No fue posible crear la categoría.');
-  return res.status(201).json({ ok: true, data: { id, label: nombre } });
+  return res.status(201).json({ ok: true, data: { id, label: nombre, emoji, destino } });
 }));
 
 router.patch('/categorias/:id', requireRole('admin'), asyncHandler(async (req, res) => {
@@ -136,18 +153,7 @@ router.patch('/categorias/:id', requireRole('admin'), asyncHandler(async (req, r
   if (!categorias.has(id) || id === 'todos') {
     throw new ApiError(404, 'No se encontró la categoría.', 'NO_ENCONTRADO');
   }
-  const entrada = req.body?.destino;
-  let destino = null;
-  if (entrada != null) {
-    if (!['persona', 'lugar'].includes(entrada.tipo)
-      || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(entrada.id)) {
-      throw new ApiError(400, 'Selecciona una persona o un lugar del catálogo.', 'VALIDACION');
-    }
-    const { data, error: errorDestino } = await supabase.from('clientes').select('id').eq('id', entrada.id).maybeSingle();
-    if (errorDestino) throw mapSupabaseError(errorDestino, 'No fue posible verificar el destino.');
-    if (!data) throw new ApiError(404, 'El destino ya no está en el catálogo.', 'NO_ENCONTRADO');
-    destino = { id: data.id, tipo: entrada.tipo };
-  }
+  const destino = await validarDestinoEquipo(req.body?.destino);
   const { error } = await supabase.from('ajustes_sistema').upsert({
     clave: PREFIJO_CATEGORIA + id,
     valor: emoji || destino ? JSON.stringify({ label: nombre, emoji, destino }) : nombre,

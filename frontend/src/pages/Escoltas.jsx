@@ -174,8 +174,6 @@ export default function Escoltas() {
   const [nuevoDestino, setNuevoDestino] = useState(null);
   const [guardandoDestino, setGuardandoDestino] = useState(false);
   const [categoriasNuevas, setCategoriasNuevas] = useState([]);
-  const [agregandoCategoria, setAgregandoCategoria] = useState(false);
-  const [nombreCategoria, setNombreCategoria] = useState('');
   const [categoriaEditando, setCategoriaEditando] = useState(null);
   const [guardandoCategoria, setGuardandoCategoria] = useState(false);
   const categorias = useMemo(() => {
@@ -196,6 +194,11 @@ export default function Escoltas() {
     });
   };
 
+  const crearEquipo = (asignarFicha = false) => {
+    setNuevoDestino(null);
+    setCategoriaEditando({ id: '', nombre: '', emoji: '', tipoDestino: '', destinoId: '', asignarFicha });
+  };
+
   const guardarDestinoEquipo = async () => {
     if (!nuevoDestino?.trim() || guardandoDestino || !categoriaEditando?.tipoDestino || role !== 'admin') return;
     setGuardandoDestino(true);
@@ -213,41 +216,23 @@ export default function Escoltas() {
     }
   };
 
-  const renombrarCategoria = async () => {
+  const guardarEquipo = async () => {
     if (!categoriaEditando?.nombre.trim() || guardandoCategoria || guardandoDestino || nuevoDestino !== null || role !== 'admin') return;
+    const { id, nombre, emoji, tipoDestino, destinoId, asignarFicha } = categoriaEditando;
+    if (tipoDestino && !destinoId) return;
     setGuardandoCategoria(true);
     try {
-      const guardada = await apiFetch('/escoltas/categorias/' + encodeURIComponent(categoriaEditando.id), {
-        method: 'PATCH', body: {
-          nombre: categoriaEditando.nombre,
-          emoji: categoriaEditando.emoji.trim(),
-          destino: categoriaEditando.tipoDestino
-            ? { tipo: categoriaEditando.tipoDestino, id: categoriaEditando.destinoId } : null,
-        },
+      const ruta = '/escoltas/categorias' + (id ? '/' + encodeURIComponent(id) : '');
+      const guardada = await apiFetch(ruta, {
+        method: id ? 'PATCH' : 'POST',
+        body: { nombre, emoji: emoji.trim(), destino: tipoDestino ? { tipo: tipoDestino, id: destinoId } : null },
       });
-      setCategoriasNuevas((prev) => [...prev.filter(({ id }) => id !== guardada.id), guardada]);
-      setCategoriaEditando(null);
-      toast.success('Equipo actualizado');
+      setCategoriasNuevas((prev) => [...prev.filter((equipo) => equipo.id !== guardada.id), guardada]);
+      if (asignarFicha) setFormulario((prev) => ({ ...prev, categoria: guardada.id }));
+      cerrarEditorEquipo();
+      toast.success(id ? 'Equipo actualizado' : 'Equipo creado');
     } catch (error) {
-      toast.error(error.message || 'No se pudo editar el equipo.');
-    } finally {
-      setGuardandoCategoria(false);
-    }
-  };
-
-  const guardarCategoria = async ({ desdeAccion = false } = {}) => {
-    if (!nombreCategoria.trim() || guardandoCategoria) return;
-    setGuardandoCategoria(true);
-    try {
-      const creada = await apiFetch('/escoltas/categorias', { method: 'POST', body: { nombre: nombreCategoria } });
-      setCategoriasNuevas((prev) => prev.some(({ id }) => id === creada.id) ? prev : [...prev, creada]);
-      if (desdeAccion) crearGrupo.cerrar();
-      else setFormulario((prev) => ({ ...prev, categoria: creada.id }));
-      setNombreCategoria('');
-      setAgregandoCategoria(false);
-      toast.success('Equipo añadido.');
-    } catch (error) {
-      toast.error(error.message || 'No se pudo añadir el equipo.');
+      toast.error(error.message || 'No se pudo guardar el equipo.');
     } finally {
       setGuardandoCategoria(false);
     }
@@ -457,15 +442,15 @@ export default function Escoltas() {
   };
 
   const agregarPersonal = useAccionRapida('agregar-personal', puedeEditar, cargando ? undefined : abrirNuevo);
-  const crearGrupo = useAccionRapida('crear-grupo', role === 'admin', () => setNombreCategoria(''));
+  const crearGrupo = useAccionRapida('crear-grupo', role === 'admin', () => crearEquipo());
   const cerrarFormulario = () => {
     setModalAbierto(false);
     if (agregarPersonal.abierta) agregarPersonal.cerrar();
   };
-  const cerrarGrupo = () => {
-    if (guardandoCategoria) return;
-    setNombreCategoria('');
-    crearGrupo.cerrar();
+  const cerrarEditorEquipo = () => {
+    setCategoriaEditando(null);
+    setNuevoDestino(null);
+    if (crearGrupo.abierta) crearGrupo.cerrar();
   };
 
   const renovarCarnet = async () => {
@@ -1008,18 +993,19 @@ export default function Escoltas() {
       </div>
 
       {/* Modal Ficha Técnica y Carnet Oficial */}
-      <Modal open={Boolean(categoriaEditando)} title="Editar equipo"
-        onClose={() => { if (!guardandoCategoria && !guardandoDestino) setCategoriaEditando(null); }}
-        footer={<Button onClick={renombrarCategoria} loading={guardandoCategoria}
-          disabled={nuevoDestino !== null || guardandoDestino || !categoriaEditando?.nombre.trim() || Boolean(categoriaEditando.tipoDestino && !categoriaEditando.destinoId)}>Guardar cambios</Button>}>
+      <Modal open={Boolean(categoriaEditando)} title={categoriaEditando?.id ? 'Editar equipo' : 'Crear equipo'}
+        onClose={() => { if (!guardandoCategoria && !guardandoDestino) cerrarEditorEquipo(); }}
+        onBack={crearGrupo.abierta ? crearGrupo.volver : undefined} backDisabled={guardandoCategoria || guardandoDestino}
+        footer={<Button onClick={guardarEquipo} loading={guardandoCategoria}
+          disabled={nuevoDestino !== null || guardandoDestino || !categoriaEditando?.nombre.trim() || Boolean(categoriaEditando.tipoDestino && !categoriaEditando.destinoId)}>{categoriaEditando?.id ? 'Guardar cambios' : 'Crear equipo'}</Button>}>
         {categoriaEditando && (
           <div className="space-y-4">
-            <Select label="Equipo" value={categoriaEditando.id} disabled={guardandoCategoria || guardandoDestino} onChange={(e) => {
+            {categoriaEditando.id && <Select label="Equipo" value={categoriaEditando.id} disabled={guardandoCategoria || guardandoDestino} onChange={(e) => {
               const equipo = categorias.find(({ id }) => id === e.target.value);
               if (equipo) editarEquipo(equipo);
             }}>
               {categorias.filter(({ id }) => id !== 'todos').map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-            </Select>
+            </Select>}
             <Input label="Nombre del equipo" maxLength={60} value={categoriaEditando.nombre} disabled={guardandoCategoria || guardandoDestino}
               onChange={(e) => setCategoriaEditando((prev) => ({ ...prev, nombre: e.target.value }))} />
             <div className="grid gap-3 sm:grid-cols-2">
@@ -1173,14 +1159,6 @@ export default function Escoltas() {
         )}
       </Modal>
 
-      <Modal open={crearGrupo.abierta} title="Crear grupo" onClose={cerrarGrupo}
-        onBack={crearGrupo.volver} backDisabled={guardandoCategoria}
-        footer={<Button onClick={() => guardarCategoria({ desdeAccion: true })} loading={guardandoCategoria}
-          disabled={!nombreCategoria.trim()}>Crear grupo</Button>}>
-        <Input label="Nombre del equipo" required value={nombreCategoria} maxLength={60}
-          disabled={guardandoCategoria} onChange={(evento) => setNombreCategoria(evento.target.value)} />
-      </Modal>
-
       <Modal open={Boolean(renovacion)} title="Renovar carnet" onClose={() => {
         if (guardando) return;
         setPerfilFicha(renovacion?.ficha ?? null);
@@ -1199,7 +1177,7 @@ export default function Escoltas() {
 
       {/* Modal Formulario Registro / Edición */}
       <Modal
-        open={modalAbierto && !expedienteDocumentos}
+        open={modalAbierto && !expedienteDocumentos && !categoriaEditando}
         onClose={() => { if (!guardando) cerrarFormulario(); }}
         onBack={agregarPersonal.abierta ? agregarPersonal.volver : undefined}
         backDisabled={guardando}
@@ -1251,21 +1229,9 @@ export default function Escoltas() {
               ))}
             </div>
             {role === 'admin' && (
-              <div className="mt-3">
-                {agregandoCategoria ? (
-                  <div className="flex flex-wrap items-end gap-2">
-                    <Input label="Nombre del equipo" value={nombreCategoria} maxLength={60}
-                      containerClassName="flex-1 basis-48" onChange={(evento) => setNombreCategoria(evento.target.value)} />
-                    <Button type="button" size="sm" onClick={guardarCategoria}
-                      disabled={guardandoCategoria || !nombreCategoria.trim()}>
-                      {guardandoCategoria ? 'Guardando…' : 'Guardar equipo'}
-                    </Button>
-                    <Button type="button" size="sm" variant="outline" onClick={() => setAgregandoCategoria(false)}>Cancelar</Button>
-                  </div>
-                ) : (
-                  <Button type="button" size="sm" variant="outline" onClick={() => setAgregandoCategoria(true)}>Añadir equipo</Button>
-                )}
-              </div>
+              <Button type="button" size="sm" variant="outline" className="mt-3" onClick={() => crearEquipo(true)}>
+                Añadir equipo
+              </Button>
             )}
           </div>
 
