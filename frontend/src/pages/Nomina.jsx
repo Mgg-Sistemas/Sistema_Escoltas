@@ -1,3 +1,4 @@
+import { fechaRotacion } from '../lib/rotacion.js';
 import { api } from '../lib/api.js';
 import VistaPreviaPdf from "../components/VistaPreviaPdf.jsx";
 import BotonRestablecerModulo from "../components/BotonRestablecerModulo.jsx";
@@ -128,6 +129,33 @@ export function sugerirPeriodoQuincenal(periodosExistentes = []) {
   }
 }
 
+const FRECUENCIAS = [
+  { value: 'quincenal', label: 'Quincenal (1–15 / 16–fin de mes)' },
+  { value: 'semanal', label: 'Semanal (lunes a domingo)' },
+  { value: 'mensual', label: 'Mensual' },
+  { value: 'trimestral', label: 'Trimestral (calendario)' },
+  { value: 'personalizado', label: 'Personalizado' },
+];
+
+function sugerirCorte(frecuencia, referencia) {
+  const fecha = new Date(referencia + 'T00:00:00Z');
+  const fechaInicio = new Date(fecha);
+  const fechaFin = new Date(fecha);
+  if (frecuencia === 'semanal') {
+    fechaInicio.setUTCDate(fecha.getUTCDate() - (fecha.getUTCDay() + 6) % 7);
+    fechaFin.setTime(fechaInicio.getTime());
+    fechaFin.setUTCDate(fechaInicio.getUTCDate() + 6);
+  } else {
+    const mes = fecha.getUTCMonth();
+    const inicioMes = frecuencia === 'trimestral' ? mes - mes % 3 : mes;
+    fechaInicio.setUTCMonth(inicioMes, 1);
+    fechaFin.setUTCMonth(inicioMes + (frecuencia === 'trimestral' ? 3 : 1), 0);
+  }
+  const fecha_inicio = fechaInicio.toISOString().slice(0, 10);
+  const fecha_fin = fechaFin.toISOString().slice(0, 10);
+  return { fecha_inicio, fecha_fin, nombre: generarNombrePeriodo(fecha_inicio, fecha_fin) };
+}
+
 const FORM_PERIODO = { nombre: '', fecha_inicio: '', fecha_fin: '' };
 const FORM_DETALLE = {
   escolta_id: '', sueldo_base: '', bonos: '', descuentos: '',
@@ -161,6 +189,7 @@ export default function Nomina({ pestanaActiva }) {
   const [busquedaMasiva, setBusquedaMasiva] = useState('');
   const [seleccionadosMasivos, setSeleccionadosMasivos] = useState(new Set());
   const [editandoDetalle, setEditandoDetalle] = useState(null);
+  const [frecuenciaPeriodo, setFrecuenciaPeriodo] = useState('quincenal');
   const [formPeriodo, setFormPeriodo] = useState(FORM_PERIODO);
   const [formDetalle, setFormDetalle] = useState(FORM_DETALLE);
   const [errores, setErrores] = useState({});
@@ -243,9 +272,26 @@ export default function Nomina({ pestanaActiva }) {
   const abrirPeriodo = (desdeAlta = false) => {
     continuarAlta.current = desdeAlta === true;
     const sugerido = sugerirPeriodoQuincenal(periodos);
+    setFrecuenciaPeriodo('quincenal');
     setFormPeriodo(sugerido);
     setErrores({});
     setModalPeriodo(true);
+  };
+
+  const cambiarFrecuencia = (frecuencia) => {
+    setFrecuenciaPeriodo(frecuencia);
+    setErrores({});
+    if (frecuencia === 'personalizado') return;
+    if (frecuencia === 'quincenal') {
+      setFormPeriodo(sugerirPeriodoQuincenal(periodos));
+      return;
+    }
+    const ultimaFecha = periodos.map(({ fecha_fin }) => fecha_fin).filter(Boolean).sort().at(-1);
+    const referencia = ultimaFecha ? fechaRotacion(ultimaFecha, 1) : hoyISO();
+    const corte = sugerirCorte(frecuencia, referencia);
+    setFormPeriodo(corte.fecha_inicio <= ultimaFecha
+      ? sugerirCorte(frecuencia, fechaRotacion(corte.fecha_fin, 1))
+      : corte);
   };
 
   const abrirCargaMasiva = (targetPeriodoId = null) => {
@@ -405,7 +451,7 @@ export default function Nomina({ pestanaActiva }) {
   };
 
   const guardarDetalle = async () => {
-    if (!editandoDetalle && periodoActivo?.estado !== 'abierto') {
+    if (periodoActivo?.estado !== 'abierto' || editandoDetalle?.periodo_id && editandoDetalle.periodo_id !== periodoActivo.id) {
       toast.warning('Selecciona un periodo abierto para agregar personal.');
       return;
     }
@@ -949,6 +995,8 @@ export default function Nomina({ pestanaActiva }) {
         }
       >
         <div className="space-y-4">
+          <Select label="Frecuencia del corte" value={frecuenciaPeriodo} options={FRECUENCIAS}
+            onChange={(e) => cambiarFrecuencia(e.target.value)} />
           <Input
             label="Nombre del Periodo" maxLength={150}
             placeholder="Ej. Quincena 01-15 Diciembre 2026"

@@ -245,9 +245,9 @@ export default function Escoltas() {
       else setFormulario((prev) => ({ ...prev, categoria: creada.id }));
       setNombreCategoria('');
       setAgregandoCategoria(false);
-      toast.success('Categoría añadida.');
+      toast.success('Equipo añadido.');
     } catch (error) {
-      toast.error(error.message || 'No se pudo añadir la categoría.');
+      toast.error(error.message || 'No se pudo añadir el equipo.');
     } finally {
       setGuardandoCategoria(false);
     }
@@ -1183,7 +1183,7 @@ export default function Escoltas() {
         onBack={crearGrupo.volver} backDisabled={guardandoCategoria}
         footer={<Button onClick={() => guardarCategoria({ desdeAccion: true })} loading={guardandoCategoria}
           disabled={!nombreCategoria.trim()}>Crear grupo</Button>}>
-        <Input label="Nombre del grupo" required value={nombreCategoria} maxLength={60}
+        <Input label="Nombre del equipo" required value={nombreCategoria} maxLength={60}
           disabled={guardandoCategoria} onChange={(evento) => setNombreCategoria(evento.target.value)} />
       </Modal>
 
@@ -1258,16 +1258,16 @@ export default function Escoltas() {
               <div className="mt-3">
                 {agregandoCategoria ? (
                   <div className="flex flex-wrap items-end gap-2">
-                    <Input label="Nombre de la categoría" value={nombreCategoria} maxLength={60}
+                    <Input label="Nombre del equipo" value={nombreCategoria} maxLength={60}
                       containerClassName="flex-1 basis-48" onChange={(evento) => setNombreCategoria(evento.target.value)} />
                     <Button type="button" size="sm" onClick={guardarCategoria}
                       disabled={guardandoCategoria || !nombreCategoria.trim()}>
-                      {guardandoCategoria ? 'Guardando…' : 'Guardar categoría'}
+                      {guardandoCategoria ? 'Guardando…' : 'Guardar equipo'}
                     </Button>
                     <Button type="button" size="sm" variant="outline" onClick={() => setAgregandoCategoria(false)}>Cancelar</Button>
                   </div>
                 ) : (
-                  <Button type="button" size="sm" variant="outline" onClick={() => setAgregandoCategoria(true)}>Añadir categoría</Button>
+                  <Button type="button" size="sm" variant="outline" onClick={() => setAgregandoCategoria(true)}>Añadir equipo</Button>
                 )}
               </div>
             )}

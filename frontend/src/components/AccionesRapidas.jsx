@@ -19,7 +19,7 @@ export default function AccionesRapidas({ accesoPersonal, seccionesDescansos = [
       descripcion: 'Registrar una ficha de personal', color: 'border-orange-400/20 bg-orange-400/10 text-orange-300', borde: 'hover:border-orange-400/60',
       disponible: gestionarPersonal },
     { id: 'crear-grupo', titulo: 'Crear grupo', to: '/escoltas', icono: FolderPlus,
-      descripcion: 'Organizar el personal por grupo', color: 'border-violet-400/20 bg-violet-400/10 text-violet-300', borde: 'hover:border-violet-400/60',
+      descripcion: 'Crear un equipo de personal', color: 'border-violet-400/20 bg-violet-400/10 text-violet-300', borde: 'hover:border-violet-400/60',
       disponible: accesoPersonal && role === 'admin' },
     { id: 'solicitar-permiso', titulo: 'Solicitar permiso', to: '/permisos', icono: ListPlus,
       descripcion: 'Enviar una solicitud de permiso', color: 'border-amber-400/20 bg-amber-400/10 text-amber-300', borde: 'hover:border-amber-400/60',

@@ -104,7 +104,7 @@ export default function ReporteModulo({ titulo, archivo, columnas, filas, indica
             <textarea aria-label="Mensaje para WhatsApp" value={mensaje} onChange={(e) => setMensaje(e.target.value)}
               rows={9} className="block w-full resize-y rounded-lg border border-chrome-700 bg-chrome-900 p-3 text-sm leading-relaxed text-chrome-100" />
             <div className="grid gap-2 sm:grid-cols-2">
-              <Button variant="success" leftIcon={MessageCircle} disabled={!mensaje.trim()} onClick={compartir}>Enviar por WhatsApp</Button>
+              <Button variant="success" leftIcon={MessageCircle} disabled={!mensaje.trim()} onClick={compartir}>Compartir por WhatsApp</Button>
               <Button variant="outline" leftIcon={Copy} disabled={!mensaje.trim()} onClick={copiar}>Copiar</Button>
             </div>
           </section>
