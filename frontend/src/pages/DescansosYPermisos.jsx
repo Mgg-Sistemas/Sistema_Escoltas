@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useLocation, useOutletContext, useSearchParams } from 'react-router-dom';
 import BotonRestablecerModulo from '../components/BotonRestablecerModulo.jsx';
 import MatrizRotacion from '../components/MatrizRotacion.jsx';
+import PanelCalendarioImagen from '../components/PanelCalendarioImagen.jsx';
 import ReporteModulo from '../components/ReporteModulo.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { listar } from '../lib/data.js';
@@ -78,7 +79,11 @@ export default function DescansosYPermisos() {
           })}
         </nav>
       )}
-      <ReporteModulo archivo="descansos-y-permisos" cargarAmbitos={cargarReporte} />
+      <ReporteModulo
+        archivo="descansos-y-permisos"
+        cargarAmbitos={cargarReporte}
+        extraSeccion={<PanelCalendarioImagen rotacion={planActivo} />}
+      />
       {!mostrarSolicitudes && <MatrizRotacion key={`rot-${refreshKey}`} alGuardar={setRotacion} />}
       {verPermisos && <Permisos key={`perm-${refreshKey}`} mostrarSolicitudes={mostrarSolicitudes} rotacion={planActivo} />}
     </section>

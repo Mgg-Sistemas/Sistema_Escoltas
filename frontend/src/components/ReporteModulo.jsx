@@ -4,7 +4,7 @@ import { Button } from './ui.jsx';
 import ExportarModuloModal from '../reportes/ExportarModuloModal.tsx';
 import { definirAmbito } from '../reportes/catalogoReportes.ts';
 
-export default function ReporteModulo({ titulo, archivo, columnas, filas, ambitos, cargarAmbitos, deshabilitado = false }) {
+export default function ReporteModulo({ titulo, archivo, columnas, filas, ambitos, cargarAmbitos, deshabilitado = false, extraSeccion = null }) {
   const [abierto, setAbierto] = useState(false);
   return (
     <>
@@ -13,7 +13,7 @@ export default function ReporteModulo({ titulo, archivo, columnas, filas, ambito
       </Button>
       {abierto && <ExportarModuloModal archivo={archivo} onClose={() => setAbierto(false)}
         ambitos={ambitos ?? (cargarAmbitos ? [] : [definirAmbito(archivo, titulo, columnas, filas)])}
-        cargarAmbitos={cargarAmbitos} deshabilitado={deshabilitado} />}
+        cargarAmbitos={cargarAmbitos} deshabilitado={deshabilitado} extraSeccion={extraSeccion} />}
     </>
   );
 }

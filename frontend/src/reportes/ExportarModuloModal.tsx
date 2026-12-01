@@ -14,6 +14,7 @@ interface Props {
   cargarAmbitos?: (signal: AbortSignal) => Promise<Ambito[]>;
   onClose: () => void;
   deshabilitado?: boolean;
+  extraSeccion?: React.ReactNode;
 }
 const VACIOS: Filtros = { desde: '', hasta: '', valores: {} };
 const opciones = (valores: string[]) => valores.map((valor) => ({ value: valor, label: valor }));
@@ -46,7 +47,7 @@ function ValoresFiltro({ nombre, opciones, seleccion, onChange }: {
   );
 }
 
-export default function ExportarModuloModal({ archivo, ambitos, cargarAmbitos, onClose, deshabilitado }: Props) {
+export default function ExportarModuloModal({ archivo, ambitos, cargarAmbitos, onClose, deshabilitado, extraSeccion }: Props) {
   const toast = useToast();
   const [fuentes, setFuentes] = useState<Ambito[] | null>(null);
   const [error, setError] = useState('');
@@ -143,6 +144,7 @@ export default function ExportarModuloModal({ archivo, ambitos, cargarAmbitos, o
               .then(() => toast.success('Mensaje copiado')).catch(() => toast.error('No se pudo copiar el mensaje'))}>Copiar</Button>
           </div>
         </div> : <div className="space-y-4">
+          {extraSeccion}
           {ambito.aviso && <p role="status" className="text-sm">{ambito.aviso}</p>}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {lista.length > 1 && <Select label="Ámbito" value={ambito.id}
