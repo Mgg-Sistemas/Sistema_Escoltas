@@ -197,6 +197,8 @@ export default function Layout() {
     seccionesDescansos: accesosTelefono.find(({ to }) => to === '/permisos')?.secciones || [],
     seccionesNomina: accesosTelefono.find(({ to }) => to === '/nomina')?.secciones || [],
   };
+  const vistaEscolta = role === 'escolta';
+  const nombreEscolta = profile?.full_name || profile?.usuario;
   const soloTelefono = configuracion?.solo_telefono === true;
   const solicitaTelefono = new URLSearchParams(location.search).get('telefono') === '1';
   const esInicio = location.pathname === '/';
@@ -244,13 +246,13 @@ export default function Layout() {
       <main className="mx-auto min-h-screen w-full max-w-2xl space-y-4 p-4">
         <div className="flex items-center justify-between gap-3">
           {!esInicio && (accesosTelefono.length > 1 || !soloTelefono) && (
-            <Link className="p-2 text-brand-400" to={soloTelefono ? '/?telefono=1' : '/'}>Volver al inicio</Link>
+            <Link className="inline-flex min-h-11 items-center rounded-xl border border-slate-700 px-3 text-sm font-semibold text-brand-400" to={soloTelefono ? '/?telefono=1' : '/'}>Volver al inicio</Link>
           )}
-          <button type="button" className="ml-auto p-2 text-slate-300" onClick={cerrarSesion} disabled={cerrandoSesion}>Cerrar sesión</button>
+          <button type="button" className="ml-auto min-h-11 rounded-xl px-3 text-sm font-semibold text-slate-300 hover:bg-slate-800" onClick={cerrarSesion} disabled={cerrandoSesion}>Cerrar sesión</button>
         </div>
         {esInicio ? (
           <div className="space-y-4">
-            <VistaTelefono accesos={accesosTelefono} />
+            <VistaTelefono accesos={accesosTelefono} misPantallas={vistaEscolta} nombre={nombreEscolta} />
             <AccionesRapidas {...accesosDashboardTelefono} telefono />
           </div>
         ) : <Outlet context={{ ...accesosDashboardTelefono, telefono: true }} />}
@@ -502,9 +504,10 @@ export default function Layout() {
       <main className={`mx-auto max-w-[1600px] px-4 pb-32 pt-6 sm:px-6 md:pb-12 md:pt-8 bg-[#1c1f24] min-h-[calc(100vh-64px)] ${menuPlegado ? 'md:ml-16' : 'md:ml-64'}`}>
         {esInicio && (
           <div className="md:hidden">
-            <VistaTelefono accesos={accesosTelefono} alAbrirMenu={() => setDrawerAbierto(true)} />
+            <VistaTelefono accesos={accesosTelefono} misPantallas={vistaEscolta} nombre={nombreEscolta}
+              alAbrirMenu={vistaEscolta ? undefined : () => setDrawerAbierto(true)} />
             <div className="mt-4">
-              <AccionesRapidas {...accesosDashboard} />
+              <AccionesRapidas {...(vistaEscolta ? accesosDashboardTelefono : accesosDashboard)} telefono={vistaEscolta} />
             </div>
           </div>
         )}

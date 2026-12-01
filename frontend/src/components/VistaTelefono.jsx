@@ -1,11 +1,11 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Menu, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Menu, ShieldCheck } from 'lucide-react';
 
 const claseAcceso =
   'flex min-h-24 w-full flex-col items-start justify-center gap-2 rounded-2xl border border-slate-800 bg-[#161a22] p-4 text-left text-sm font-bold text-white hover:border-[#ff8a00] hover:bg-[#1c222b] transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#ff8a00] shadow-md';
 
-export default function VistaTelefono({ accesos, alNavegar, alAbrirMenu }) {
+export default function VistaTelefono({ accesos, alNavegar, alAbrirMenu, misPantallas = false, nombre }) {
   // Límite estricto de 6 controles en pantalla (hasta 5 accesos + 1 botón Más, o 6 accesos si no hay menú)
   const accesosVisibles = alAbrirMenu ? accesos.slice(0, 5) : accesos.slice(0, 6);
 
@@ -19,27 +19,33 @@ export default function VistaTelefono({ accesos, alNavegar, alAbrirMenu }) {
         </div>
         <div>
           <h1 className="text-lg font-black tracking-tight text-white leading-none">
-            ESCOLTAS
+            {misPantallas ? 'Mis pantallas' : 'ESCOLTAS'}
           </h1>
           <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-[#ff8a00] mt-0.5">
-            Seguridad y Vigilancia
+            {misPantallas ? nombre || 'Escolta' : 'Seguridad y Vigilancia'}
           </p>
         </div>
       </header>
 
       {/* Grid oficial de máximo 6 botones limpios (accesos permitidos + Más) */}
-      <nav aria-label="Accesos principales" className="grid grid-cols-2 gap-3.5">
-        {accesosVisibles.map(({ to, etiqueta, icon: Icono }) => (
-          <Link key={to} to={to + "?telefono=1"} onClick={alNavegar} className={claseAcceso}>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-800 border border-slate-700/60 text-[#ff8a00]">
+      <nav aria-label="Accesos principales" className={misPantallas ? 'grid gap-3' : 'grid grid-cols-2 gap-3.5'}>
+        {accesosVisibles.map(({ to, etiqueta, descripcion, icon: Icono }) => (
+          <Link key={to} to={to + "?telefono=1"} onClick={alNavegar} className={misPantallas
+              ? 'group flex min-h-20 items-center gap-3 rounded-2xl border border-[#414853] bg-[#2b3038] p-3 text-white transition-colors hover:border-[#ff8a00] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#ff8a00]'
+              : claseAcceso}>
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-800 border border-slate-700/60 text-[#ff8a00]">
               {Icono ? <Icono className="h-5 w-5" aria-hidden="true" /> : <ShieldCheck className="h-5 w-5" aria-hidden="true" />}
             </div>
-            <span className="text-sm font-black text-slate-100">{etiqueta}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold text-slate-100">{etiqueta}</span>
+              {misPantallas && descripcion && <span className="mt-0.5 block text-xs text-slate-300">{descripcion}</span>}
+            </span>
+            {misPantallas && <ArrowRight className="h-4 w-4 shrink-0 text-[#ff8a00]" aria-hidden="true" />}
           </Link>
         ))}
 
         {alAbrirMenu && <button type="button" onClick={alAbrirMenu} className={claseAcceso}>
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-800 border border-slate-700/60 text-[#ffd54a]">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-800 border border-slate-700/60 text-[#ffd54a]">
             <Menu className="h-5 w-5" aria-hidden="true" />
           </div>
           <span className="text-sm font-black text-slate-100">Más</span>
