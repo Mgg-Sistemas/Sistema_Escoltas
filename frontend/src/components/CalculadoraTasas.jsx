@@ -8,7 +8,7 @@ const MONEDAS = [
   { value: 'EUR', label: 'Euros BCV', tasa: 'bcv_eur' },
   { value: 'USDT', label: 'USDT Binance', tasa: 'pmp_binance' },
 ];
-const ALIAS = new Map(Object.entries({ bs: 'VES', ves: 'VES', '$': 'USD', usd: 'USD', '€': 'EUR', eur: 'EUR', usdt: 'USDT' }));
+const ALIAS = new Map(Object.entries({ BS: 'VES', VES: 'VES', BOLIVARES: 'VES', BOLÍVARES: 'VES', '$': 'USD', USD: 'USD', DÓLARES: 'USD', DOLARES: 'USD', '€': 'EUR', EUR: 'EUR', EUROS: 'EUR', USDT: 'USDT' }));
 const formato = new Intl.NumberFormat('es-VE', { maximumFractionDigits: 6 });
 
 export default function CalculadoraTasas({ tasas }) {

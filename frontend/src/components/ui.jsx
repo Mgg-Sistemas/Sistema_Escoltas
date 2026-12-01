@@ -231,6 +231,16 @@ export function Select({ label, help, error, required, options = [], children, b
       {mostrarBusqueda && !props.disabled && (
         <input type="search" aria-label={`Buscar en ${label || 'opciones'}`} aria-controls={selectId}
           value={busqueda} onChange={(evento) => setBusqueda(evento.target.value)}
+          onKeyDown={(evento) => {
+            if (evento.key === 'Enter') {
+              evento.preventDefault();
+              document.getElementById(selectId)?.focus();
+            }
+            if (evento.key === 'Escape' && busqueda) {
+              evento.stopPropagation();
+              setBusqueda('');
+            }
+          }}
           placeholder="Buscar opciones…" className={`${campoBase} mb-2`} />
       )}
       <select id={selectId} className={`${campoBase} ${error ? 'border-rose-500' : ''} ${className}`} aria-invalid={Boolean(error)} {...props}>
