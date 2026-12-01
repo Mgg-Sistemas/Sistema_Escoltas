@@ -1,4 +1,5 @@
 import { reporteRrhh } from '../reportes/fuentesReportes.js';
+import { Link } from 'react-router-dom';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import VistaPreviaPdf from "../components/VistaPreviaPdf.jsx";
 import ReporteModulo from "../components/ReporteModulo.jsx";
@@ -79,6 +80,7 @@ export default function Rrhh({ soloPersonal = false }) {
     motivo: '',
   });
 
+  const [errorAnticipos, setErrorAnticipos] = useState('');
   const cargarDatos = useCallback(async () => {
     setCargando(true);
     try {
@@ -87,12 +89,18 @@ export default function Rrhh({ soloPersonal = false }) {
         setPersonal(fichas || []);
         return;
       }
-      const [resPersonal, resAnticipos] = await Promise.all([
+      const [resPersonal, resAnticipos] = await Promise.allSettled([
         api.listarPersonal({ empresa: empresaFiltro || undefined, q: busqueda || undefined }),
         api.listarAnticipos(),
       ]);
-      setPersonal(resPersonal || []);
-      setAnticipos(resAnticipos || []);
+      if (resPersonal.status === 'fulfilled') setPersonal(resPersonal.value || []);
+      else toast.error('Error al cargar fichas administrativas', resPersonal.reason?.message);
+      if (resAnticipos.status === 'fulfilled') {
+        setAnticipos(resAnticipos.value || []);
+        setErrorAnticipos('');
+      } else {
+        setErrorAnticipos(resAnticipos.reason?.message || 'Consulta fallida.');
+      }
     } catch (err) {
       toast.error('Error al cargar datos de RRHH: ' + (err.message || 'Error de conexión'));
     } finally {
@@ -325,12 +333,19 @@ export default function Rrhh({ soloPersonal = false }) {
           <Button
             variant="primary"
             leftIcon={Plus}
+            disabled={cargando || !personal.length}
             onClick={() => setModalAnticipoAbierto(true)}
           >
             Registrar préstamo o anticipo
           </Button>
         )}
       </div>
+      {!soloPersonal && !cargando && !personal.length && (
+        <p className="rounded-xl border border-slate-700 p-3 text-sm text-slate-300">
+          Registra primero una ficha del trabajador en{' '}
+          <Link to="/escoltas/administrativo" className="font-semibold text-[#ff8a00] underline">Fichas administrativas</Link>.
+        </p>
+      )}
 
       {/* Fichas administrativas, desde Personal */}
       {soloPersonal && (
@@ -405,7 +420,9 @@ export default function Rrhh({ soloPersonal = false }) {
                 {anticipos.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-8 text-center text-slate-400">
-                      No hay anticipos ni préstamos registrados.
+                      {cargando ? 'Consultando anticipos…' : errorAnticipos
+                        ? <span role="alert">No se pudieron consultar los anticipos. {errorAnticipos}</span>
+                        : 'No hay anticipos ni préstamos registrados.'}
                     </td>
                   </tr>
                 ) : (

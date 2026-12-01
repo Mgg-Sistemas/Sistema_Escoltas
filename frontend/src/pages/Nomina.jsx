@@ -227,6 +227,8 @@ export default function Nomina({ pestanaActiva }) {
   const [equiposGuardados, setEquiposGuardados] = useState([]);
   const [equipoId, setEquipoId] = useState('todos');
 
+  const [pagosRegistrados, setPagosRegistrados] = useState([]);
+  const [errorPagos, setErrorPagos] = useState('');
   const cargarDatos = useCallback(async () => {
     setCargando(true);
     try {
@@ -235,6 +237,7 @@ export default function Nomina({ pestanaActiva }) {
         listar(TABLAS.detallesNomina),
         listar(TABLAS.escoltas, { ordenarPor: 'nombres', ascendente: true }),
         apiFetch('/escoltas/categorias'),
+        listar(TABLAS.pagos, { select: 'id,periodo_id,escolta_id,monto,estado' }),
       ]);
 
       if (resultados[0].status === 'fulfilled') {
@@ -244,6 +247,12 @@ export default function Nomina({ pestanaActiva }) {
       if (resultados[1].status === 'fulfilled') setDetalles(resultados[1].value);
       if (resultados[2].status === 'fulfilled') setEscoltas(resultados[2].value);
       if (resultados[3].status === 'fulfilled') setEquiposGuardados(resultados[3].value);
+      if (resultados[4].status === 'fulfilled') {
+        setPagosRegistrados(resultados[4].value);
+        setErrorPagos('');
+      } else {
+        setErrorPagos(resultados[4].reason?.message || 'Consulta fallida.');
+      }
     } catch (e) {
       toast.error('Error al sincronizar datos', e.message);
     } finally {
@@ -256,7 +265,7 @@ export default function Nomina({ pestanaActiva }) {
   }, [cargarDatos]);
 
   useRealtimeRecarga(cargarDatos, {
-    tablas: ['periodos_nomina', 'nomina_detalles', 'escoltas', 'ajustes_sistema'],
+    tablas: ['periodos_nomina', 'nomina_detalles', 'escoltas', 'ajustes_sistema', 'pagos'],
   });
 
   // Mapas y memorias de Nómina
@@ -283,6 +292,28 @@ export default function Nomina({ pestanaActiva }) {
   const equipoActual = equiposVisibles.find(({ id }) => id === equipoId) ?? equiposVisibles[0];
   const detallesVisibles = detallesPorEquipo.get(equipoActual.id) ?? [];
   const totalVisibleNomina = detallesVisibles.reduce((acc, d) => acc + totalNomina(d), 0);
+  const pagosPorPersona = useMemo(() => {
+    const porPersona = new Map();
+    for (const pago of pagosRegistrados) {
+      if (pago.periodo_id !== periodoId || !['registrado', 'confirmado'].includes(pago.estado)) continue;
+      const resumen = porPersona.get(pago.escolta_id) ?? { registrado: 0, confirmado: 0 };
+      resumen[pago.estado] += Number(pago.monto) || 0;
+      porPersona.set(pago.escolta_id, resumen);
+    }
+    return porPersona;
+  }, [pagosRegistrados, periodoId]);
+  const columnaPagos = {
+    key: 'pagos_registrados', label: 'Pagos',
+    render: (fila) => {
+      const resumen = pagosPorPersona.get(fila.escolta_id);
+      if (errorPagos) return 'No disponible';
+      if (!resumen) return '—';
+      return <div className="space-y-1 text-xs">
+        {resumen.registrado !== 0 && <p>{formatearMoneda(resumen.registrado)} · Registrado</p>}
+        {resumen.confirmado !== 0 && <p className="text-emerald-400">{formatearMoneda(resumen.confirmado)} · Confirmado</p>}
+      </div>;
+    },
+  };
 
   const opcionesEscoltaDetalle = useMemo(() => {
     const yaIncluidas = new Set(detallesDelPeriodo.map((d) => d.escolta_id));
@@ -558,10 +589,11 @@ export default function Nomina({ pestanaActiva }) {
   };
 
   const guardarPago = async () => {
-    if (!formPago.escolta_id || !formPago.monto) {
+    const monto = Number(formPago.monto);
+    if (!formPago.escolta_id || !Number.isFinite(monto) || monto <= 0) {
       setErrores({
         escolta_id: !formPago.escolta_id ? 'Selecciona un escolta' : undefined,
-        monto: !formPago.monto ? 'Ingresa el monto' : undefined,
+        monto: !Number.isFinite(monto) || monto <= 0 ? 'Ingresa un monto mayor que cero' : undefined,
       });
       return;
     }
@@ -570,7 +602,7 @@ export default function Nomina({ pestanaActiva }) {
       await crear(TABLAS.pagos, {
         periodo_id: formPago.periodo_id || null,
         escolta_id: formPago.escolta_id,
-        monto: Number(formPago.monto),
+        monto,
         fecha_pago: formPago.fecha_pago,
         metodo: formPago.metodo,
         referencia: formPago.referencia.trim() || null,
@@ -701,6 +733,7 @@ export default function Nomina({ pestanaActiva }) {
     <div className="space-y-6">
       <VistaPreviaPdf documento={documentoPdf} onClose={() => setDocumentoPdf(null)} />
       <ReporteModulo key={pestanaActiva} archivo="nomina" cargarAmbitos={cargarReporte} />
+      {errorPagos && <p role="alert" className="rounded-xl border border-amber-500/40 p-3 text-sm text-amber-300">No se pudieron consultar los pagos. {errorPagos}</p>}
       {/* Cabecera Principal */}
       <header className="space-y-4 border-b border-slate-800 pb-5">
         <div>
@@ -876,6 +909,11 @@ export default function Nomina({ pestanaActiva }) {
             title={`Detalles de ${periodoActivo?.nombre || 'la Nómina'}`}
             description="Conceptos salariales individuales, bonificaciones, horas extras y deducciones."
           >
+            {!cargando && detallesVisibles.length > 0 && detallesVisibles.every((fila) => !totalNomina(fila)) && (
+              <p role="status" className="mb-4 rounded-xl border border-amber-500/40 p-3 text-sm text-amber-300">
+                El neto de estas fichas está en cero. Revisa el sueldo base y los conceptos con Editar conceptos.
+              </p>
+            )}
             <DataTable
               columns={[
                 {
@@ -897,6 +935,7 @@ export default function Nomina({ pestanaActiva }) {
                 { key: 'horas_extras', label: 'Extras ($)', render: (f) => formatearMoneda(f.horas_extras), mobile: false },
                 { key: 'descuentos', label: 'Deducciones ($)', render: (f) => <span className="text-rose-400">-{formatearMoneda(f.descuentos)}</span>, mobile: false },
                 { key: 'total', label: 'Total Neto ($)', render: (f) => <strong className="text-emerald-400 font-bold">{formatearMoneda(totalNomina(f))}</strong> },
+                columnaPagos,
                 { key: 'estado', label: 'Estado', render: (f) => <Badge tone={estadoTone(f.estado)}>{estadoLabel(f.estado)}</Badge> },
               ]}
               data={detallesVisibles}
@@ -978,6 +1017,7 @@ export default function Nomina({ pestanaActiva }) {
                   },
                 },
                 { key: 'total', label: 'Neto a Percibir', render: (f) => <strong className="text-emerald-400">{formatearMoneda(totalNomina(f))}</strong> },
+                columnaPagos,
                 { key: 'estado', label: 'Estado', render: (f) => <Badge tone={estadoTone(f.estado)}>{estadoLabel(f.estado)}</Badge> },
               ]}
               data={detallesVisibles}
@@ -1232,8 +1272,8 @@ export default function Nomina({ pestanaActiva }) {
                       </div>
                     </div>
                     <div className="text-right shrink-0 pl-2">
-                      <span className="text-xs font-mono font-bold text-emerald-400 block">
-                        {formatearMoneda(esc.sueldo_base || 0)}
+                      <span className="text-xs font-mono font-bold text-slate-300 block">
+                        {esc.sueldo_base == null ? 'Por definir' : formatearMoneda(esc.sueldo_base)}
                       </span>
                       <span className="text-[10px] text-slate-500 uppercase">Sueldo Base ($)</span>
                     </div>
