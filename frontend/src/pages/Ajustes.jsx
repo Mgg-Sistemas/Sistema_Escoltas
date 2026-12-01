@@ -1,6 +1,7 @@
 import ReporteModulo from "../components/ReporteModulo.jsx";
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Bell,
   Building,
   CheckCheck,
@@ -9,12 +10,13 @@ import {
   LockKeyhole,
   Moon,
   Palette,
+  RotateCcw,
   Save,
   ShieldCheck,
   Sun,
   User,
 } from 'lucide-react';
-import { Badge, Button, Card, HelpTip, Input, Select, useToast } from '../components/ui.jsx';
+import { Badge, Button, Card, HelpTip, Input, Modal, Select, useToast } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api } from '../lib/api.js';
 import { cambiarSonido, cambiarTema, leerPreferencias } from '../lib/preferencias.js';
@@ -37,6 +39,9 @@ export default function Ajustes() {
   const [paletaSeleccionada, setPaletaSeleccionada] = useState(
     localStorage.getItem('escoltas_tema_paleta') || 'grafito'
   );
+  const [modalFabrica, setModalFabrica] = useState(false);
+  const [textoConfirmacion, setTextoConfirmacion] = useState('');
+  const [restableciendo, setRestableciendo] = useState(false);
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -107,6 +112,25 @@ export default function Ajustes() {
     document.documentElement.setAttribute('data-paleta', id);
     if (puedeGuardar('tema_paleta')) handleChange('tema_paleta', id);
     toast.success(`Paleta "${PALETAS.find((p) => p.id === id)?.label}" aplicada en tiempo real.`);
+  };
+
+  const ejecutarRestablecimientoFabrica = async () => {
+    if (role !== 'admin' || restableciendo || textoConfirmacion.trim().toUpperCase() !== 'RESTABLECER') return;
+    setRestableciendo(true);
+    try {
+      const resultado = await api.restablecerFabrica('RESTABLECER');
+      setModalFabrica(false);
+      setTextoConfirmacion('');
+      toast.success(
+        'Valores de fábrica restablecidos',
+        `Se limpiaron ${resultado?.totalEliminados ?? 0} registro(s) operativo(s). Todo el personal y escoltas se mantuvo intacto.`,
+      );
+      await cargar();
+    } catch (err) {
+      toast.error('No se pudo restablecer el sistema', err.message || 'Error inesperado');
+    } finally {
+      setRestableciendo(false);
+    }
   };
 
   return (
@@ -316,8 +340,92 @@ export default function Ajustes() {
               La conexión está cifrada de extremo a extremo. Los tokens de autenticación se refrescan automáticamente en segundo plano.
             </p>
           </Card>
+
+          {role === 'admin' && (
+            <Card className="border-rose-500/40 bg-rose-950/15" bodyClassName="space-y-4">
+              <div className="flex items-center gap-2 text-rose-400 font-bold text-sm">
+                <RotateCcw className="h-4 w-4 shrink-0" />
+                <span>Valores de Fábrica (Solo Admin)</span>
+              </div>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Limpia todos los datos operativos y de prueba en los módulos (Nómina, Pagos, Descansos y Permisos, Matriz de Rotación, Asistencias, Destinos, RRHH, Choferes y Bitácora).
+              </p>
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/25 p-3 text-xs text-emerald-200">
+                <strong className="block text-emerald-300 mb-0.5">Protegido (NO se borra):</strong>
+                Personal y Escoltas (fichas, fotos, cédulas, grados y grupos), Usuarios, Roles y Turnos base.
+              </div>
+              <Button
+                variant="danger"
+                fullWidth
+                leftIcon={RotateCcw}
+                onClick={() => {
+                  setTextoConfirmacion('');
+                  setModalFabrica(true);
+                }}
+              >
+                Restablecer Valores de Fábrica
+              </Button>
+            </Card>
+          )}
         </div>
       </div>
+
+      {/* Modal de Confirmación Estricta de Restablecimiento de Fábrica */}
+      {role === 'admin' && (
+        <Modal
+          open={modalFabrica}
+          onClose={() => { if (!restableciendo) setModalFabrica(false); }}
+          title="Restablecer Valores de Fábrica"
+          description="Esta acción vaciará los módulos operativos para dejar el sistema listo para nuevas pruebas."
+          footer={
+            <div className="flex flex-col gap-2 sm:flex-row-reverse">
+              <Button
+                variant="danger"
+                leftIcon={RotateCcw}
+                loading={restableciendo}
+                disabled={restableciendo || textoConfirmacion.trim().toUpperCase() !== 'RESTABLECER'}
+                onClick={ejecutarRestablecimientoFabrica}
+                fullWidth
+                className="sm:w-auto"
+              >
+                Sí, restablecer de fábrica
+              </Button>
+              <Button
+                variant="outline"
+                disabled={restableciendo}
+                onClick={() => setModalFabrica(false)}
+                fullWidth
+                className="sm:w-auto"
+              >
+                Cancelar
+              </Button>
+            </div>
+          }
+        >
+          <div className="space-y-4">
+            <div className="flex items-start gap-3 rounded-xl border border-rose-500/40 bg-rose-950/30 p-3.5 text-xs text-rose-200">
+              <AlertTriangle className="h-5 w-5 text-rose-400 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="font-bold text-rose-300">Se eliminarán permanentemente los registros de:</p>
+                <p>Nómina, Pagos y Recibos · Descansos y Permisos · Matriz de Rotación y Calendario · Asistencias · Asignaciones y Destinos · Anticipos/RRHH · Choferes/Viajes · Bitácora de Auditoría.</p>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/25 p-3.5 text-xs text-emerald-200">
+              <p className="font-bold text-emerald-300">Permanecerá 100% intacto:</p>
+              <p className="mt-1">Toda la data cargada en <strong>Personal y Escoltas</strong> (integrantes, fotos, fotos de cédula, grados y grupos LANCERO, KAIBIL, PACHACUTE y TROPAS), así como Usuarios, Roles y Turnos.</p>
+            </div>
+
+            <Input
+              label="Escribe RESTABLECER para confirmar"
+              value={textoConfirmacion}
+              disabled={restableciendo}
+              onChange={(e) => setTextoConfirmacion(e.target.value.toLocaleUpperCase('es'))}
+              placeholder="RESTABLECER"
+            />
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

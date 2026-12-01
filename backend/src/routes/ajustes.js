@@ -1,13 +1,34 @@
 import { Router } from 'express';
 import { supabase } from '../lib/supabase.js';
 import { audit } from '../lib/audit.js';
-import { mapSupabaseError } from '../lib/errors.js';
+import { ApiError, mapSupabaseError } from '../lib/errors.js';
 import { asyncHandler, ok } from '../lib/http.js';
 import { requireRole } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { esquemaAjustesActualizar } from '../schemas.js';
 
 const router = Router();
+
+// Tablas operativas que se limpian en el restablecimiento de fábrica (en orden seguro de llaves foráneas).
+// NUNCA incluye escoltas, grados, profiles, custom_roles, turnos, tipos_permiso ni categorías de personal.
+const TABLAS_OPERATIVAS_RESET = [
+  'pagos',
+  'nomina_detalles',
+  'periodos_nomina',
+  'permisos',
+  'asistencias',
+  'asignaciones',
+  'clientes',
+  'anticipos_prestamos',
+  'rrhh_eventos',
+  'personal',
+  'choferes_pagos',
+  'choferes_viaticos',
+  'choferes_guias',
+  'choferes_viajes',
+  'choferes_conductores',
+  'auditoria',
+];
 
 /** Lectura: cualquier usuario autenticado ve los ajustes públicos. */
 router.get(
@@ -80,6 +101,74 @@ router.patch(
     });
 
     return ok(res, { guardados: claves.length });
+  }),
+);
+
+/**
+ * Restablecimiento de valores de fábrica (exclusivo administradores).
+ * Borra registros operativos y de prueba en todos los módulos EXCEPTO Personal/Escoltas,
+ * grados, equipos/clasificaciones, usuarios, roles y catálogos base.
+ */
+router.post(
+  '/restablecer-fabrica',
+  requireRole('admin'),
+  asyncHandler(async (req, res) => {
+    const confirmacion = String(req.body?.confirmacion || '').trim().toUpperCase();
+    if (confirmacion !== 'RESTABLECER') {
+      throw new ApiError(400, 'Escribe RESTABLECER para confirmar la operación.', 'CONFIRMACION_REQUERIDA');
+    }
+
+    const resumen = {};
+    let totalEliminados = 0;
+
+    for (const tabla of TABLAS_OPERATIVAS_RESET) {
+      const { data, error } = await supabase
+        .from(tabla)
+        .delete()
+        .not('id', 'is', null)
+        .select('id');
+
+      if (error) {
+        // Ignorar tablas opcionales que no existan en esta instalación
+        if (error.code === '42P01' || /does not exist|schema cache/i.test(error.message || '')) {
+          continue;
+        }
+        throw mapSupabaseError(error, `No fue posible vaciar el módulo (${tabla}).`);
+      }
+
+      const cantidad = Array.isArray(data) ? data.length : 0;
+      resumen[tabla] = cantidad;
+      totalEliminados += cantidad;
+    }
+
+    // Restablecer únicamente la matriz de rotación operativa guardada (conservando categorías de personal y ajustes de empresa)
+    const { data: rotDel, error: rotErr } = await supabase
+      .from('ajustes_sistema')
+      .delete()
+      .eq('clave', 'rotacion_operativa_v1')
+      .select('id');
+    if (rotErr) throw mapSupabaseError(rotErr, 'No fue posible restablecer la matriz de rotación.');
+    const rotCantidad = Array.isArray(rotDel) ? rotDel.length : 0;
+    resumen.rotacion_operativa = rotCantidad;
+    totalEliminados += rotCantidad;
+
+    await audit({
+      tabla: 'sistema',
+      operacion: 'FACTORY_RESET',
+      registro_id: req.user.id,
+      cambios: {
+        protegido: ['escoltas', 'grados', 'categorias_personal', 'profiles', 'custom_roles', 'turnos', 'tipos_permiso'],
+        resumen,
+        total_eliminados: totalEliminados,
+      },
+      usuario_id: req.user.id,
+    });
+
+    return ok(res, {
+      mensaje: 'Sistema restablecido a valores de fábrica. Los datos de Personal y Escoltas se conservaron intactos.',
+      totalEliminados,
+      resumen,
+    });
   }),
 );
 
