@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Download, FilePlus2, Printer } from 'lucide-react';
+import { formatearFecha, nombreCompleto } from '../lib/data.js';
 import { apiFetch } from '../lib/api.js';
 import { Button, Input, Modal, Select, useToast } from './ui.jsx';
 import VistaPreviaPdf from './VistaPreviaPdf.jsx';
@@ -8,7 +9,7 @@ const RUTA = '/escoltas/documentos-identidad';
 const FORMATOS = 'application/pdf,image/jpeg,image/png,image/webp,image/avif';
 const LIMITE = 5 * 1024 * 1024;
 
-export default function DocumentosIdentidad({ escoltaId, puedeCrearCategoria, onClose }) {
+export default function DocumentosIdentidad({ ficha, puedeCrearCategoria, onClose }) {
   const toast = useToast();
   const selector = useRef(null);
   const [categorias, setCategorias] = useState([]);
@@ -17,7 +18,7 @@ export default function DocumentosIdentidad({ escoltaId, puedeCrearCategoria, on
   const [nueva, setNueva] = useState(null);
   const [ocupado, setOcupado] = useState(false);
   const [previa, setPrevia] = useState(null);
-  const ruta = RUTA + '/' + escoltaId + '/' + categoria;
+  const ruta = RUTA + '/' + ficha.id + '/' + categoria;
   const archivos = listado?.categoria === categoria ? listado.archivos : null;
 
   useEffect(() => {
@@ -107,6 +108,26 @@ export default function DocumentosIdentidad({ escoltaId, puedeCrearCategoria, on
     }
   };
 
+  const generarFicha = async () => {
+    setOcupado(true);
+    try {
+      const { generarPdf } = await import('../lib/reportes.js');
+      const pdf = await generarPdf({
+        titulo: 'Ficha de identificación del personal',
+        columnas: ['Campo', 'Detalle'],
+        filas: [
+          ['Nombre', nombreCompleto(ficha)], ['Cédula', ficha.cedula || ''],
+          ['Código', ficha.codigo || ''], ['Fecha de ingreso', formatearFecha(ficha.fecha_ingreso)],
+        ],
+      });
+      setPrevia({ pdf, archivo: 'ficha-identificacion-' + (ficha.codigo || ficha.id) + '.pdf' });
+    } catch (error) {
+      toast.error('No se pudo generar la ficha', error.message);
+    } finally {
+      setOcupado(false);
+    }
+  };
+
   const imprimirFoto = () => {
     const ventana = window.open('', '_blank');
     if (!ventana) return toast.error('El navegador bloqueó la ventana de impresión.');
@@ -118,7 +139,7 @@ export default function DocumentosIdentidad({ escoltaId, puedeCrearCategoria, on
     imagen.decode().then(() => ventana.print()).catch(() => toast.error('No se pudo preparar la imagen.'));
   };
 
-  if (previa?.bytes) return <VistaPreviaPdf documento={previa} onClose={() => setPrevia(null)} />;
+  if (previa?.bytes || previa?.pdf) return <VistaPreviaPdf documento={previa} onClose={() => setPrevia(null)} />;
   if (previa) return (
     <Modal open title="Vista previa de imagen" description={previa.archivo} size="xl" onClose={() => setPrevia(null)}
       footer={<div className="flex flex-wrap justify-end gap-2">
@@ -134,6 +155,7 @@ export default function DocumentosIdentidad({ escoltaId, puedeCrearCategoria, on
   return (
     <Modal open title="Documentos de identidad" size="lg" onClose={() => { if (!ocupado) onClose(); }}>
       <div className="space-y-4">
+        <Button variant="outline" size="sm" disabled={ocupado} onClick={generarFicha}>Generar ficha de identificación</Button>
         <Select label="Categoría del documento" value={categoria} disabled={ocupado || !categorias.length}
           options={categorias.map(({ id, nombre }) => ({ value: id, label: nombre }))} onChange={(e) => {
             setListado(null);

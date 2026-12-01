@@ -1199,7 +1199,7 @@ export default function Escoltas() {
       </Modal>
 
       {expedienteDocumentos && (
-        <DocumentosIdentidad escoltaId={expedienteDocumentos.id} puedeCrearCategoria={role === 'admin'}
+        <DocumentosIdentidad ficha={expedienteDocumentos} puedeCrearCategoria={role === 'admin'}
           onClose={() => {
             setPerfilFicha(expedienteDocumentos);
             setExpedienteDocumentos(null);

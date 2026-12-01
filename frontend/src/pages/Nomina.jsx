@@ -157,8 +157,19 @@ function sugerirCorte(frecuencia, referencia) {
 }
 
 const FORM_PERIODO = { nombre: '', fecha_inicio: '', fecha_fin: '' };
+const MARCA_BONO_PERMANENTE = /^\[BONO_PERMANENTE:(\d+(?:\.\d{1,2})?)\][ \t]*/;
+
+function leerBonoPermanente(detalle) {
+  const monto = Number(detalle?.notas?.match(MARCA_BONO_PERMANENTE)?.[1]) || 0;
+  return Math.min(monto, Math.max(0, Number(detalle?.bonos) || 0));
+}
+
+function sumarBonos(formulario) {
+  return Math.round(((Number(formulario.bonos) || 0) + (Number(formulario.bono_permanente) || 0)) * 100) / 100;
+}
+
 const FORM_DETALLE = {
-  escolta_id: '', sueldo_base: '', bonos: '', descuentos: '',
+  escolta_id: '', sueldo_base: '', bonos: '', bono_permanente: '', descuentos: '',
   horas_extras: '', dias_trabajados: '', estado: 'pendiente',
 };
 const FORM_PAGO = {
@@ -440,7 +451,8 @@ export default function Nomina({ pestanaActiva }) {
     setFormDetalle({
       escolta_id: detalle.escolta_id,
       sueldo_base: String(detalle.sueldo_base ?? ''),
-      bonos: String(detalle.bonos ?? ''),
+      bonos: String(Math.round(((Number(detalle.bonos) || 0) - leerBonoPermanente(detalle)) * 100) / 100),
+      bono_permanente: String(leerBonoPermanente(detalle)),
       descuentos: String(detalle.descuentos ?? ''),
       horas_extras: String(detalle.horas_extras ?? ''),
       dias_trabajados: String(detalle.dias_trabajados ?? ''),
@@ -459,13 +471,22 @@ export default function Nomina({ pestanaActiva }) {
       setErrores({ escolta_id: 'Selecciona un integrante.' });
       return;
     }
+    const bonosValidos = [formDetalle.bonos, formDetalle.bono_permanente]
+      .every((valor) => !valor || (/^\d+(?:\.\d{1,2})?$/.test(valor) && Number(valor) <= 1_000_000_000));
+    if (!bonosValidos) {
+      toast.warning('Indica importes positivos de hasta dos decimales para los bonos.');
+      return;
+    }
     try {
       setGuardando(true);
+      const permanente = Number(formDetalle.bono_permanente) || 0;
+      const notas = (editandoDetalle?.notas || '').replace(MARCA_BONO_PERMANENTE, '');
       const datos = {
         periodo_id: periodoId,
         escolta_id: formDetalle.escolta_id,
         sueldo_base: Number(formDetalle.sueldo_base) || 0,
-        bonos: Number(formDetalle.bonos) || 0,
+        bonos: sumarBonos(formDetalle),
+        notas: (permanente > 0 ? `[BONO_PERMANENTE:${permanente.toFixed(2)}] ` + notas : notas) || null,
         descuentos: Number(formDetalle.descuentos) || 0,
         horas_extras: Number(formDetalle.horas_extras) || 0,
         dias_trabajados: Number(formDetalle.dias_trabajados) || 0,
@@ -536,6 +557,12 @@ export default function Nomina({ pestanaActiva }) {
     periodo.estado === 'cerrado' && detalles.some((detalle) => detalle.periodo_id === periodo.id && detalle.estado !== 'pagado')
   ) : [];
   const periodoPago = periodosPagables.find(({ id }) => id === periodoPagoId) || periodosPagables[0];
+  const bonoAnterior = !editandoDetalle && periodoActivo && formDetalle.escolta_id
+    ? leerBonoPermanente(detalles.filter((detalle) => detalle.escolta_id === formDetalle.escolta_id)
+      .map((detalle) => ({ detalle, periodo: periodos.find(({ id }) => id === detalle.periodo_id) }))
+      .filter(({ periodo }) => periodo && periodo.estado !== 'abierto' && periodo.fecha_fin < periodoActivo.fecha_inicio)
+      .sort((a, b) => b.periodo.fecha_fin.localeCompare(a.periodo.fecha_fin))[0]?.detalle)
+    : 0;
   const cerrarPagoLote = () => {
     if (guardando || consultaLote) return;
     setLotePago(null);
@@ -1209,6 +1236,7 @@ export default function Nomina({ pestanaActiva }) {
               setFormDetalle((d) => ({
                 ...d,
                 escolta_id: selId,
+                bono_permanente: '',
                 sueldo_base: esc?.sueldo_base != null ? String(esc.sueldo_base) : '',
               }));
             }}
@@ -1230,7 +1258,7 @@ export default function Nomina({ pestanaActiva }) {
             onChange={(e) => setFormDetalle((d) => ({ ...d, sueldo_base: e.target.value }))}
           />
           <Input
-            label="Bonos y Primas ($)"
+            label="Bonos puntuales ($)"
             type="number"
             min="0"
             step="0.01"
@@ -1239,6 +1267,13 @@ export default function Nomina({ pestanaActiva }) {
             value={formDetalle.bonos}
             onChange={(e) => setFormDetalle((d) => ({ ...d, bonos: e.target.value }))}
           />
+          <Input label="Bono permanente ($)" type="number" min="0" step="0.01"
+            value={formDetalle.bono_permanente}
+            onChange={(e) => setFormDetalle((d) => ({ ...d, bono_permanente: e.target.value }))} />
+          {bonoAnterior > 0 && <Button variant="outline" size="sm" className="self-end"
+            onClick={() => setFormDetalle((d) => ({ ...d, bono_permanente: String(bonoAnterior) }))}>
+            Reutilizar bono anterior ({formatearMoneda(bonoAnterior)})
+          </Button>}
           <Input
             label="Horas Extras (Monto $)"
             type="number"
@@ -1281,7 +1316,7 @@ export default function Nomina({ pestanaActiva }) {
             <p className="text-sm font-semibold text-brand-100">Total Neto Calculado</p>
             <p className="text-xs text-brand-300">Base + bonos + extras − deducciones ($)</p>
           </div>
-          <p className="text-2xl font-extrabold text-brand-300 font-mono">{formatearMoneda(totalNomina(formDetalle))}</p>
+          <p className="text-2xl font-extrabold text-brand-300 font-mono">{formatearMoneda(totalNomina({ ...formDetalle, bonos: sumarBonos(formDetalle) }))}</p>
         </div>
       </Modal>
 
