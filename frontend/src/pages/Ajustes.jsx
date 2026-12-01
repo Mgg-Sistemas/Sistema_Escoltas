@@ -9,6 +9,7 @@ import {
   Bell,
   Building,
   CheckCheck,
+  Fingerprint,
   Globe,
   Info,
   LockKeyhole,
@@ -21,6 +22,8 @@ import {
   User,
 } from 'lucide-react';
 import { Badge, Button, Card, HelpTip, Input, Modal, Select, useToast } from '../components/ui.jsx';
+import HuellaModal from '../components/HuellaModal.jsx';
+import { isWebAuthnSupported } from '../lib/webauthn.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api } from '../lib/api.js';
 import { cambiarSonido, cambiarTema, leerPreferencias } from '../lib/preferencias.js';
@@ -48,6 +51,8 @@ export default function Ajustes() {
   const [modalTasas, setModalTasas] = useState(false);
   const [textoConfirmacion, setTextoConfirmacion] = useState('');
   const [restableciendo, setRestableciendo] = useState(false);
+  const [huellaOpen, setHuellaOpen] = useState(false);
+  const soportaHuella = isWebAuthnSupported();
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -367,6 +372,23 @@ export default function Ajustes() {
             <p className="text-xs text-slate-300 leading-relaxed">
               La conexión está cifrada de extremo a extremo. Los tokens de autenticación se refrescan automáticamente en segundo plano.
             </p>
+            {soportaHuella && (
+              <div className="pt-2 border-t border-brand-800/40 space-y-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  fullWidth
+                  leftIcon={Fingerprint}
+                  onClick={() => setHuellaOpen(true)}
+                  title="Activar el ingreso con huella/biometría en este equipo"
+                >
+                  Entrar con huella (este equipo)
+                </Button>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  La huella se activa por equipo: registra la biometría de este dispositivo para entrar más rápido.
+                </p>
+              </div>
+            )}
           </Card>
 
           {role === 'admin' && (
@@ -415,6 +437,8 @@ export default function Ajustes() {
         onTasasActualizadas={setTasasEnVivo}
         onClose={() => setModalTasas(false)}
       />
+
+      {huellaOpen && <HuellaModal onClose={() => setHuellaOpen(false)} />}
 
       {/* Modal de Confirmación Estricta de Restablecimiento de Fábrica */}
       {role === 'admin' && (

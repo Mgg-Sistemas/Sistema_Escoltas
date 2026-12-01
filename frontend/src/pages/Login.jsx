@@ -1,10 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Info, LockKeyhole, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, Fingerprint, Info, LockKeyhole, ShieldCheck, X } from 'lucide-react';
 import { Button, Input } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
-import { apiFetch } from '../lib/api.js';
 import { supabaseConfigurado } from '../lib/supabase.js';
+import {
+  huellaHint,
+  isWebAuthnSupported,
+  olvidarUltimoUsuarioUsado,
+  ultimoUsuarioUsado,
+} from '../lib/webauthn.js';
 
 function Emblema({ className = 'h-16 w-16' }) {
   return (
@@ -17,13 +22,28 @@ function Emblema({ className = 'h-16 w-16' }) {
 }
 
 export default function Login() {
-  const { signIn } = useAuth();
+  const { signIn, signInConHuella } = useAuth();
   const navigate = useNavigate();
   const [usuario, setUsuario] = useState('');
   const [clave, setClave] = useState('');
   const [mostrarClave, setMostrarClave] = useState(false);
   const [cargando, setCargando] = useState(false);
+  const [huellaCargando, setHuellaCargando] = useState(false);
+  const [cachedUsuario, setCachedUsuario] = useState(null);
   const [error, setError] = useState('');
+
+  const soportaHuella = isWebAuthnSupported();
+  const hint = huellaHint();
+
+  useEffect(() => {
+    const ultimo = ultimoUsuarioUsado();
+    if (ultimo) {
+      setCachedUsuario(ultimo);
+      setUsuario(ultimo);
+    } else if (hint) {
+      setUsuario(hint);
+    }
+  }, [hint]);
 
   const enviar = async (evento) => {
     evento.preventDefault();
@@ -42,6 +62,27 @@ export default function Login() {
       setError(errorIngreso.message || 'No se pudo iniciar sesión. Intenta de nuevo.');
     } finally {
       setCargando(false);
+    }
+  };
+
+  const entrarConHuella = async () => {
+    const objetivo = (usuario || cachedUsuario || hint || '').trim();
+    if (!objetivo) {
+      setError('Escribe tu usuario para entrar con huella.');
+      return;
+    }
+    if (!usuario && (cachedUsuario || hint)) {
+      setUsuario(cachedUsuario || hint || '');
+    }
+    setError('');
+    setHuellaCargando(true);
+    try {
+      await signInConHuella({ usuario: objetivo, mantenerSesion: true });
+      navigate('/', { replace: true });
+    } catch (errHuella) {
+      setError(errHuella?.message || 'No se pudo entrar con huella.');
+    } finally {
+      setHuellaCargando(false);
     }
   };
 
@@ -102,6 +143,34 @@ export default function Login() {
               </div>
             )}
 
+            {cachedUsuario && (
+              <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                <span>Último usuario:</span>
+                <div className="inline-flex items-center gap-1 rounded-full border border-slate-700 bg-slate-900/70 px-2.5 py-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setUsuario(cachedUsuario)}
+                    className="font-semibold text-brand-400 hover:underline"
+                    title="Usar este usuario"
+                  >
+                    {cachedUsuario}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      olvidarUltimoUsuarioUsado();
+                      setCachedUsuario(null);
+                    }}
+                    title="Olvidar este usuario"
+                    aria-label="Olvidar último usuario"
+                    className="text-slate-400 hover:text-slate-200"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              </div>
+            )}
+
             <form onSubmit={enviar} className="mt-6 space-y-5">
               <Input
                 label="Usuario" maxLength={120}
@@ -112,7 +181,7 @@ export default function Login() {
                 value={usuario}
                 onChange={(evento) => setUsuario(evento.target.value)}
                 required
-                disabled={cargando}
+                disabled={cargando || huellaCargando}
               />
               <div className="relative">
                 <Input
@@ -123,7 +192,7 @@ export default function Login() {
                   value={clave}
                   onChange={(evento) => setClave(evento.target.value)}
                   required
-                  disabled={cargando}
+                  disabled={cargando || huellaCargando}
                   className="pr-12"
                 />
                 <button
@@ -145,9 +214,37 @@ export default function Login() {
                 </Link>
               </div>
 
-              <Button type="submit" size="lg" fullWidth loading={cargando} leftIcon={LockKeyhole}>
+              <Button type="submit" size="lg" fullWidth loading={cargando} disabled={huellaCargando} leftIcon={LockKeyhole}>
                 {cargando ? 'Verificando datos…' : 'Entrar al sistema'}
               </Button>
+
+              {soportaHuella && (
+                <div className="space-y-2.5 pt-1">
+                  <div className="flex items-center gap-3 text-xs text-slate-500">
+                    <span className="h-px flex-1 bg-slate-700/70" />
+                    <span>o</span>
+                    <span className="h-px flex-1 bg-slate-700/70" />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="lg"
+                    fullWidth
+                    loading={huellaCargando}
+                    disabled={cargando}
+                    leftIcon={Fingerprint}
+                    onClick={() => void entrarConHuella()}
+                    title="Entrar con la huella registrada en este equipo"
+                  >
+                    {huellaCargando ? 'Verificando huella…' : 'Entrar con huella'}
+                  </Button>
+                  <p className="text-center text-xs text-slate-400">
+                    {hint
+                      ? <>Huella activa en este equipo para <strong className="text-slate-200">{hint}</strong>.</>
+                      : <>Para usar huella, primero entra con tu clave y actívala desde <strong className="text-slate-200">Mi cuenta</strong> o <strong className="text-slate-200">Ajustes</strong>.</>}
+                  </p>
+                </div>
+              )}
             </form>
 
             <div className="mt-6 rounded-xl border border-brand-500/20 bg-brand-950/30 p-4 text-sm text-brand-200">

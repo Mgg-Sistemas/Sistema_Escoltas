@@ -3,6 +3,7 @@ import { configurarMantenerSesion, supabase } from '../lib/supabase.js';
 import { apiFetch } from '../lib/api.js';
 import { mensajeError } from '../lib/data.js';
 import { ROLES_LABELS, ROLES_POR_MODULO } from '../lib/constants.js';
+import { guardarUltimoUsuarioUsado, loginConHuella } from '../lib/webauthn.js';
 
 const AuthContext = createContext(null);
 
@@ -190,7 +191,47 @@ export function AuthProvider({ children }) {
 
     setSession(data);
     idCargadoRef.current = data.user.id;
+    guardarUltimoUsuarioUsado(nombreUsuario);
     await cargarPerfil(data.user);
+    return data;
+  }, [cargarPerfil, resolverEmail]);
+
+  const signInConHuella = useCallback(async ({ usuario, mantenerSesion = true }) => {
+    setError(null);
+    claveCambiadaRef.current = false;
+    configurarMantenerSesion(mantenerSesion !== false);
+    const nombreUsuario = String(usuario || '').trim();
+    if (!nombreUsuario) {
+      const mensaje = 'Escribe tu usuario para entrar con huella.';
+      setError(mensaje);
+      throw new Error(mensaje);
+    }
+
+    const correo = await resolverEmail(nombreUsuario);
+    if (correo) {
+      try {
+        const [{ data: bloqueado }, { data: inhabilitado }] = await Promise.all([
+          supabase.rpc('auth_estado_bloqueo', { p_email: correo }),
+          supabase.rpc('auth_estado_inhabilitado', { p_email: correo }),
+        ]);
+        if (bloqueado === true) throw new Error(BLOQUEADO_MSG);
+        if (inhabilitado === true) throw new Error(INHABILITADO_MSG);
+      } catch (errorEstado) {
+        if ([BLOQUEADO_MSG, INHABILITADO_MSG].includes(errorEstado.message)) throw errorEstado;
+      }
+    }
+
+    const data = await loginConHuella(nombreUsuario);
+    try {
+      await supabase.rpc('auth_reset_intentos');
+    } catch {
+      /* best-effort */
+    }
+    if (data?.session) setSession(data.session);
+    if (data?.user) {
+      idCargadoRef.current = data.user.id;
+      await cargarPerfil(data.user);
+    }
     return data;
   }, [cargarPerfil, resolverEmail]);
 
@@ -281,6 +322,7 @@ export function AuthProvider({ children }) {
       loading,
       error,
       signIn,
+      signInConHuella,
       signOut,
       recargarPerfil,
       puede,
@@ -291,7 +333,7 @@ export function AuthProvider({ children }) {
       confirmarClave,
     }),
     [
-      session, profile, role, loading, error, signIn, signOut, recargarPerfil, puede,
+      session, profile, role, loading, error, signIn, signInConHuella, signOut, recargarPerfil, puede,
       recuperarClave, cambiarClave, confirmarClave,
     ],
   );

@@ -1,8 +1,11 @@
 import React, { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Fingerprint } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { apiFetch } from '../lib/api.js';
 import { subirFotoPersonal } from '../lib/fotosPersonal.js';
+import { isWebAuthnSupported } from '../lib/webauthn.js';
+import HuellaModal from './HuellaModal.jsx';
 import SelectorFotoPersonal from './SelectorFotoPersonal.jsx';
 import { Button, Input, Modal, buttonClasses, useToast } from './ui.jsx';
 
@@ -15,6 +18,8 @@ export default function MiCuenta({ onClose }) {
   const [archivo, setArchivo] = useState(null);
   const [quitarFoto, setQuitarFoto] = useState(false);
   const [guardando, setGuardando] = useState(false);
+  const [huellaAbierta, setHuellaAbierta] = useState(false);
+  const soportaHuella = isWebAuthnSupported();
   const subida = useRef(null);
   const cambios = nombre.trim() !== (profile?.full_name || '') || usuario.trim() !== (profile?.usuario || '')
     || telefono.trim() !== (profile?.phone || '') || archivo || quitarFoto;
@@ -40,9 +45,18 @@ export default function MiCuenta({ onClose }) {
     }
   };
 
+  if (huellaAbierta) {
+    return <HuellaModal onClose={() => setHuellaAbierta(false)} />;
+  }
+
   return (
     <Modal open title="Mi cuenta" onClose={() => { if (!guardando) onClose(); }}
       footer={<div className="flex flex-wrap justify-end gap-2">
+        {soportaHuella && !guardando && (
+          <Button type="button" variant="outline" leftIcon={Fingerprint} onClick={() => setHuellaAbierta(true)}>
+            Entrar con huella
+          </Button>
+        )}
         {!guardando && <Link to="/cambiar-clave" className={buttonClasses({ variant: 'outline' })}>Cambiar contraseña</Link>}
         <Button onClick={guardar} loading={guardando} disabled={!cambios || !nombre.trim() || !usuario.trim()}>Guardar cambios</Button>
       </div>}>

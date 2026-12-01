@@ -12,6 +12,7 @@ import { errorHandler, notFoundHandler } from './middleware/error.js';
 import healthRoutes from './routes/health.js';
 import streamRoutes from './routes/stream.js';
 import { authPublicRouter, authRouter } from './routes/auth.js';
+import { webauthnPublicRouter, webauthnRouter } from './routes/webauthn.js';
 import usuariosRoutes from './routes/usuarios.js';
 import rolesRoutes from './routes/roles.js';
 import ajustesRoutes from './routes/ajustes.js';
@@ -71,6 +72,7 @@ app.use(express.json({ limit: '2mb' }));
 app.use(['/health', '/api/health'], healthRoutes);
 app.get('/healthz', (req, res) => res.status(200).send('OK'));
 app.use('/api/auth', authPublicRouter);
+app.use('/api/auth/huella', webauthnPublicRouter);
 app.use(['/api/tasas', '/tasas'], tasasRoutes);
 
 // Validación pública de carnet (datos mínimos, seguros y sin sesión)
@@ -155,6 +157,7 @@ app.use('/api/stream', streamRoutes);
 // Todas las demás rutas requieren un JWT válido y un perfil activo.
 app.use('/api', authenticate);
 app.use('/api/auth', authRouter);
+app.use('/api/auth/huella', webauthnRouter);
 app.use('/api/usuarios', usuariosRoutes);
 app.use('/api/roles', rolesRoutes);
 app.use('/api/ajustes', ajustesRoutes);
