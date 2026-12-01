@@ -30,21 +30,22 @@ export default function AccionesRapidas({ accesoPersonal, seccionesDescansos = [
 
   return (
     <Card title="Acciones rápidas">
-      <div className="grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))]">
-        {acciones.map(({ id, titulo, to, icono: Icono, descripcion, color, borde }) => (
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))]">
+        {acciones.map(({ id, titulo, to, icono: Icono, descripcion, color, borde }, indice) => (
           <Link key={id} to={telefono ? to + (to.includes('?') ? '&' : '?') + 'telefono=1' : to}
             state={{ accionRapida: id }}
-            className={`group relative flex min-h-20 items-center gap-3 rounded-xl border border-[#414853] bg-[#2b3038] p-3 pr-8
-              transition-colors hover:bg-[#303640] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#ff8a00]
-              sm:min-h-36 sm:flex-col sm:items-start sm:justify-between sm:p-4 ${borde}`}>
-            <span className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border ${color}`}>
+            className={`group relative flex min-h-28 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-[#414853] bg-[#2b3038] p-3 text-center
+              transition-transform active:scale-[0.98] hover:bg-[#303640] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#ff8a00]
+              ${indice === 0 ? 'col-span-2 border-[#ff8a00]/60 sm:col-span-1' : ''}
+              sm:min-h-36 sm:items-start sm:justify-between sm:rounded-xl sm:border sm:p-4 sm:text-left ${borde}`}>
+            <span className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border ${color}`}>
               <Icono className="h-5 w-5" aria-hidden="true" />
             </span>
             <span className="min-w-0">
               <span className="block text-sm font-bold leading-snug text-slate-100">{titulo}</span>
-              <span className="mt-1 block text-xs leading-snug text-slate-400">{descripcion}</span>
+              <span className="mt-1 hidden text-xs leading-snug text-slate-400 sm:block">{descripcion}</span>
             </span>
-            <ArrowUpRight className="absolute right-3 top-3 h-4 w-4 text-slate-400 group-hover:text-slate-100"
+            <ArrowUpRight className="absolute right-3 top-3 hidden h-4 w-4 text-slate-400 group-hover:text-slate-100 sm:block"
               aria-hidden="true" />
           </Link>
         ))}

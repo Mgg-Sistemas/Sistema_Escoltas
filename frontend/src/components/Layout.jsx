@@ -274,11 +274,13 @@ export default function Layout() {
       <main className="mx-auto min-h-dvh w-full max-w-[668px] pb-[env(safe-area-inset-bottom)]">
         {cuenta}
         <div className="telefono-barra">
-          <Button size="sm" variant="ghost" onClick={abrirCuenta}>Mi cuenta</Button>
           {!esInicio && (accesosTelefono.length > 1 || !soloTelefono) && (
-            <Link className="inline-flex min-h-11 items-center rounded-xl border border-slate-700 px-3 text-sm font-semibold text-brand-400" to={soloTelefono ? '/?telefono=1' : '/'}>{soloTelefono ? 'Mis pantallas' : 'Inicio'}</Link>
+            <Link className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#ff8a00]/40 bg-[#ff8a00]/10 px-3 text-sm font-semibold text-[#ffd07a]" to={soloTelefono ? '/?telefono=1' : '/'}>
+              ← {soloTelefono ? 'Mis pantallas' : 'Inicio'}
+            </Link>
           )}
-          <button type="button" className="ml-auto min-h-11 rounded-xl px-3 text-sm font-semibold text-slate-300 hover:bg-slate-800" onClick={cerrarSesion} disabled={cerrandoSesion}>Cerrar sesión</button>
+          <Button size="sm" variant="ghost" onClick={abrirCuenta}>Mi cuenta</Button>
+          <button type="button" className="ml-auto min-h-11 rounded-xl border border-slate-700/70 px-3 text-sm font-semibold text-slate-300 hover:bg-slate-800" onClick={cerrarSesion} disabled={cerrandoSesion}>Cerrar sesión</button>
         </div>
         {esInicio ? (
           <>
@@ -548,7 +550,15 @@ export default function Layout() {
       <main className={`mx-auto max-w-[1600px] px-4 pb-32 pt-6 sm:px-6 md:pb-12 md:pt-8 bg-[#1c1f24] min-h-[calc(100vh-64px)] ${menuPlegado ? 'md:ml-16' : 'md:ml-64'}`}>
         {esInicio && (
           <div className="md:hidden">
-            {!vistaEscolta && <Button size="sm" variant="ghost" leftIcon={Menu} onClick={() => setDrawerAbierto(true)}>Menú</Button>}
+            <div className="mb-2 flex items-center justify-between gap-2 border-b border-[#333944] pb-2">
+              {!vistaEscolta ? (
+                <Button size="sm" variant="outline" leftIcon={Menu} onClick={() => setDrawerAbierto(true)}>Menú</Button>
+              ) : <span />}
+              <div className="flex items-center gap-2">
+                <Button size="sm" variant="ghost" onClick={abrirCuenta}>Mi cuenta</Button>
+                <Button size="sm" variant="ghost" onClick={cerrarSesion} disabled={cerrandoSesion}>Salir</Button>
+              </div>
+            </div>
             <VistaTelefono accesos={accesosTelefono} nombre={nombreUsuario} />
             <div className="mt-4">
               <AccionesRapidas {...(vistaEscolta ? accesosDashboardTelefono : accesosDashboard)} telefono={vistaEscolta} />

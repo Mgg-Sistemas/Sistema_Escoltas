@@ -14,12 +14,18 @@ export default function VistaTelefono({ accesos, nombre, alNavegar }) {
       </header>
       {accesos.length ? (
         <>
-          <p className="telefono-inicio__rotulo">¿Qué necesitas hacer?</p>
+          <p className="telefono-inicio__rotulo">¿Qué necesitas gestionar?</p>
           <nav aria-label="Pantallas de teléfono" className="telefono-inicio__pantallas">
-            {accesos.map(({ to, etiqueta, descripcion, icon: Icono = ShieldCheck }) => (
-              <Link key={to} to={to + (to.includes('?') ? '&' : '?') + 'telefono=1'} onClick={alNavegar}
-                className="telefono-inicio__pantalla">
-                <Icono className="telefono-inicio__icono" aria-hidden="true" strokeWidth={1.7} />
+            {accesos.map(({ to, etiqueta, descripcion, icon: Icono = ShieldCheck }, indice) => (
+              <Link
+                key={to}
+                to={to + (to.includes('?') ? '&' : '?') + 'telefono=1'}
+                onClick={alNavegar}
+                className={`telefono-inicio__pantalla ${indice === 0 ? 'primario' : ''}`}
+              >
+                <span className="telefono-inicio__icono-wrap" aria-hidden="true">
+                  <Icono className="telefono-inicio__icono" strokeWidth={1.8} />
+                </span>
                 <span>{etiqueta}</span>
                 {descripcion && <small>{descripcion}</small>}
               </Link>
@@ -28,7 +34,8 @@ export default function VistaTelefono({ accesos, nombre, alNavegar }) {
         </>
       ) : (
         <p className="telefono-inicio__aviso" role="status">
-          Tu rol todavía no tiene pantallas de teléfono asignadas. Consulta a un administrador.
+          📵 Tu rol todavía no tiene pantallas de teléfono asignadas. Consulta a un administrador en{' '}
+          <strong>Usuarios → Roles y Permisos</strong>.
         </p>
       )}
     </section>

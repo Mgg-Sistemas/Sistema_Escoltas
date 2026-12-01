@@ -1,10 +1,13 @@
-/* Equivalencias en píxeles de la pantalla GT, cuyo rem es de 14 px. */
+/* ============================================================
+   Golden Touch · Vistas de Teléfono (Sistema de Escoltas)
+   Botones y campos GRANDES para uso con una mano en teléfono.
+   ============================================================ */
 .telefono-inicio {
   width: 100%;
   max-width: 640px;
   min-width: 0;
   margin-inline: auto;
-  padding: 7px 10.5px 42px;
+  padding: 10px 12px 48px;
   font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
   font-size: 14px;
   line-height: 1.5;
@@ -15,36 +18,53 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 7px;
-  margin-bottom: 10.5px;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
 }
 
 .telefono-inicio__encabezado h1 {
   margin: 0;
-  font-size: 21px;
-  font-weight: 600;
+  font-size: 1.45rem;
+  font-weight: 700;
   letter-spacing: -0.01em;
+  color: var(--text);
 }
 
 .telefono-inicio__usuario {
   color: var(--text-muted);
-  font-size: 11.9px;
+  font-size: 0.85rem;
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 
 .telefono-inicio__rotulo {
-  margin: 7px 0 4.9px;
+  margin: 8px 0 6px;
   color: var(--text-muted);
-  font-size: 10.5px;
+  font-size: 0.75rem;
   font-weight: 700;
-  letter-spacing: .06em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
 .telefono-inicio__pantallas {
   display: grid;
-  gap: 10.5px;
-  margin: 5.6px 0 14px;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin: 6px 0 16px;
+}
+
+@media (min-width: 360px) {
+  .telefono-inicio__pantallas {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .telefono-inicio__pantalla.primario,
+  .telefono-inicio__pantalla:not(.primario):last-child:nth-child(even),
+  .telefono-inicio__pantalla:only-child {
+    grid-column: 1 / -1;
+  }
 }
 
 .telefono-inicio__pantalla {
@@ -52,38 +72,70 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3.5px;
+  gap: 6px;
   min-height: 118px;
-  padding: 14px 11.2px;
+  padding: 16px 12px;
   border: 2px solid var(--border-strong);
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--surface-3);
   color: var(--text);
   text-align: center;
   text-decoration: none;
-  font-size: 18.2px;
+  font-size: 1.12rem;
   font-weight: 700;
   overflow-wrap: anywhere;
   touch-action: manipulation;
+  box-shadow: var(--shadow-sm);
+  transition: transform 120ms ease, border-color 150ms ease, background 150ms ease;
 }
 
-.telefono-inicio__pantalla:hover { color: var(--text); }
-.telefono-inicio__pantalla:active { transform: scale(.98); }
-.telefono-inicio__icono { width: 32.2px; height: 32.2px; }
+.telefono-inicio__pantalla.primario {
+  border-color: var(--primary);
+  background: linear-gradient(135deg, rgba(255, 138, 0, 0.18) 0%, rgba(255, 213, 74, 0.05) 100%), var(--surface-2);
+  font-size: 1.22rem;
+}
+
+.telefono-inicio__pantalla:hover {
+  color: var(--text);
+  border-color: var(--primary-2);
+}
+
+.telefono-inicio__pantalla:active {
+  transform: scale(0.98);
+}
+
+.telefono-inicio__icono-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: rgba(255, 138, 0, 0.14);
+  border: 1px solid rgba(255, 138, 0, 0.3);
+  color: var(--primary-2);
+}
+
+.telefono-inicio__icono {
+  width: 28px;
+  height: 28px;
+}
 
 .telefono-inicio__pantalla small {
   color: var(--text-muted);
-  font-size: 11.9px;
+  font-size: 0.78rem;
   font-weight: 500;
+  line-height: 1.3;
 }
 
 .telefono-inicio__aviso {
-  margin-top: 10.5px;
-  padding: 9px 12px;
+  margin-top: 12px;
+  padding: 12px 14px;
   border: 1px solid var(--warning);
-  border-radius: 10px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--warning) 10%, var(--surface));
   color: var(--text);
-  font-size: 11.9px;
+  font-size: 0.88rem;
 }
 
 .telefono-barra {
@@ -93,16 +145,16 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-height: 56px;
-  padding: 5px 14px;
+  padding: 6px 12px;
   border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--bg-0) 88%, transparent);
+  background: color-mix(in srgb, var(--bg-0) 92%, transparent);
   backdrop-filter: blur(12px);
 }
 
 .telefono-previsualizacion {
-  width: min(390px, 100%);
+  width: min(400px, 100%);
   max-height: min(844px, calc(100dvh - 24px));
   display: flex;
   flex-direction: column;
@@ -117,4 +169,14 @@
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
+}
+
+/* Ergonomía táctil GT en pantallas de teléfono (< 768px) */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+    min-height: 44px;
+  }
 }
