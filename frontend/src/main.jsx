@@ -8,6 +8,13 @@ import { RealtimeProvider } from './context/RealtimeContext.jsx';
 import { aplicarTema } from './lib/preferencias.js';
 import './index.css';
 
+// Retirar el parámetro que agregaban las versiones anteriores al recargar.
+const urlInicial = new URL(window.location.href);
+if (urlInicial.searchParams.has('_v')) {
+  urlInicial.searchParams.delete('_v');
+  window.history.replaceState(window.history.state, '', urlInicial);
+}
+
 aplicarTema();
 
 // Inicializar paleta guardada de ESCOLTAS CONTROL 360

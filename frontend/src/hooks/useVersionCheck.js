@@ -52,21 +52,8 @@ export function useVersionCheck() {
     }
   }, [versionHorneada]);
 
-  const actualizarSistema = useCallback(async () => {
-    try {
-      // Limpiar caches del navegador para forzar la descarga de los nuevos bundles JS/CSS
-      if ('caches' in window) {
-        const claves = await caches.keys();
-        await Promise.all(claves.map((clave) => caches.delete(clave)));
-      }
-    } catch {
-      // Ignorar errores al vaciar caché
-    }
-
-    // Navegar con parámetro anti-caché y recargar la página completamente
-    const url = new URL(window.location.href);
-    url.searchParams.set('_v', Date.now().toString());
-    window.location.href = url.toString();
+  const actualizarSistema = useCallback(() => {
+    window.location.reload();
   }, []);
 
   useEffect(() => {

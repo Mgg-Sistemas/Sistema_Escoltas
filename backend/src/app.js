@@ -183,6 +183,7 @@ if (fs.existsSync(distFrontend)) {
   const indexHtmlPath = path.join(distFrontend, 'index.html');
 
   const enviarIndexHtml = (_req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
     try {
       const htmlOriginal = fs.readFileSync(indexHtmlPath, 'utf8');
       const scriptInyeccion = `<script>window.__APP_CONFIG__ = ${JSON.stringify({
