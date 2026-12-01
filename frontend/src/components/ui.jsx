@@ -92,7 +92,7 @@ export function Badge({ children, tone = 'gris', icon: Icon, className = '' }) {
   );
 }
 
-export function StatCard({ label, value, hint, icon: Icon, tone = 'brand', loading = false }) {
+export function StatCard({ label, value, hint, icon: Icon, tone = 'brand', loading = false, centrada = false }) {
   const tonos = {
     brand: 'bg-brand-950/60 text-brand-400 border border-brand-800/40',
     verde: 'bg-emerald-950/60 text-emerald-400 border border-emerald-800/40',
@@ -113,14 +113,14 @@ export function StatCard({ label, value, hint, icon: Icon, tone = 'brand', loadi
   }
 
   return (
-    <div className="rounded-2xl border border-[#333944] bg-[#23272e] p-5 shadow-card transition-shadow hover:shadow-md">
+    <div className={`rounded-2xl border border-[#333944] bg-[#23272e] p-5 shadow-card transition-shadow hover:shadow-md ${centrada ? 'flex flex-col items-center justify-center text-center' : ''}`}>
       {Icon && (
         <div className={`inline-flex h-10 w-10 items-center justify-center rounded-xl ${tonos[tone] || tonos.brand}`}>
           <Icon className="h-5 w-5" aria-hidden="true" />
         </div>
       )}
-      <p className="mt-4 text-sm font-medium text-[#9aa6b5]">{label}</p>
-      <p className="mt-1 text-2xl font-bold tracking-tight text-[#e7ecf3]">{value ?? '—'}</p>
+      <p className={`font-medium text-[#9aa6b5] ${centrada ? 'text-base' : 'mt-4 text-sm'}`}>{label}</p>
+      <p className={`font-bold tracking-tight text-[#e7ecf3] ${centrada ? 'mt-2 text-3xl' : 'mt-1 text-2xl'}`}>{value ?? '—'}</p>
       {hint && <p className="mt-1 text-xs text-[#6a7585]">{hint}</p>}
     </div>
   );

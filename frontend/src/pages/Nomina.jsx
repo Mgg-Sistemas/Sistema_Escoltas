@@ -857,11 +857,13 @@ export default function Nomina({ pestanaActiva }) {
             </Card>
 
             <StatCard
+              centrada
               label={equipoActual.id === 'todos' ? 'Integrantes en período' : 'Integrantes del equipo'}
               value={formatearNumero(detallesVisibles.length)}
               help={periodoActivo ? `Estado: ${periodoActivo.estado}` : 'Sin periodo'}
             />
             <StatCard
+              centrada
               label={equipoActual.id === 'todos' ? 'Total nómina' : 'Total del equipo'}
               value={formatearMoneda(totalVisibleNomina)}
               tone="brand"
