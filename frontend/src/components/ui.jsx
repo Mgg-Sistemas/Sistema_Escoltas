@@ -309,8 +309,8 @@ export function Modal({
 
   return (
     <div className="fixed inset-0 z-[70] flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={tituloModal}>
-      <div className="absolute inset-0 bg-slate-950/70 backdrop-blur-[2px]" onClick={cerrar} aria-hidden="true" />
-      <div className={`relative flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-[#333944] bg-[#23272e] text-[#e7ecf3] shadow-2xl animate-fade-in sm:rounded-2xl ${TAMANOS_MODAL[size] || TAMANOS_MODAL.md}`}>
+      <div className="absolute inset-0 bg-slate-950/75" onClick={cerrar} aria-hidden="true" />
+      <div className={`relative flex max-h-[calc(100dvh-env(safe-area-inset-top))] w-full min-h-0 flex-col overflow-hidden sm:max-h-[calc(100dvh-2rem)] rounded-t-2xl border border-[#333944] bg-[#23272e] text-[#e7ecf3] shadow-2xl animate-fade-in sm:rounded-2xl ${TAMANOS_MODAL[size] || TAMANOS_MODAL.md}`}>
         <header className="flex shrink-0 items-start justify-between gap-4 border-b border-[#333944] px-5 py-4 sm:px-6">
           <div className="min-w-0">
             {onBack && (
@@ -330,8 +330,8 @@ export function Modal({
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </header>
-        <div className="scrollbar-thin flex-1 overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
-        {footer && <footer className="shrink-0 border-t border-[#333944] bg-[#1c1f24] px-5 py-4 sm:px-6">{footer}</footer>}
+        <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">{children}</div>
+        {footer && <footer className="shrink-0 border-t border-[#333944] bg-[#1c1f24] px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6">{footer}</footer>}
       </div>
     </div>
   );

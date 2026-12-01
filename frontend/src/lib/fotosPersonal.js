@@ -24,7 +24,7 @@ export async function subirFotoPersonal(archivo, usuarioId) {
   return PREFIJO + ruta;
 }
 
-export function useFotoPersonal(referencia, archivo) {
+export function useEstadoFotoPersonal(referencia, archivo) {
   const [resuelta, setResuelta] = useState(null);
   useEffect(() => {
     if (archivo) {
@@ -36,12 +36,13 @@ export function useFotoPersonal(referencia, archivo) {
     let vigente = true;
     supabase.storage.from(BUCKET).createSignedUrl(referencia.slice(PREFIJO.length), 3600)
       .then(({ data }) => { if (vigente) setResuelta({ origen: referencia, url: data?.signedUrl }); })
-      .catch(() => {});
+      .catch(() => { if (vigente) setResuelta({ origen: referencia, url: null }); });
     return () => { vigente = false; };
   }, [referencia, archivo]);
 
   if (archivo || referencia?.startsWith(PREFIJO)) {
-    return resuelta?.origen === (archivo || referencia) ? resuelta.url : null;
+    const lista = resuelta?.origen === (archivo || referencia);
+    return { url: lista ? resuelta.url || null : null, cargando: !lista };
   }
-  return /^https?:\/\//i.test(referencia ?? '') ? referencia : null;
+  return { url: /^https?:\/\//i.test(referencia ?? '') ? referencia : null, cargando: false };
 }

@@ -1,7 +1,8 @@
 import React, { useRef } from 'react';
 import { Camera, ImagePlus } from 'lucide-react';
+import FotoConCarga from './FotoConCarga.jsx';
 import { Button } from './ui.jsx';
-import { useFotoPersonal, validarFoto } from '../lib/fotosPersonal.js';
+import { validarFoto } from '../lib/fotosPersonal.js';
 
 const FORMATOS = 'image/jpeg,image/png,image/webp,image/avif';
 
@@ -16,7 +17,6 @@ export default function SelectorFotoPersonal({
 }) {
   const galeria = useRef(null);
   const camara = useRef(null);
-  const preview = useFotoPersonal(referencia, archivo);
   const aceptar = (elegida) => {
     if (!elegida) return;
     const error = validarFoto(elegida);
@@ -40,7 +40,9 @@ export default function SelectorFotoPersonal({
         if (!disabled) aceptar(evento.dataTransfer.files?.[0]);
       }}>
       <legend className="px-2 text-sm font-semibold">{label}</legend>
-      {preview && <img src={preview} alt={`Vista previa de ${label}`} className={previewClassName} />}
+      {(archivo || referencia) && <FotoConCarga referencia={referencia} archivo={archivo} loading="eager"
+        alt={`Vista previa de ${label}`} className={previewClassName} claseImagen={previewClassName.includes('object-contain') ? 'object-contain' : 'object-cover'}
+        alternativa={<span className="p-2 text-xs">Foto no disponible</span>} />}
       <input ref={galeria} type="file" accept={FORMATOS} hidden onChange={seleccionar} />
       <input ref={camara} type="file" accept={FORMATOS} capture="environment" hidden onChange={seleccionar} />
       <div className="flex flex-wrap gap-2">

@@ -17,7 +17,7 @@ import {
 import { useAuth } from '../context/AuthContext.jsx';
 import { apiFetch } from '../lib/api.js';
 import { categoriaEquipo, listar, nombreCompleto, TABLAS } from '../lib/data.js';
-import { useFotoPersonal } from '../lib/fotosPersonal.js';
+import FotoConCarga from './FotoConCarga.jsx';
 import { supabase } from '../lib/supabase.js';
 import { calcularRotacion, CLAVE_ROTACION, fechaRotacion, leerRotacion, MAX_CICLO } from '../lib/rotacion.js';
 import { Button, Input, Select, useToast } from './ui.jsx';
@@ -67,27 +67,14 @@ function construirGruposDesdePersonal(equiposPersonal, activos, turnos, trabajo 
 }
 
 function MiniAvatar({ ficha }) {
-  const foto = useFotoPersonal(ficha.foto_url);
-  if (foto) {
-    return (
-      <img
-        src={foto}
-        alt=""
-        className="h-9 w-9 shrink-0 rounded-lg border border-slate-700 object-cover"
-        loading="lazy"
-      />
-    );
-  }
   const iniciales = nombreCompleto(ficha)
     .split(' ')
     .map((p) => p[0])
     .slice(0, 2)
     .join('');
-  return (
-    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#ff8a00]/90 text-[11px] font-black text-black">
-      {iniciales}
-    </span>
-  );
+  return <FotoConCarga referencia={ficha.foto_url} claseImagen="object-cover"
+    className="h-9 w-9 rounded-lg border border-slate-700 bg-slate-800 text-brand-400"
+    alternativa={<span className="grid h-full w-full place-items-center bg-[#ff8a00]/90 text-[11px] font-black text-black">{iniciales}</span>} />;
 }
 
 export default function MatrizRotacion({ acciones, alGuardar }) {
@@ -128,7 +115,7 @@ export default function MatrizRotacion({ acciones, alGuardar }) {
           onClick={() => setAbierto(false)}
         >
           <div
-            className="flex flex-col w-full max-w-[96vw] xl:max-w-[1440px] max-h-[92dvh] rounded-2xl border border-slate-700/80 bg-[#14171f] shadow-2xl overflow-hidden"
+            className="flex flex-col w-full max-w-[96vw] xl:max-w-[1440px] max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] rounded-2xl border border-slate-700/80 bg-[#14171f] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Cabecera del Modal con Volver atrás y X */}

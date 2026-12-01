@@ -1,3 +1,5 @@
+import MiCuenta from './MiCuenta.jsx';
+import FotoConCarga from './FotoConCarga.jsx';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import AccionesRapidas from './AccionesRapidas.jsx';
@@ -25,7 +27,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useRealtime } from '../context/RealtimeContext.jsx';
-import { Badge, Button, Input, Modal, buttonClasses, useToast } from './ui.jsx';
+import { Badge, Button } from './ui.jsx';
 import { iniciales } from '../lib/data.js';
 import { api, apiFetch } from '../lib/api.js';
 import { hoyVE, infoDiaBancario } from '../lib/calendarioBancario.js';
@@ -117,51 +119,16 @@ function EnlaceNav({ item, alNavegar, barra = false, soloIcono = false }) {
 }
 
 export default function Layout() {
-  const { user, profile, role, roleLabel, signOut, puede, recargarPerfil } = useAuth();
+  const { user, profile, role, roleLabel, signOut, puede } = useAuth();
   const { conectado, estado: estadoTiempoReal } = useRealtime();
   const location = useLocation();
   const navigate = useNavigate();
   const [drawerAbierto, setDrawerAbierto] = useState(false);
   const [menuPlegado, setMenuPlegado] = useState(false);
   const [cerrandoSesion, setCerrandoSesion] = useState(false);
-  const toastCuenta = useToast();
   const [cuentaAbierta, setCuentaAbierta] = useState(false);
-  const [telefonoCuenta, setTelefonoCuenta] = useState('');
-  const [guardandoCuenta, setGuardandoCuenta] = useState(false);
-  const abrirCuenta = () => {
-    setTelefonoCuenta(profile?.phone || '');
-    setCuentaAbierta(true);
-  };
-  const guardarTelefono = async () => {
-    if (guardandoCuenta) return;
-    setGuardandoCuenta(true);
-    try {
-      await apiFetch('/me', { method: 'PATCH', body: { telefono: telefonoCuenta } });
-      await recargarPerfil();
-      setCuentaAbierta(false);
-      toastCuenta.success('Teléfono actualizado');
-    } catch (error) {
-      toastCuenta.error('No se pudo actualizar el teléfono', error.message);
-    } finally {
-      setGuardandoCuenta(false);
-    }
-  };
-  const cuenta = (
-    <Modal open={cuentaAbierta} title="Mi cuenta" onClose={() => { if (!guardandoCuenta) setCuentaAbierta(false); }}
-      footer={<div className="flex flex-wrap justify-end gap-2">
-        {!guardandoCuenta && <Link to="/cambiar-clave" className={buttonClasses({ variant: 'outline' })}>Cambiar contraseña</Link>}
-        <Button onClick={guardarTelefono} loading={guardandoCuenta}
-          disabled={telefonoCuenta.trim() === (profile?.phone || '')}>Guardar teléfono</Button>
-      </div>}>
-      <dl className="space-y-3">
-        <div><dt className="text-sm text-slate-400">Nombre</dt><dd>{profile?.full_name || 'Sin registrar'}</dd></div>
-        <div><dt className="text-sm text-slate-400">Usuario</dt><dd>{profile?.usuario || 'Sin registrar'}</dd></div>
-        <div><dt className="text-sm text-slate-400">Rol</dt><dd>{roleLabel}</dd></div>
-      </dl>
-      <Input label="Teléfono de la cuenta" type="tel" value={telefonoCuenta} disabled={guardandoCuenta}
-        containerClassName="mt-4" onChange={(e) => setTelefonoCuenta(e.target.value)} />
-    </Modal>
-  );
+  const abrirCuenta = () => setCuentaAbierta(true);
+  const cuenta = cuentaAbierta && <MiCuenta onClose={() => setCuentaAbierta(false)} />;
   const [tasas, setTasas] = useState(null);
   const [modalTasasAbierto, setModalTasasAbierto] = useState(false);
   const [vistaMovilAbierta, setVistaMovilAbierta] = useState(false);
@@ -454,7 +421,8 @@ export default function Layout() {
                 <p className="text-xs text-[#9aa6b5]">{roleLabel}</p>
               </div>
               <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#2b3038] border border-[#ff8a00]/40 text-xs font-bold text-[#ff8a00]">
-                {iniciales(profile) || 'US'}
+                <FotoConCarga referencia={profile?.avatar_url} className="h-full w-full rounded-full"
+                  claseImagen="object-cover" alternativa={iniciales(profile) || 'US'} />
               </div>
               <Button size="sm" variant="ghost" onClick={abrirCuenta}>Mi cuenta</Button>
               <Button
@@ -555,7 +523,8 @@ export default function Layout() {
             <div className="border-t border-[#333944] p-4">
               <div className="mb-3 flex items-center gap-3">
                 <div className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#2b3038] border border-[#ff8a00]/50 text-sm font-bold text-[#ff8a00]">
-                  {iniciales(profile) || 'US'}
+                  <FotoConCarga referencia={profile?.avatar_url} className="h-full w-full rounded-full"
+                  claseImagen="object-cover" alternativa={iniciales(profile) || 'US'} />
                 </div>
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-[#e7ecf3]">{profile?.full_name || profile?.usuario || 'Usuario'}</p>

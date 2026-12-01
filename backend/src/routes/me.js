@@ -10,7 +10,7 @@ router.get(
   asyncHandler(async (req, res) => {
     const { data: perfil, error } = await supabase
       .from('profiles')
-      .select('id, full_name, email, role, active, avatar_url, phone, must_change_password, cambio_clave_at')
+      .select('id, usuario, full_name, email, role, active, avatar_url, phone, must_change_password, cambio_clave_at')
       .eq('id', req.user.id)
       .single();
 
@@ -42,15 +42,38 @@ router.get(
 );
 
 router.patch('/', asyncHandler(async (req, res) => {
-  const entrada = req.body?.telefono;
-  if (typeof entrada !== 'string') throw new ApiError(400, 'Indica un teléfono válido.');
-  const telefono = entrada.trim();
-  if (telefono && (!/^\+?[0-9 ()-]{7,20}$/.test(telefono) || telefono.replace(/\D/g, '').length < 7)) {
-    throw new ApiError(400, 'Indica un teléfono válido.');
+  const { nombre, usuario, telefono, avatar_url } = req.body ?? {};
+  const cambios = {};
+  for (const [campo, valor, etiqueta] of [['full_name', nombre, 'nombre'], ['usuario', usuario, 'usuario']]) {
+    if (valor === undefined) continue;
+    if (typeof valor !== 'string' || !valor.trim() || valor.trim().length > 120
+      || /[\p{Cc}]/u.test(valor)) throw new ApiError(400, `Indica un ${etiqueta} válido.`);
+    cambios[campo] = valor.trim();
   }
-  const { data, error } = await supabase.from('profiles').update({ phone: telefono || null })
-    .eq('id', req.user.id).select('phone').single();
-  if (error) throw mapSupabaseError(error, 'No se pudo guardar tu teléfono.');
+
+  if (telefono !== undefined) {
+    if (typeof telefono !== 'string') throw new ApiError(400, 'Indica un teléfono válido.');
+    const limpio = telefono.trim();
+    if (limpio && (!/^\+?[0-9 ()-]{7,20}$/.test(limpio) || limpio.replace(/\D/g, '').length < 7)) {
+      throw new ApiError(400, 'Indica un teléfono válido.');
+    }
+    cambios.phone = limpio || null;
+  }
+
+  if (avatar_url !== undefined) {
+    const prefijo = 'storage:fotos/' + req.user.id + '/';
+    if (avatar_url !== null && (typeof avatar_url !== 'string' || !avatar_url.startsWith(prefijo)
+      || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(jpg|png|webp|avif)$/i.test(avatar_url.slice(prefijo.length)))) {
+      throw new ApiError(400, 'Selecciona una foto de tu cuenta.');
+    }
+    cambios.avatar_url = avatar_url;
+  }
+  if (!Object.keys(cambios).length) throw new ApiError(400, 'Indica un dato para actualizar.');
+
+  const { data, error } = await supabase.from('profiles').update(cambios)
+    .eq('id', req.user.id).select('id,usuario,full_name,phone,avatar_url').single();
+  if (error?.code === '23505') throw new ApiError(409, 'Ese nombre de usuario ya está en uso.');
+  if (error) throw mapSupabaseError(error, 'No se pudo guardar tu perfil.');
   return ok(res, data);
 }));
 

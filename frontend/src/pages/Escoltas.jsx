@@ -1,3 +1,4 @@
+import FotoConCarga from '../components/FotoConCarga.jsx';
 import ReporteModulo from "../components/ReporteModulo.jsx";
 import { useAccionRapida } from '../hooks/useAccionRapida.js';
 import { useOutletContext } from 'react-router-dom';
@@ -12,6 +13,7 @@ import {
   Download,
   Eye,
   FileText,
+  LoaderCircle,
   Filter,
   IdCard,
   LayoutGrid,
@@ -37,7 +39,7 @@ import DocumentosIdentidad from '../components/DocumentosIdentidad.jsx';
 import CarnetPersonal from '../components/CarnetPersonal.jsx';
 import MatrizEquipos from '../components/MatrizEquipos.jsx';
 import SelectorFotoPersonal from '../components/SelectorFotoPersonal.jsx';
-import { subirFotoPersonal, useFotoPersonal } from '../lib/fotosPersonal.js';
+import { subirFotoPersonal, useEstadoFotoPersonal } from '../lib/fotosPersonal.js';
 import PapeleraModal from '../components/PapeleraModal.jsx';
 import {
   Badge,
@@ -89,18 +91,14 @@ const FORM_VACIO = {
 };
 
 function AvatarPersonal({ ficha }) {
-  const foto = useFotoPersonal(ficha.foto_url);
-  if (foto) return <img src={foto} alt="" className="h-10 w-10 shrink-0 rounded-xl border border-slate-700 object-cover" loading="lazy" />;
   const iniciales = nombreCompleto(ficha).split(' ').map((parte) => parte[0]).slice(0, 2).join('');
-  return (
-    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-400 text-xs font-bold text-black">
-      {iniciales}
-    </span>
-  );
+  return <FotoConCarga referencia={ficha.foto_url} claseImagen="object-cover"
+    className="h-10 w-10 rounded-xl border border-slate-700 bg-slate-800 text-brand-400"
+    alternativa={<span className="grid h-full w-full place-items-center bg-brand-400 text-xs font-bold text-black">{iniciales}</span>} />;
 }
 
 function FotoCedulaExpediente({ referencia, nombre }) {
-  const fotoCi = useFotoPersonal(referencia);
+  const { url: fotoCi, cargando } = useEstadoFotoPersonal(referencia);
   const [ampliada, setAmpliada] = useState(false);
 
   if (!referencia) return null;
@@ -119,11 +117,8 @@ function FotoCedulaExpediente({ referencia, nombre }) {
               className="group relative overflow-hidden rounded-lg border border-slate-700 bg-black/40 transition hover:border-[#ff8a00]"
               title="Haz clic para ampliar la cédula"
             >
-              <img
-                src={fotoCi}
-                alt={`Cédula de identidad de ${nombre}`}
-                className="max-h-44 w-auto object-contain"
-              />
+              <FotoConCarga referencia={fotoCi}
+                alt={`Cédula de identidad de ${nombre}`} className="h-40 w-52 max-w-full" claseImagen="object-contain" />
               <span className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 group-hover:opacity-100 transition text-xs font-bold text-white gap-1">
                 <Eye className="h-4 w-4" /> Ampliar
               </span>
@@ -134,7 +129,10 @@ function FotoCedulaExpediente({ referencia, nombre }) {
             </div>
           </>
         ) : (
-          <p className="text-xs text-slate-400">Cargando imagen de cédula…</p>
+          cargando ? <span className="grid h-40 w-52 max-w-full place-items-center text-brand-400" role="status">
+            <LoaderCircle className="h-6 w-6 motion-safe:animate-spin" aria-label="Cargando foto de cédula" />
+          </span>
+            : <p className="text-xs text-slate-400">No se pudo cargar la imagen de cédula.</p>
         )}
       </div>
       {ampliada && fotoCi && (
@@ -1016,7 +1014,7 @@ export default function Escoltas() {
             <DataTable
               columns={columnas}
               data={visibles}
-              loading={cargando}
+              loading={cargando && !personal.length}
               emptyTitle="No hay integrantes en esta sección"
               emptyDescription="Puedes cambiar de pestaña o registrar un nuevo integrante."
               emptyActionLabel={puedeEditar ? 'Registrar Personal' : undefined}
@@ -1260,11 +1258,6 @@ export default function Escoltas() {
         }
       >
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-700 p-3 sm:col-span-2">
-            {!editando && <p className="text-sm">Guarda al integrante para cargar sus documentos.</p>}
-            <Button variant="outline" size="sm" leftIcon={FileText} disabled={!editando || guardando}
-              onClick={() => setExpedienteDocumentos(editando)}>Documentos de identidad</Button>
-          </section>
           {/* Selector de Categoría Principal */}
           <div className="sm:col-span-2 rounded-xl border border-[#ff8a00]/30 bg-[#ff8a00]/10 p-3">
             <label className="block text-xs font-bold text-[#ff8a00] uppercase mb-1.5">
@@ -1340,7 +1333,7 @@ export default function Escoltas() {
               onClick={() => setModoAvanzado(true)}>Avanzado</Button>
           </div>
           <fieldset hidden={!modoAvanzado} className="sm:col-span-2">
-            <legend className="mb-3 text-sm font-semibold">Datos operativos y documentos</legend>
+            <legend className="mb-3 text-sm font-semibold">Datos operativos y de contacto</legend>
             <div className="grid gap-4 sm:grid-cols-2">
               <Select
                 label="Grado / Jerarquía"
@@ -1375,17 +1368,6 @@ export default function Escoltas() {
               <Input label="Vigencia del carnet" type="date" value={formulario.vigencia_carnet}
                 error={errores.vigencia_carnet} onChange={(e) => cambiarCampo('vigencia_carnet', e.target.value)}
                 help="Fecha de vencimiento que se verá en el carnet." />
-              <SelectorFotoPersonal
-                label="Foto del personal"
-                referencia={formulario.foto_url} archivo={archivoFoto} disabled={guardando}
-                onSeleccionar={setArchivoFoto} onError={(mensaje) => toast.error(mensaje)}
-              />
-              <SelectorFotoPersonal
-                label="Foto de Cédula (CI)"
-                previewClassName="h-24 w-36 rounded-xl object-contain bg-slate-950 border border-slate-700"
-                referencia={formulario.foto_ci_url} archivo={archivoFotoCi} disabled={guardando}
-                onSeleccionar={setArchivoFotoCi} onError={(mensaje) => toast.error(mensaje)}
-              />
               <Input
                 label="Dirección de Residencia" value={formulario.direccion} containerClassName="sm:col-span-2"
                 onChange={(e) => cambiarCampo('direccion', e.target.value)} placeholder="Ciudad, Urbanización o Sector"
@@ -1397,6 +1379,24 @@ export default function Escoltas() {
               />
             </div>
           </fieldset>
+          <section aria-label="Fotos y documentos" className="space-y-3 sm:col-span-2">
+            <h3 className="text-sm font-semibold">Fotos y documentos</h3>
+            <SelectorFotoPersonal
+              label="Foto del personal"
+              referencia={formulario.foto_url} archivo={archivoFoto} disabled={guardando}
+              onSeleccionar={setArchivoFoto} onError={(mensaje) => toast.error(mensaje)}
+            />
+            <SelectorFotoPersonal
+              label="Foto de Cédula (CI)"
+              previewClassName="h-24 w-36 rounded-xl object-contain bg-slate-950 border border-slate-700"
+              referencia={formulario.foto_ci_url} archivo={archivoFotoCi} disabled={guardando}
+              onSeleccionar={setArchivoFotoCi} onError={(mensaje) => toast.error(mensaje)}
+            />
+            <Button variant="outline" size="sm" leftIcon={FileText} loading={guardando}
+              onClick={() => editando ? setExpedienteDocumentos(editando) : guardar()}>
+              {editando ? 'Documentos de identidad' : 'Registrar y cargar documentos'}
+            </Button>
+          </section>
         </div>
       </Modal>
 

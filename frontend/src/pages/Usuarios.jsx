@@ -1,3 +1,4 @@
+import FotoConCarga from '../components/FotoConCarga.jsx';
 import MatrizRoles, { normalizarNiveles } from "../components/MatrizRoles.jsx";
 import ReporteModulo from "../components/ReporteModulo.jsx";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -401,14 +402,18 @@ export default function Usuarios() {
       encabezado: 'Usuario',
       clave: 'usuario',
       render: (fila) => (
-        <div>
-          <div className="font-semibold text-slate-100 flex items-center gap-1.5">
-            <span>{fila.full_name || fila.nombre_completo || fila.usuario || 'Sin nombre'}</span>
-            {fila.id === usuarioActual?.id && (
-              <span className="text-[10px] bg-brand-500/20 text-brand-400 font-bold px-1.5 py-0.2 rounded">TÚ</span>
-            )}
+        <div className="flex items-center gap-2.5">
+          <FotoConCarga referencia={fila.avatar_url} className="h-9 w-9 rounded-full bg-brand-500/15 text-brand-400"
+            claseImagen="object-cover" alternativa={(fila.full_name || fila.usuario || 'U').trim().slice(0, 1).toUpperCase()} />
+          <div className="min-w-0">
+            <div className="font-semibold text-slate-100 flex items-center gap-1.5">
+              <span>{fila.full_name || fila.nombre_completo || fila.usuario || 'Sin nombre'}</span>
+              {fila.id === usuarioActual?.id && (
+                <span className="text-[10px] bg-brand-500/20 text-brand-400 font-bold px-1.5 py-0.2 rounded">TÚ</span>
+              )}
+            </div>
+            <div className="text-xs text-slate-400 font-mono">@{fila.usuario || fila.username || 'usuario'}</div>
           </div>
-          <div className="text-xs text-slate-400 font-mono">@{fila.usuario || fila.username || 'usuario'}</div>
         </div>
       ),
     },

@@ -12,7 +12,8 @@ import {
 import { Button, useToast } from './ui.jsx';
 import './CarnetPersonal.css';
 import VistaPreviaPdf from './VistaPreviaPdf.jsx';
-import { useFotoPersonal } from '../lib/fotosPersonal.js';
+import { useEstadoFotoPersonal } from '../lib/fotosPersonal.js';
+import FotoConCarga from './FotoConCarga.jsx';
 import { formatearFecha, nombreCompleto } from '../lib/data.js';
 
 async function capturarCara(tarjeta, capturar, cara) {
@@ -24,7 +25,11 @@ async function capturarCara(tarjeta, capturar, cara) {
   document.body.appendChild(zona);
 
   try {
-    await Promise.all(Array.from(copia.querySelectorAll('img'), (imagen) => imagen.decode()));
+    await Promise.all(Array.from(copia.querySelectorAll('img'), async (imagen) => {
+      await imagen.decode();
+      imagen.classList.remove('opacity-0');
+    }));
+    copia.querySelectorAll('[aria-label="Cargando foto"]').forEach((icono) => icono.remove());
     return await capturar(copia, {
       scale: 300 * 54 / (25.4 * 320),
       useCORS: true,
@@ -40,7 +45,7 @@ async function capturarCara(tarjeta, capturar, cara) {
 export default function CarnetPersonal({ escolta, grado = 'Escolta Operativo', alCerrar }) {
   const [lado, setLado] = useState('frente'); // 'frente' | 'reverso'
   const carnetRef = useRef(null);
-  const foto = useFotoPersonal(escolta?.foto_url);
+  const { url: foto, cargando: cargandoFoto } = useEstadoFotoPersonal(escolta?.foto_url);
   const toast = useToast();
   const [documentoPdf, setDocumentoPdf] = useState(null);
   const [preparandoPdf, setPreparandoPdf] = useState(false);
@@ -81,7 +86,7 @@ export default function CarnetPersonal({ escolta, grado = 'Escolta Operativo', a
   }, [escolta.id, codigo]);
 
   const abrirPdf = async (modo) => {
-    if (preparandoPdf) return;
+    if (preparandoPdf || (modo === 'carnet' && cargandoFoto)) return;
     setPreparandoPdf(true);
     try {
       if (modo === 'carnet') {
@@ -191,7 +196,8 @@ export default function CarnetPersonal({ escolta, grado = 'Escolta Operativo', a
             <div className="carnet-frente">
               <div className="carnet-identificacion">
                 <div className="carnet-foto">
-                  {foto ? <img src={foto} alt="Foto del titular" /> : <User aria-label="Sin foto" />}
+                  <FotoConCarga referencia={foto} className="h-full w-full" loading="eager"
+                    alt="Foto del titular" alternativa={<User aria-label="Sin foto" />} />
                 </div>
                 <div className="carnet-codigos">
                   <div className="carnet-qr">
