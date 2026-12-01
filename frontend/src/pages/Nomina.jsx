@@ -32,8 +32,8 @@ import {
   X,
 } from 'lucide-react';
 import DataTable from '../components/DataTable.jsx';
+import SelectorPeriodoNomina from '../components/SelectorPeriodoNomina.jsx';
 import {
-  SelectorBuscable,
   Badge,
   Button,
   Card,
@@ -840,21 +840,8 @@ export default function Nomina({ pestanaActiva }) {
           {/* Selector de Periodo y Estadísticas */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-4">
             <Card className="p-4 lg:col-span-2">
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-2">
-                Periodo Activo
-              </label>
-              <div className="flex flex-col sm:flex-row items-center gap-3">
-                <SelectorBuscable nombre="periodos de nomina"
-                  value={periodoId}
-                  onChange={(e) => setPeriodoId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 font-bold focus:border-[#ff8a00]"
-                >
-                  {periodos.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.nombre} ({formatearFecha(p.fecha_inicio)} al {formatearFecha(p.fecha_fin)}) — [{p.estado.toUpperCase()}]
-                    </option>
-                  ))}
-                </SelectorBuscable>
+              <div className="space-y-3">
+                <SelectorPeriodoNomina label="Período activo" periodos={periodos} valor={periodoId} onChange={setPeriodoId} />
                 {periodoActivo?.estado === 'abierto' && puedeEditar && (
                   <Button
                     variant="outline"
@@ -961,11 +948,9 @@ export default function Nomina({ pestanaActiva }) {
             actions={<Button size="sm" leftIcon={Printer} onClick={verLoteRecibos}
               disabled={cargando || !detallesVisibles.length} loading={preparandoPdf}>Ver lote para imprimir</Button>}
           >
-            <Select label="Periodo de nómina" value={periodoId} containerClassName="mb-4 max-w-xl"
-              onChange={(evento) => setPeriodoId(evento.target.value)} disabled={cargando || !periodos.length}>
-              {!periodos.length && <option value="">Sin periodos registrados</option>}
-              {periodos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-            </Select>
+            <div className="mb-4 max-w-2xl">
+              <SelectorPeriodoNomina label="Período de nómina" periodos={periodos} valor={periodoId} onChange={setPeriodoId} />
+            </div>
             <DataTable
               columns={[
                 {
