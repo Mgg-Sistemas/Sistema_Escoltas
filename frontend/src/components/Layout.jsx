@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useRealtime } from '../context/RealtimeContext.jsx';
-import { Badge, Button } from './ui.jsx';
+import { Badge, Button, Modal, buttonClasses } from './ui.jsx';
 import { iniciales } from '../lib/data.js';
 import { api, apiFetch } from '../lib/api.js';
 import { hoyVE, infoDiaBancario } from '../lib/calendarioBancario.js';
@@ -123,6 +123,18 @@ export default function Layout() {
   const [drawerAbierto, setDrawerAbierto] = useState(false);
   const [menuPlegado, setMenuPlegado] = useState(false);
   const [cerrandoSesion, setCerrandoSesion] = useState(false);
+  const [cuentaAbierta, setCuentaAbierta] = useState(false);
+  const cuenta = (
+    <Modal open={cuentaAbierta} title="Mi cuenta" onClose={() => setCuentaAbierta(false)}
+      footer={<Link to="/cambiar-clave" className={buttonClasses({ variant: 'outline' })}
+        onClick={() => setCuentaAbierta(false)}>Cambiar contraseña</Link>}>
+      <dl className="space-y-3">
+        <div><dt className="text-sm text-slate-400">Nombre</dt><dd>{profile?.full_name || 'Sin registrar'}</dd></div>
+        <div><dt className="text-sm text-slate-400">Usuario</dt><dd>{profile?.usuario || 'Sin registrar'}</dd></div>
+        <div><dt className="text-sm text-slate-400">Rol</dt><dd>{roleLabel}</dd></div>
+      </dl>
+    </Modal>
+  );
   const [tasas, setTasas] = useState(null);
   const [modalTasasAbierto, setModalTasasAbierto] = useState(false);
   const [vistaMovilAbierta, setVistaMovilAbierta] = useState(false);
@@ -244,7 +256,9 @@ export default function Layout() {
     }
     return (
       <main className="mx-auto min-h-screen w-full max-w-2xl space-y-4 p-4">
-        <div className="flex items-center justify-between gap-3">
+        {cuenta}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Button size="sm" variant="ghost" onClick={() => setCuentaAbierta(true)}>Mi cuenta</Button>
           {!esInicio && (accesosTelefono.length > 1 || !soloTelefono) && (
             <Link className="inline-flex min-h-11 items-center rounded-xl border border-slate-700 px-3 text-sm font-semibold text-brand-400" to={soloTelefono ? '/?telefono=1' : '/'}>Volver al inicio</Link>
           )}
@@ -262,6 +276,7 @@ export default function Layout() {
 
   return (
     <div className="min-h-screen bg-[#1c1f24] text-[#e7ecf3]">
+      {cuenta}
       {/* Barra superior oscura carbón GT */}
       <header className={`sticky top-0 z-30 border-b border-[#333944] bg-[#23272e]/95 backdrop-blur shadow-sm ${esInicio ? "hidden md:block" : ""}`}>
         <div className="mx-auto flex h-16 max-w-[1600px] items-center gap-3 px-4 sm:px-6">
@@ -387,6 +402,7 @@ export default function Layout() {
               <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#2b3038] border border-[#ff8a00]/40 text-xs font-bold text-[#ff8a00]">
                 {iniciales(profile) || 'US'}
               </div>
+              <Button size="sm" variant="ghost" onClick={() => setCuentaAbierta(true)}>Mi cuenta</Button>
               <Button
                 variant="ghost"
                 size="sm"
@@ -492,6 +508,10 @@ export default function Layout() {
                   <p className="text-xs text-[#9aa6b5]">{roleLabel}</p>
                 </div>
               </div>
+              <Button variant="ghost" fullWidth onClick={() => {
+                setDrawerAbierto(false);
+                setCuentaAbierta(true);
+              }}>Mi cuenta</Button>
               <Button variant="outline" fullWidth onClick={cerrarSesion} loading={cerrandoSesion} leftIcon={LogOut}>
                 Cerrar sesión
               </Button>

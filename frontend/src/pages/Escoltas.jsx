@@ -55,7 +55,7 @@ import {
 } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { apiFetch } from '../lib/api.js';
-import { actualizar, categoriaEquipo, crear, eliminar, formatearFecha, listar, nombreCompleto, obtenerOCrearDestino, TABLAS } from '../lib/data.js';
+import { actualizar, categoriaEquipo, crear, eliminar, formatearFecha, hoyISO, listar, nombreCompleto, obtenerOCrearDestino, TABLAS } from '../lib/data.js';
 import { estadoLabel, estadoTone, OPCIONES_ESTADO_ESCOLTA } from '../lib/constants.js';
 
 // Categorías oficiales dentro de Personal de Seguridad
@@ -264,6 +264,7 @@ export default function Escoltas() {
   const [modoAvanzado, setModoAvanzado] = useState(false);
   const [modalAbierto, setModalAbierto] = useState(false);
   const [editando, setEditando] = useState(null);
+  const [renovacion, setRenovacion] = useState(null);
   const [expedienteDocumentos, setExpedienteDocumentos] = useState(null);
   const [perfilFicha, setPerfilFicha] = useState(null);
   const [modalPapelera, setModalPapelera] = useState(false);
@@ -469,6 +470,24 @@ export default function Escoltas() {
     if (guardandoCategoria) return;
     setNombreCategoria('');
     crearGrupo.cerrar();
+  };
+
+  const renovarCarnet = async () => {
+    if (!puedeEditar || guardando || !renovacion?.fecha || renovacion.fecha < hoyISO()) return;
+    setGuardando(true);
+    try {
+      const { ficha, fecha } = renovacion;
+      const notas = ((ficha.notas || '').replace(/\[VIGENCIA:[^\]]+\]/g, '').trim() + ` [VIGENCIA:${fecha}]`).trim();
+      await actualizar(TABLAS.escoltas, ficha.id, { notas });
+      setPerfilFicha({ ...ficha, notas, vigencia_carnet: fecha });
+      setRenovacion(null);
+      await cargar();
+      toast.success('Carnet renovado');
+    } catch (error) {
+      toast.error('No se pudo renovar el carnet', error.message);
+    } finally {
+      setGuardando(false);
+    }
   };
 
   const abrirEdicion = (escolta) => {
@@ -1103,10 +1122,16 @@ export default function Escoltas() {
             {/* Componente de Carnet Digital Integrado (Frente y Reverso sin hueco central, QR Real) */}
             <CarnetPersonal escolta={perfilFicha} grado={perfilFicha.cargo} />
             {puedeEditar && (
-              <Button variant="outline" onClick={() => {
-                setExpedienteDocumentos(perfilFicha);
-                setPerfilFicha(null);
-              }}>Documentos de identidad</Button>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" onClick={() => {
+                  setRenovacion({ ficha: perfilFicha, fecha: '' });
+                  setPerfilFicha(null);
+                }}>Renovar carnet</Button>
+                <Button variant="outline" onClick={() => {
+                  setExpedienteDocumentos(perfilFicha);
+                  setPerfilFicha(null);
+                }}>Documentos de identidad</Button>
+              </div>
             )}
 
             {/* Datos detallados de expediente */}
@@ -1160,6 +1185,17 @@ export default function Escoltas() {
           disabled={!nombreCategoria.trim()}>Crear grupo</Button>}>
         <Input label="Nombre del grupo" required value={nombreCategoria} maxLength={60}
           disabled={guardandoCategoria} onChange={(evento) => setNombreCategoria(evento.target.value)} />
+      </Modal>
+
+      <Modal open={Boolean(renovacion)} title="Renovar carnet" onClose={() => {
+        if (guardando) return;
+        setPerfilFicha(renovacion?.ficha ?? null);
+        setRenovacion(null);
+      }} footer={renovacion && <Button onClick={renovarCarnet} loading={guardando}
+        disabled={!renovacion.fecha || renovacion.fecha < hoyISO()}>Confirmar renovación</Button>}>
+        {renovacion && <Input label="Nueva fecha de vencimiento" type="date" min={hoyISO()} required
+          value={renovacion.fecha} disabled={guardando}
+          onChange={(e) => setRenovacion((prev) => ({ ...prev, fecha: e.target.value }))} />}
       </Modal>
 
       {expedienteDocumentos && (

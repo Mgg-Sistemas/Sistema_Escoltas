@@ -1,3 +1,4 @@
+import CalculadoraTasas from './CalculadoraTasas.jsx';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   CalendarDays,
@@ -210,7 +211,7 @@ export default function HistorialTasasModal({ open, onClose, tasasActivas, onTas
     <Modal
       open={open}
       onClose={onClose}
-      title={tab === 'tasas' ? 'Historial y Control de Tasas' : 'Calendario Bancario (SUDEBAN)'}
+      title={tab === 'calculadora' ? 'Calculadora y conversión' : tab === 'tasas' ? 'Historial y Control de Tasas' : 'Calendario Bancario (SUDEBAN)'}
       size="xl"
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2 w-full">
@@ -263,9 +264,11 @@ export default function HistorialTasasModal({ open, onClose, tasasActivas, onTas
               </span>
             )}
           </button>
+          <Button size="sm" variant={tab === 'calculadora' ? 'primary' : 'outline'}
+            aria-pressed={tab === 'calculadora'} onClick={() => setTab('calculadora')}>Calculadora</Button>
         </div>
 
-        {tab === 'calendario' ? (
+        {tab === 'calculadora' ? <CalculadoraTasas tasas={tasas} /> : tab === 'calendario' ? (
           <CalendarioBancarioView fechaHoy={tasas?.fecha || hoyVE()} />
         ) : (
           <div className="space-y-4">
