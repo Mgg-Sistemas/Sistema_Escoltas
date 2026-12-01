@@ -1,3 +1,4 @@
+import { reporteAuditoria } from '../reportes/fuentesReportes.js';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import ReporteModulo from "../components/ReporteModulo.jsx";
 import BotonRestablecerModulo from "../components/BotonRestablecerModulo.jsx";
@@ -14,7 +15,7 @@ import {
   ShieldCheck,
   User,
 } from 'lucide-react';
-import { Badge, Button, Card, HelpTip, Pagination, useToast } from '../components/ui.jsx';
+import { SelectorBuscable, Badge, Button, Card, HelpTip, Pagination, useToast } from '../components/ui.jsx';
 import { apiFetch } from '../lib/api.js';
 import { formatearFecha, TABLAS } from '../lib/data.js';
 
@@ -86,8 +87,7 @@ export default function Auditoria() {
 
   return (
     <div className="space-y-6">
-      <ReporteModulo titulo="Auditoría" archivo="auditoria" columnas={["Fecha","Módulo","Operación"]}
-        filas={filtrados.map((r) => [r.created_at, r.tabla, r.operacion])} deshabilitado={cargando} />
+      <ReporteModulo archivo="auditoria" cargarAmbitos={reporteAuditoria} />
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-800 pb-5">
         <div>
           <div className="flex items-center gap-2.5">
@@ -147,7 +147,7 @@ export default function Auditoria() {
 
           <div className="relative">
             <Database className="pointer-events-none absolute left-3 top-3 h-5 w-5 text-slate-400" aria-hidden="true" />
-            <select
+            <SelectorBuscable nombre="tabla de auditoria"
               value={filtroTabla}
               onChange={(e) => {
                 setFiltroTabla(e.target.value);
@@ -159,12 +159,12 @@ export default function Auditoria() {
               {tablasDisponibles.map((t) => (
                 <option key={t} value={t}>{t}</option>
               ))}
-            </select>
+            </SelectorBuscable>
           </div>
 
           <div className="relative">
             <Filter className="pointer-events-none absolute left-3 top-3 h-5 w-5 text-slate-400" aria-hidden="true" />
-            <select
+            <SelectorBuscable nombre="operacion de auditoria"
               value={filtroOperacion}
               onChange={(e) => {
                 setFiltroOperacion(e.target.value);
@@ -176,7 +176,7 @@ export default function Auditoria() {
               <option value="INSERT">INSERT (Creaciones)</option>
               <option value="UPDATE">UPDATE (Modificaciones)</option>
               <option value="DELETE">DELETE (Eliminaciones)</option>
-            </select>
+            </SelectorBuscable>
           </div>
         </div>
 

@@ -4,6 +4,8 @@ import { formatearFecha, nombreCompleto } from '../lib/data.js';
 import { apiFetch } from '../lib/api.js';
 import { Button, Input, Modal, Select, useToast } from './ui.jsx';
 import VistaPreviaPdf from './VistaPreviaPdf.jsx';
+import ExportarModuloModal from '../reportes/ExportarModuloModal.tsx';
+import { definirAmbito } from '../reportes/catalogoReportes.ts';
 
 const RUTA = '/escoltas/documentos-identidad';
 const FORMATOS = 'application/pdf,image/jpeg,image/png,image/webp,image/avif';
@@ -18,6 +20,18 @@ export default function DocumentosIdentidad({ ficha, puedeCrearCategoria, onClos
   const [nueva, setNueva] = useState(null);
   const [ocupado, setOcupado] = useState(false);
   const [previa, setPrevia] = useState(null);
+  const [reporte, setReporte] = useState(false);
+  const cargarReporte = React.useCallback(async (senal) => {
+    const filas = [];
+    for (const tipo of categorias) {
+      const documentos = await apiFetch(RUTA + '/' + ficha.id + '/' + tipo.id, { senal });
+      for (const archivo of documentos) {
+        filas.push([tipo.nombre, archivo.mime, archivo.id.startsWith('pdf-') ? 'PDF' : 'Foto', archivo.fecha, archivo.id]);
+      }
+    }
+    return [definirAmbito('documentos', 'Documentos de identidad · ' + nombreCompleto(ficha),
+      ['Categoría', 'Formato', 'Tipo de archivo', 'Fecha de carga', 'Archivo'], filas)];
+  }, [categorias, ficha]);
   const ruta = RUTA + '/' + ficha.id + '/' + categoria;
   const archivos = listado?.categoria === categoria ? listado.archivos : null;
 
@@ -140,6 +154,8 @@ export default function DocumentosIdentidad({ ficha, puedeCrearCategoria, onClos
   };
 
   if (previa?.bytes || previa?.pdf) return <VistaPreviaPdf documento={previa} onClose={() => setPrevia(null)} />;
+  if (reporte) return <ExportarModuloModal archivo="documentos-identidad" ambitos={[]} cargarAmbitos={cargarReporte} onClose={() => setReporte(false)} />;
+
   if (previa) return (
     <Modal open title="Vista previa de imagen" description={previa.archivo} size="xl" onClose={() => setPrevia(null)}
       footer={<div className="flex flex-wrap justify-end gap-2">
@@ -153,7 +169,8 @@ export default function DocumentosIdentidad({ ficha, puedeCrearCategoria, onClos
   );
 
   return (
-    <Modal open title="Documentos de identidad" size="lg" onClose={() => { if (!ocupado) onClose(); }}>
+    <Modal open title="Documentos de identidad" size="lg" onClose={() => { if (!ocupado) onClose(); }}
+      footer={<Button variant="outline" disabled={!categorias.length || ocupado} onClick={() => setReporte(true)}>Reporte</Button>}>
       <div className="space-y-4">
         <Button variant="outline" size="sm" disabled={ocupado} onClick={generarFicha}>Generar ficha de identificación</Button>
         <Select label="Categoría del documento" value={categoria} disabled={ocupado || !categorias.length}

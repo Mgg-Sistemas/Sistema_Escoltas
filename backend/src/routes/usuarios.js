@@ -6,7 +6,7 @@ import { resolverRolAsignable } from '../lib/roles.js';
 import { valorAjuste } from '../lib/ajustes.js';
 import { audit } from '../lib/audit.js';
 import { ApiError, mapSupabaseError } from '../lib/errors.js';
-import { asyncHandler, created, ok } from '../lib/http.js';
+import { asyncHandler, created, ok, rangoReporte } from '../lib/http.js';
 import { requireRole } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { esquemaUsuarioCrear, esquemaUsuarioActualizar } from '../schemas.js';
@@ -34,10 +34,13 @@ function correoInternoDesdeUsuario(usuario) {
 router.get(
   '/',
   asyncHandler(async (req, res) => {
-    const { data, error } = await supabase
+    const rango = rangoReporte(req.query);
+    let consulta = supabase
       .from('profiles')
       .select(SELECCION)
       .order('full_name', { ascending: true });
+    if (rango) consulta = consulta.order('id').range(...rango);
+    const { data, error } = await consulta;
 
     if (error) throw mapSupabaseError(error, 'No fue posible listar los usuarios.');
     return ok(res, data ?? []);

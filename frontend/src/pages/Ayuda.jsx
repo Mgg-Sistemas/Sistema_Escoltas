@@ -1,3 +1,4 @@
+import ReporteModulo from '../components/ReporteModulo.jsx';
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronDown, CircleHelp, Search } from 'lucide-react';
@@ -74,6 +75,9 @@ export default function Ayuda() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
+      <ReporteModulo titulo="Ayuda" archivo="ayuda" columnas={['Tema', 'Módulo', 'Destino', 'Pasos']}
+        filas={GUIA.filter(({ modulo }) => !modulo || puede(modulo))
+          .map(({ titulo, pasos, modulo, destino }) => [titulo, modulo, destino, pasos.join(' · ')])} />
       <header>
         <h1 className="text-2xl font-bold text-slate-100 sm:text-3xl">Manual de usuario</h1>
         <p className="mt-1 text-sm text-slate-300">Busca una tarea o tócala para ver los pasos.</p>

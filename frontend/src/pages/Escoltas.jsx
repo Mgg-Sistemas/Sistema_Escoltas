@@ -1,3 +1,4 @@
+import { reportePersonal } from '../reportes/fuentesReportes.js';
 import FotoConCarga from '../components/FotoConCarga.jsx';
 import ReporteModulo from "../components/ReporteModulo.jsx";
 import { useAccionRapida } from '../hooks/useAccionRapida.js';
@@ -42,6 +43,7 @@ import SelectorFotoPersonal from '../components/SelectorFotoPersonal.jsx';
 import { subirFotoPersonal, useEstadoFotoPersonal } from '../lib/fotosPersonal.js';
 import PapeleraModal from '../components/PapeleraModal.jsx';
 import {
+  SelectorBuscable,
   Badge,
   Button,
   Card,
@@ -136,18 +138,9 @@ function FotoCedulaExpediente({ referencia, nombre }) {
         )}
       </div>
       {ampliada && fotoCi && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4"
-          onClick={() => setAmpliada(false)}
-        >
-          <div className="relative max-w-2xl w-full rounded-2xl border border-slate-700 bg-[#14171c] p-3" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-2 px-1">
-              <span className="text-xs font-bold uppercase text-slate-200">Cédula de Identidad · {nombre}</span>
-              <Button size="sm" variant="outline" onClick={() => setAmpliada(false)}>Cerrar</Button>
-            </div>
-            <img src={fotoCi} alt={`Cédula de ${nombre}`} className="w-full max-h-[75vh] object-contain rounded-lg bg-black" />
-          </div>
-        </div>
+        <Modal open size="lg" title={`Cédula de identidad · ${nombre}`} onClose={() => setAmpliada(false)}>
+          <img src={fotoCi} alt={`Cédula de ${nombre}`} className="w-full max-h-[75dvh] object-contain rounded-lg bg-black" />
+        </Modal>
       )}
     </div>
   );
@@ -760,8 +753,7 @@ export default function Escoltas() {
 
   return (
     <div className="space-y-6">
-      <ReporteModulo titulo="Personal" archivo="personal" columnas={["Código","Grado","Nombre","Clasificación","Cédula","Dirección","Estado"]}
-        filas={filtrados.map((r) => [r.codigo, gradosPorId[r.grado_id] || '—', nombreCompleto(r), categorias.find(({ id }) => id === r.categoria)?.label || r.categoria, r.cedula || '—', r.direccion || '—', r.estado])} indicadores={[["Activos", filtrados.filter((r) => r.estado === "activo").length]]} deshabilitado={cargando} />
+      <ReporteModulo archivo="personal" cargarAmbitos={reportePersonal} />
       {/* Cabecera Principal con Identidad Corporativa */}
       <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-slate-800 pb-5">
         <div>
@@ -980,7 +972,7 @@ export default function Escoltas() {
           </div>
           <div className="relative">
             <Filter className="pointer-events-none absolute left-3 top-3 h-5 w-5 text-slate-400" aria-hidden="true" />
-            <select
+            <SelectorBuscable nombre="estados operativos"
               value={filtroEstado}
               onChange={(e) => setFiltroEstado(e.target.value)}
               className="block min-h-11 w-full appearance-none rounded-xl border border-slate-700 bg-slate-900/80 pl-10 pr-3 text-sm text-slate-100 focus:border-[#ff8a00] focus:outline-none focus:ring-2 focus:ring-[#ff8a00]/20"
@@ -989,7 +981,7 @@ export default function Escoltas() {
               {OPCIONES_ESTADO_ESCOLTA.map((opcion) => (
                 <option key={opcion.value} value={opcion.value}>{opcion.label}</option>
               ))}
-            </select>
+            </SelectorBuscable>
           </div>
         </div>
 

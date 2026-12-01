@@ -1,3 +1,4 @@
+import { reporteNomina } from '../reportes/fuentesReportes.js';
 import { fechaRotacion } from '../lib/rotacion.js';
 import { api } from '../lib/api.js';
 import VistaPreviaPdf from "../components/VistaPreviaPdf.jsx";
@@ -30,6 +31,7 @@ import {
 } from 'lucide-react';
 import DataTable from '../components/DataTable.jsx';
 import {
+  SelectorBuscable,
   Badge,
   Button,
   Card,
@@ -178,6 +180,7 @@ const FORM_PAGO = {
 };
 
 export default function Nomina({ pestanaActiva }) {
+  const cargarReporte = useMemo(() => reporteNomina(pestanaActiva === 'recibos'), [pestanaActiva]);
   const telefono = useOutletContext()?.telefono === true;
   const { role } = useAuth();
   const toast = useToast();
@@ -660,16 +663,7 @@ export default function Nomina({ pestanaActiva }) {
   return (
     <div className="space-y-6">
       <VistaPreviaPdf documento={documentoPdf} onClose={() => setDocumentoPdf(null)} />
-      <ReporteModulo
-        titulo={pestanaActiva === 'nomina' ? 'Nómina' : 'Recibos de nómina'}
-        archivo={pestanaActiva === 'nomina' ? 'nomina' : 'recibos-comprobantes'}
-        columnas={['Registro', 'Personal', 'Fecha', 'Monto', 'Estado']}
-        filas={pestanaActiva === 'nomina'
-          ? detallesDelPeriodo.map((r) => ['Nómina', nombreCompleto(escoltasPorId[r.escolta_id]), periodoActivo?.fecha_inicio, totalNomina(r), r.estado])
-          : detallesDelPeriodo.map((r) => ['Recibo de nómina', nombreCompleto(escoltasPorId[r.escolta_id]), r.created_at, totalNomina(r), r.estado])}
-        indicadores={pestanaActiva === 'nomina' ? [['Total neto', formatearMoneda(totalGeneralNomina)]] : []}
-        deshabilitado={cargando}
-      />
+      <ReporteModulo key={pestanaActiva} archivo="nomina" cargarAmbitos={cargarReporte} />
       {/* Cabecera Principal */}
       <header className="space-y-4 border-b border-slate-800 pb-5">
         <div>
@@ -794,7 +788,7 @@ export default function Nomina({ pestanaActiva }) {
                 Periodo Activo
               </label>
               <div className="flex flex-col sm:flex-row items-center gap-3">
-                <select
+                <SelectorBuscable nombre="periodos de nomina"
                   value={periodoId}
                   onChange={(e) => setPeriodoId(e.target.value)}
                   className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 font-bold focus:border-[#ff8a00]"
@@ -804,7 +798,7 @@ export default function Nomina({ pestanaActiva }) {
                       {p.nombre} ({formatearFecha(p.fecha_inicio)} al {formatearFecha(p.fecha_fin)}) — [{p.estado.toUpperCase()}]
                     </option>
                   ))}
-                </select>
+                </SelectorBuscable>
                 {periodoActivo?.estado === 'abierto' && puedeEditar && (
                   <Button
                     variant="outline"

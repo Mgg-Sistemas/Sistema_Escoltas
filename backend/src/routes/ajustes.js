@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { supabase } from '../lib/supabase.js';
 import { audit } from '../lib/audit.js';
 import { ApiError, mapSupabaseError } from '../lib/errors.js';
-import { asyncHandler, ok } from '../lib/http.js';
+import { asyncHandler, ok, rangoReporte } from '../lib/http.js';
 import { requireRole } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { esquemaAjustesActualizar } from '../schemas.js';
@@ -146,13 +146,15 @@ async function restablecerPersonalBase(actorId) {
 router.get(
   '/',
   asyncHandler(async (req, res) => {
+    const rango = rangoReporte(req.query);
     let consulta = supabase
       .from('ajustes_sistema')
-      .select('id,clave,valor,descripcion,categoria,tipo,publico,editable,updated_at')
+      .select(rango ? 'id,clave,categoria,tipo,publico,editable,updated_at' : 'id,clave,valor,descripcion,categoria,tipo,publico,editable,updated_at')
       .order('categoria', { ascending: true })
       .order('clave', { ascending: true });
 
-    if (req.user.role !== 'admin') consulta = consulta.eq('publico', true);
+    if (rango || req.user.role !== 'admin') consulta = consulta.eq('publico', true);
+    if (rango) consulta = consulta.order('id').range(...rango);
 
     const { data, error } = await consulta;
     if (error) throw mapSupabaseError(error, 'No fue posible consultar los ajustes.');

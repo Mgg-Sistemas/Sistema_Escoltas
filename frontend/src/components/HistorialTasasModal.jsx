@@ -12,11 +12,13 @@ import {
   Search,
   X,
 } from 'lucide-react';
-import { Button, Modal, useToast } from './ui.jsx';
+import { SelectorBuscable, Button, Modal, useToast } from './ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api } from '../lib/api.js';
 import { hoyVE, proximoDiaHabilBancario } from '../lib/calendarioBancario.js';
 import CalendarioBancarioView from './CalendarioBancarioView.jsx';
+import ExportarModuloModal from '../reportes/ExportarModuloModal.tsx';
+import { reporteTasas } from '../reportes/fuentesReportes.js';
 
 function fmtBs(n) {
   if (n == null || Number.isNaN(Number(n))) return '—';
@@ -94,6 +96,7 @@ export default function HistorialTasasModal({ open, onClose, tasasActivas, onTas
   const [cargando, setCargando] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [refrescando, setRefrescando] = useState(false);
+  const [reporte, setReporte] = useState(false);
 
   // Filtros de búsqueda por fecha y moneda
   const [filtros, setFiltros] = useState({ fecha: '', desde: '', hasta: '', moneda: '' });
@@ -107,7 +110,7 @@ export default function HistorialTasasModal({ open, onClose, tasasActivas, onTas
     if (open) {
       setTab(pestanaInicial);
       if (tasasActivas) setTasas(tasasActivas);
-    }
+    } else setReporte(false);
   }, [open, pestanaInicial, tasasActivas]);
 
   const cargarHistorial = useCallback(async () => {
@@ -213,6 +216,8 @@ export default function HistorialTasasModal({ open, onClose, tasasActivas, onTas
 
   const proximoHabil = proximoDiaHabilBancario(hoyVE());
 
+  if (open && reporte) return <ExportarModuloModal archivo="tasas" ambitos={[]} cargarAmbitos={reporteTasas} onClose={() => setReporte(false)} />;
+
   return (
     <Modal
       open={open}
@@ -224,6 +229,7 @@ export default function HistorialTasasModal({ open, onClose, tasasActivas, onTas
           <Button variant="outline" size="sm" onClick={onClose}>
             Cerrar
           </Button>
+          {tab === 'tasas' && <Button variant="outline" size="sm" onClick={() => setReporte(true)}>Reporte</Button>}
           {tab === 'tasas' && (
             <Button
               variant="primary"
@@ -388,7 +394,7 @@ export default function HistorialTasasModal({ open, onClose, tasasActivas, onTas
 
                   <div className="sm:col-span-3 space-y-1">
                     <label className="text-[11px] font-bold text-slate-300 block">Moneda</label>
-                    <select
+                    <SelectorBuscable nombre="monedas de la tasa"
                       value={mMoneda}
                       onChange={(e) => setMMoneda(e.target.value)}
                       className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-bold text-slate-100 focus:border-[#ff8a00] focus:outline-none"
@@ -396,7 +402,7 @@ export default function HistorialTasasModal({ open, onClose, tasasActivas, onTas
                       <option value="USD">USD (BCV)</option>
                       <option value="EUR">EUR (BCV)</option>
                       <option value="USDT">USDT (Binance P2P)</option>
-                    </select>
+                    </SelectorBuscable>
                   </div>
 
                   <div className="sm:col-span-3 space-y-1">
@@ -487,7 +493,7 @@ export default function HistorialTasasModal({ open, onClose, tasasActivas, onTas
                 <div className="flex items-end gap-1.5">
                   <div className="flex-1">
                     <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Moneda</label>
-                    <select
+                    <SelectorBuscable nombre="monedas del historial"
                       value={filtros.moneda}
                       onChange={(e) => setFiltros((f) => ({ ...f, moneda: e.target.value }))}
                       className="w-full rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 focus:border-[#ff8a00] focus:outline-none"
@@ -496,7 +502,7 @@ export default function HistorialTasasModal({ open, onClose, tasasActivas, onTas
                       <option value="USD">USD (BCV)</option>
                       <option value="EUR">EUR (BCV)</option>
                       <option value="USDT">USDT (Binance)</option>
-                    </select>
+                    </SelectorBuscable>
                   </div>
                   {(filtros.fecha || filtros.desde || filtros.hasta || filtros.moneda) && (
                     <button

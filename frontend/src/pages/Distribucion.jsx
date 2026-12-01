@@ -13,6 +13,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import {
+  SelectorBuscable,
   Badge,
   Button,
   Card,
@@ -257,7 +258,7 @@ export default function Distribucion({ alCambiarReporte }) {
 
 
   const selectorEstado = (asignacion) => (
-    <select
+    <SelectorBuscable nombre="estado de la asignacion"
       value={asignacion.estado || 'activo'}
       onChange={(evento) => cambiarEstado(asignacion, evento.target.value)}
       aria-label={`Estado de la asignación de ${nombreCompleto(mapas.escoltas[asignacion.escolta_id])}`}
@@ -266,7 +267,7 @@ export default function Distribucion({ alCambiarReporte }) {
       {OPCIONES_ESTADO_ASIGNACION.map((opcion) => (
         <option key={opcion.value} value={opcion.value}>{opcion.label}</option>
       ))}
-    </select>
+    </SelectorBuscable>
   );
 
   useEffect(() => {
@@ -342,7 +343,7 @@ export default function Distribucion({ alCambiarReporte }) {
           </div>
           <div className="relative">
             <UserRound className="pointer-events-none absolute left-3 top-3 h-5 w-5 text-slate-400" aria-hidden="true" />
-            <select
+            <SelectorBuscable nombre="escoltas"
               value={filtroEscolta}
               onChange={(evento) => setFiltroEscolta(evento.target.value)}
               aria-label="Filtrar por escolta"
@@ -352,11 +353,11 @@ export default function Distribucion({ alCambiarReporte }) {
               {escoltas.map((escolta) => (
                 <option key={escolta.id} value={escolta.id}>{nombreCompleto(escolta)}</option>
               ))}
-            </select>
+            </SelectorBuscable>
           </div>
           <div className="relative">
             <Filter className="pointer-events-none absolute left-3 top-3 h-5 w-5 text-slate-400" aria-hidden="true" />
-            <select
+            <SelectorBuscable nombre="estados"
               value={filtroEstado}
               onChange={(evento) => setFiltroEstado(evento.target.value)}
               aria-label="Filtrar por estado"
@@ -366,7 +367,7 @@ export default function Distribucion({ alCambiarReporte }) {
               {OPCIONES_ESTADO_ASIGNACION.map((opcion) => (
                 <option key={opcion.value} value={opcion.value}>{opcion.label}</option>
               ))}
-            </select>
+            </SelectorBuscable>
           </div>
         </div>
       </Card>

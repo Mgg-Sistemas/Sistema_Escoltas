@@ -1,5 +1,7 @@
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import React, { useEffect, useMemo, useState } from 'react';
+import ReporteModulo from './ReporteModulo.jsx';
+import { definirAmbito } from '../reportes/catalogoReportes.ts';
 import {
   ArrowLeft,
   ArrowRightLeft,
@@ -20,7 +22,7 @@ import { categoriaEquipo, listar, nombreCompleto, TABLAS } from '../lib/data.js'
 import FotoConCarga from './FotoConCarga.jsx';
 import { supabase } from '../lib/supabase.js';
 import { calcularRotacion, CLAVE_ROTACION, fechaRotacion, leerRotacion, MAX_CICLO } from '../lib/rotacion.js';
-import { Button, Input, Select, useToast } from './ui.jsx';
+import { SelectorBuscable, Button, Input, Select, useToast } from './ui.jsx';
 
 const fechaLocal = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Caracas' }).format(new Date());
 const planInicial = () => ({ trabajo: 21, descanso: 7, inicio: fechaLocal(), grupos: [], minimos: {} });
@@ -396,6 +398,16 @@ function EditorRotacion({ alGuardar, onCerrar }) {
     : columnas;
 
   const nombreTurnoPorId = Object.fromEntries(turnos.map((t) => [t.id, t.nombre]));
+  const ambitosCobertura = vistaEditor === 'cobertura' && permisosListos && dias.length && grupos.length ? [
+    definirAmbito('rotacion-grupos', 'Rotación · Equipos por día', ['Fecha', 'Equipo', 'Turno', 'Estado', 'Presencias'],
+      dias.flatMap(({ fecha, estados }) => estados.map(({ libre, presentes }, i) => [
+        fecha, grupos[i].nombre, nombreTurnoPorId[grupos[i].turno], libre ? 'Libre' : 'Trabaja', presentes,
+      ])), 'Proyección del ciclo mostrado. Cada presencia corresponde a una persona en un día.'),
+    definirAmbito('rotacion-turnos', 'Rotación · Cobertura por turno', ['Fecha', 'Turno', 'Cobertura', 'Presencias', 'Mínimos', 'Faltantes'],
+      dias.flatMap(({ fecha, turnos }) => turnos.map(({ id, presentes, minimo }) => [
+        fecha, nombreTurnoPorId[id], presentes >= minimo ? 'Cubierto' : 'Faltante', presentes, minimo, Math.max(0, minimo - presentes),
+      ])), 'Proyección del ciclo mostrado. Las métricas se acumulan por turno y día.'),
+  ] : null;
 
   return (
     <fieldset disabled={estado === 'guardando'} className="min-w-0 space-y-5">
@@ -755,7 +767,7 @@ function EditorRotacion({ alGuardar, onCerrar }) {
                           </div>
 
                           <div className="mt-2 flex items-center justify-end border-t border-slate-800/80 pt-2">
-                            <select
+                            <SelectorBuscable nombre="equipos de rotacion"
                               aria-label={`Mover a ${nombreCompleto(persona)}`}
                               value={grupo.id}
                               onChange={(e) => mover(persona.id, e.target.value)}
@@ -767,7 +779,7 @@ function EditorRotacion({ alGuardar, onCerrar }) {
                                   {g.nombre || 'Grupo sin nombre'}
                                 </option>
                               ))}
-                            </select>
+                            </SelectorBuscable>
                           </div>
                         </div>
                       );
@@ -790,7 +802,10 @@ function EditorRotacion({ alGuardar, onCerrar }) {
 
       {vistaEditor === 'cobertura' && (
         <section className="space-y-3" aria-label="Cobertura diaria">
-          <h3 className="text-base font-bold">Cobertura diaria</h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-base font-bold">Cobertura diaria</h3>
+            {ambitosCobertura && <ReporteModulo archivo="rotacion" ambitos={ambitosCobertura} />}
+          </div>
           {!permisosListos || !dias.length || !grupos.length ? (
             <p role="status" className="text-sm">{permisosDelRango?.error
               ? 'No se pudieron consultar los permisos del ciclo.'

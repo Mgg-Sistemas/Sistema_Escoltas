@@ -4,6 +4,13 @@ import { ApiError } from './errors.js';
 export const asyncHandler = (controlador) => (req, res, next) =>
   Promise.resolve(controlador(req, res, next)).catch(next);
 
+export function rangoReporte(query) {
+  if (query.reporte !== '1') return null;
+  const inicio = Math.max(0, Number.parseInt(query.offset, 10) || 0);
+  const cantidad = Math.min(500, Math.max(1, Number.parseInt(query.limit, 10) || 200));
+  return [inicio, inicio + cantidad - 1];
+}
+
 export function ok(res, data, count) {
   const cuerpo = { ok: true, data };
   if (count !== undefined) cuerpo.count = count;

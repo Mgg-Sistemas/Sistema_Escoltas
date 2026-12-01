@@ -1,5 +1,6 @@
+import { reporteOperacion } from '../reportes/fuentesReportes.js';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useLocation, useOutletContext, useSearchParams } from 'react-router-dom';
 import BotonRestablecerModulo from '../components/BotonRestablecerModulo.jsx';
 import MatrizRotacion from '../components/MatrizRotacion.jsx';
@@ -8,8 +9,6 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { listar } from '../lib/data.js';
 import { CLAVE_ROTACION, leerRotacion } from '../lib/rotacion.js';
 import Permisos from './Permisos.jsx';
-
-const CARGANDO = { cargando: true, filas: [] };
 
 export function RedirigirOperacion({ vista }) {
   const { search, hash } = useLocation();
@@ -23,13 +22,13 @@ export default function DescansosYPermisos() {
   const { seccionesDescansos = [] } = useOutletContext() || {};
   const { role } = useAuth();
   const [parametros] = useSearchParams();
-  const [permisos, setReportePermisos] = useState(CARGANDO);
   const [revisionRotacion, setRevisionRotacion] = useState(0);
   const [rotacion, setRotacion] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const verPermisos = seccionesDescansos.includes('permisos');
   const verTurnos = seccionesDescansos.includes('distribucion');
 
+  const cargarReporte = useMemo(() => reporteOperacion(verPermisos, verTurnos), [verPermisos, verTurnos]);
   useEffect(() => {
     if (role !== 'admin' || (!verPermisos && !verTurnos)) return;
     let vigente = true;
@@ -79,14 +78,9 @@ export default function DescansosYPermisos() {
           })}
         </nav>
       )}
-      {!mostrarSolicitudes && <MatrizRotacion key={`rot-${refreshKey}`} alGuardar={setRotacion} acciones={verPermisos && (
-        <ReporteModulo titulo="Descansos y permisos" archivo="descansos-y-permisos"
-          columnas={['Registro', 'Personal', 'Tipo / Asignado a', 'Turno', 'Inicio', 'Fin', 'Estado']}
-          filas={permisos.filas}
-          deshabilitado={permisos.cargando} />
-      )} />}
-      {verPermisos && <Permisos key={`perm-${refreshKey}`} mostrarSolicitudes={mostrarSolicitudes}
-        alCambiarReporte={setReportePermisos} rotacion={planActivo} />}
+      <ReporteModulo archivo="descansos-y-permisos" cargarAmbitos={cargarReporte} />
+      {!mostrarSolicitudes && <MatrizRotacion key={`rot-${refreshKey}`} alGuardar={setRotacion} />}
+      {verPermisos && <Permisos key={`perm-${refreshKey}`} mostrarSolicitudes={mostrarSolicitudes} rotacion={planActivo} />}
     </section>
   );
 }

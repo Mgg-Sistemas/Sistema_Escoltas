@@ -1,0 +1,225 @@
+import { supabase } from '../lib/supabase.js';
+import { apiFetch } from '../lib/api.js';
+import { categoriaEquipo, nombreCompleto, TABLAS, totalNomina } from '../lib/data.js';
+import { estadoLabel, ROLES_LABELS } from '../lib/constants.js';
+import { definirAmbito } from './catalogoReportes.ts';
+import { hoyReporte } from './reporteModuloMoldeable.ts';
+
+const cantidad = (v) => v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v);
+const nombre = (fila) => fila ? nombreCompleto(fila) : null;
+const etiqueta = (fila) => fila?.estado ? estadoLabel(fila.estado) : null;
+const activo = (v) => v === true ? 'Activo' : v === false ? 'Inactivo' : null;
+
+async function paginas(solicitar, senal, tamano = 500) {
+  const filas = [];
+  for (let offset = 0; ; offset += tamano) {
+    senal.throwIfAborted();
+    const pagina = await solicitar(offset, tamano);
+    senal.throwIfAborted();
+    filas.push(...pagina);
+    if (pagina.length < tamano) return filas;
+  }
+}
+
+function leer(tabla, select, senal, filtro = (query) => query) {
+  return paginas(async (offset, tamano) => {
+    const { data, error } = await filtro(supabase.from(tabla).select(select))
+      .order('id').range(offset, offset + tamano - 1).abortSignal(senal);
+    if (error) throw new Error('No se pudo consultar ' + tabla + ': ' + error.message);
+    return data ?? [];
+  }, senal);
+}
+
+const leerAPI = (ruta, senal) => paginas(
+  (offset, limit) => apiFetch(`${ruta}?reporte=1&offset=${offset}&limit=${limit}`, { senal }),
+  senal, 200,
+);
+
+export async function reportePersonal(senal) {
+  const hoy = hoyReporte();
+  const [fichas, categorias, permisos] = await Promise.all([
+    leer(TABLAS.escoltas, 'id,codigo,nombres,apellidos,cedula,direccion,estado,fecha_ingreso,notas,grados(nombre)', senal),
+    apiFetch('/escoltas/categorias', { senal }),
+    leer(TABLAS.permisos, 'id,escolta_id,tipos_permiso!inner(nombre)', senal, (q) => q
+      .eq('estado', 'aprobado').ilike('tipos_permiso.nombre', 'vacaciones')
+      .lte('fecha_inicio', hoy).gte('fecha_fin', hoy)),
+  ]);
+  const deVacaciones = new Set(permisos.map((p) => p.escolta_id));
+  const equipos = new Map([['escolta', 'LANCERO'], ['seguridad', 'KAIBIL'], ['chofer', 'PACHACUTE']]);
+  categorias.forEach(({ id, label }) => equipos.set(id, label));
+  const integrantes = fichas.filter((r) => !r.notas?.includes('[PAPELERA:true]'));
+  const equipo = (r) => equipos.get(categoriaEquipo(r)) ?? categoriaEquipo(r);
+  return [definirAmbito('personal', 'Personal operativo',
+    ['Código', 'Grado', 'Nombre', 'Clasificación', 'Cédula', 'Dirección', 'Estado', 'Ingreso'],
+    integrantes.map((r) => [
+      r.codigo, r.grados?.nombre, nombre(r), equipo(r),
+      r.cedula, r.direccion, r.estado === 'activo' && deVacaciones.has(r.id) ? estadoLabel('vacaciones') : etiqueta(r), r.fecha_ingreso,
+    ])),
+  definirAmbito('carnets', 'Vigencia de carnets', ['Nombre', 'Código', 'Clasificación', 'Vencimiento', 'Estado'],
+    integrantes.map((r) => {
+      const fecha = r.notas?.match(/\[VIGENCIA:(\d{4}-\d{2}-\d{2})\]/)?.[1];
+      return [nombre(r), r.codigo, equipo(r), fecha, fecha ? fecha < hoy ? 'Vencido' : 'Vigente' : 'Sin vigencia registrada'];
+    }))];
+}
+
+export function reporteOperacion(verPermisos, verTurnos) {
+  return async (senal) => {
+    const resultado = [];
+    if (verPermisos) {
+      const filas = await leer(TABLAS.permisos, 'id,fecha_inicio,fecha_fin,estado,motivo,escoltas(nombres,apellidos),tipos_permiso(nombre)', senal);
+      resultado.push(definirAmbito('descansos-y-permisos', 'Solicitudes de permiso',
+        ['Personal', 'Tipo', 'Inicio', 'Fin', 'Estado', 'Motivo'],
+        filas.map((r) => [nombre(r.escoltas), r.tipos_permiso?.nombre, r.fecha_inicio, r.fecha_fin, etiqueta(r), r.motivo])));
+    }
+    if (verTurnos) {
+      const filas = await leer(TABLAS.asignaciones, 'id,fecha_inicio,fecha_fin,estado,escoltas(nombres,apellidos),clientes(nombre),turnos(nombre)', senal);
+      resultado.push(definirAmbito('turnos-distribucion', 'Asignaciones y turnos',
+        ['Personal', 'Destino', 'Turno', 'Inicio', 'Fin', 'Estado'],
+        filas.map((r) => [nombre(r.escoltas), r.clientes?.nombre, r.turnos?.nombre, r.fecha_inicio, r.fecha_fin, etiqueta(r)])));
+      const asistencia = await leer(TABLAS.asistencias, 'id,fecha,estado,horas,check_in,check_out,escoltas(nombres,apellidos)', senal);
+      resultado.push(definirAmbito('asistencias', 'Asistencias', ['Personal', 'Fecha', 'Estado', 'Horas', 'Entrada', 'Salida'],
+        asistencia.map((r) => [nombre(r.escoltas), r.fecha, etiqueta(r), cantidad(r.horas), r.check_in, r.check_out])));
+    }
+    return resultado;
+  };
+}
+
+export function reporteNomina(recibos) {
+  return async (senal) => {
+    const [detalles, pagos] = await Promise.all([
+      leer(TABLAS.detallesNomina, 'id,escolta_id,periodo_id,estado,sueldo_base,bonos,horas_extras,descuentos,pagado_at,escoltas(nombres,apellidos),periodos_nomina(nombre,fecha_inicio)', senal),
+      leer(TABLAS.pagos, 'id,fecha_pago,metodo,estado,monto,escoltas(nombres,apellidos),periodos_nomina(nombre)', senal),
+    ]);
+    const porPeriodo = (r) => r.periodos_nomina?.nombre;
+    const nomina = definirAmbito('nomina', 'Nómina',
+      ['Personal', 'Período', 'Inicio del período', 'Estado', 'Neto USD', 'Sueldo base USD', 'Bonos USD', 'Horas extras USD', 'Deducciones USD'],
+      detalles.map((r) => [nombre(r.escoltas), porPeriodo(r), r.periodos_nomina?.fecha_inicio, etiqueta(r),
+        totalNomina(r), cantidad(r.sueldo_base), cantidad(r.bonos), cantidad(r.horas_extras), cantidad(r.descuentos)]));
+    const comprobantes = definirAmbito('recibos-comprobantes', 'Recibos de nómina',
+      ['Personal', 'Período', 'Fecha de pago', 'Estado', 'Neto USD'],
+      detalles.filter((r) => r.estado === 'pagado').map((r) => [nombre(r.escoltas), porPeriodo(r), r.pagado_at, etiqueta(r), totalNomina(r)]));
+    const desembolsos = definirAmbito('pagos', 'Pagos registrados',
+      ['Personal', 'Período', 'Fecha de pago', 'Método', 'Estado', 'Moneda', 'Monto'],
+      pagos.map((r) => [nombre(r.escoltas), porPeriodo(r), r.fecha_pago, r.metodo, etiqueta(r), 'USD', cantidad(r.monto)]));
+    return recibos ? [comprobantes, desembolsos, nomina] : [nomina, comprobantes, desembolsos];
+  };
+}
+
+export function reporteRrhh(soloPersonal) {
+  return async (senal) => {
+    const fichas = await leerAPI('/rrhh/personal', senal);
+    const personal = definirAmbito('fichas-administrativas', 'Fichas administrativas',
+      ['Ficha', 'Nombre', 'Cargo', 'Empresa', 'Estado', 'Ingreso'],
+      fichas.map((r) => [r.ficha_nro, [r.nombre, r.apellido].filter(Boolean).join(' '), r.cargo, r.empresa, activo(r.activo), r.fecha_ingreso]));
+    if (soloPersonal) return [personal];
+    const anticipos = await leerAPI('/rrhh/anticipos', senal);
+    const personas = new Map(fichas.map((r) => [r.id, r]));
+    const prestamos = definirAmbito('anticipos-prestamos', 'Préstamos y anticipos',
+      ['Personal', 'Tipo', 'Moneda', 'Otorgado', 'Cuotas', 'Saldo', 'Estado', 'Fecha'],
+      anticipos.map((r) => {
+        const p = r.personal ?? personas.get(r.personal_id);
+        return [[p?.nombre, p?.apellido].filter(Boolean).join(' '), r.tipo, r.moneda, cantidad(r.monto_total),
+          cantidad(r.cuotas), cantidad(r.saldo_pendiente), etiqueta(r), r.created_at];
+      }));
+    return [prestamos, personal];
+  };
+}
+
+export async function reporteAuditoria(senal) {
+  const filas = await paginas((offset, limit) => apiFetch(`/auditoria?offset=${offset}&limit=${limit}`, { senal }), senal);
+  return [definirAmbito('auditoria', 'Auditoría', ['Fecha', 'Módulo', 'Operación', 'Usuario', 'Registro'],
+    filas.map((r) => [r.created_at, r.tabla, r.operacion, r.profiles?.full_name ?? r.usuario_id, r.registro_id]))];
+}
+
+export async function reporteUsuarios(senal) {
+  const [usuarios, roles, autorizados] = await Promise.all([
+    leerAPI('/usuarios', senal), apiFetch('/roles', { senal }), leerAPI('/roles/autorizados', senal),
+  ]);
+  const nombreRol = (r) => ROLES_LABELS[r] ?? r;
+  return [
+    definirAmbito('usuarios', 'Usuarios', ['Usuario', 'Nombre', 'Rol', 'Estado', 'Alta'],
+      usuarios.map((r) => [r.usuario, r.full_name, nombreRol(r.role), activo(r.active), r.created_at])),
+    definirAmbito('roles', 'Permisos por rol', ['Rol', 'Módulo', 'Lectura', 'Escritura', 'Acceso total'],
+      (roles?.matriz ?? []).flatMap((r) => Object.entries(r.permisos ?? {}).map(([modulo, p]) =>
+        [nombreRol(r.role), modulo, p.lectura ? 'Sí' : 'No', p.escritura ? 'Sí' : 'No', p.full ? 'Sí' : 'No']))),
+    definirAmbito('autorizaciones', 'Usuarios autorizados', ['Usuario', 'Módulo', 'Acción', 'Estado', 'Fecha'],
+      (autorizados ?? []).map((r) => [r.usuario?.usuario ?? r.usuario_id, r.modulo, r.accion, activo(r.activo), r.created_at])),
+  ];
+}
+
+const fuenteTasaLabel = (f) => {
+  switch (String(f || '').toLowerCase()) {
+    case 'manual': return 'Manual (Gobierna API)';
+    case 'bcv': return 'BCV (API)';
+    case 'binance_p2p':
+    case 'binance': return 'Binance P2P (API)';
+    default: return f || 'API';
+  }
+};
+
+export async function reporteTasas(senal) {
+  const tasas = await apiFetch('/tasas/historial', { senal });
+  return [definirAmbito('tasas', 'Historial de tasas bancarias', ['Moneda', 'Fecha', 'Fuente', 'Estado', 'Tasa', 'Motivo'],
+    tasas.map((r) => [
+      r.moneda,
+      r.fecha,
+      fuenteTasaLabel(r.fuente),
+      r.esBancario ? (r.esFeriado ? 'Feriado bancario' : 'Fin de semana (no hábil)') : 'Día hábil',
+      cantidad(r.tasa),
+      r.motivoBancario,
+    ]),
+    'El servicio aplica una política de retención al historial de tasas (máx. 1.500 registros).')];
+}
+
+export async function reporteAjustes(senal) {
+  const datos = await leerAPI('/ajustes', senal);
+  return [definirAmbito('configuracion', 'Configuración del sistema', ['Ajuste', 'Categoría', 'Editable', 'Tipo', 'Actualizado'],
+    datos.map((r) => [r.clave, r.categoria, r.editable ? 'Sí' : 'No', r.tipo, r.updated_at]))];
+}
+
+const nombrePersonaChofer = (p) => p ? [p.nombre, p.apellido].filter(Boolean).join(' ') || null : null;
+const vehiculoLabel = (v) => v ? [v.placa, v.alias || [v.marca, v.modelo].filter(Boolean).join(' ')].filter(Boolean).join(' · ') : null;
+
+export async function reporteChoferes(senal) {
+  const [viajes, conductores, viaticos, pagos, flota] = await Promise.all([
+    apiFetch('/choferes/viajes', { senal }),
+    apiFetch('/choferes/conductores', { senal }),
+    apiFetch('/choferes/viaticos', { senal }),
+    apiFetch('/choferes/pagos', { senal }),
+    apiFetch('/choferes/flota', { senal }),
+  ]);
+  const nombreChofer = (c) => nombrePersonaChofer(c?.personal) ?? (c?.licencia_numero ? `Lic. ${c.licencia_numero}` : null);
+  return [
+    definirAmbito('choferes-viajes', 'Rutas y viajes',
+      ['Chofer', 'Vehículo', 'Categoría', 'Origen', 'Destino', 'Salida', 'Estado', 'Tarifa USD', 'Carga', 'Nota'],
+      (viajes ?? []).map((r) => [
+        nombreChofer(r.chofer), vehiculoLabel(r.vehiculo), r.categoria_viaje, r.origen, r.destino,
+        r.fecha_salida, etiqueta(r), cantidad(r.tarifa_usd), r.carga, r.nota,
+      ])),
+    definirAmbito('choferes-conductores', 'Expedientes de conductores',
+      ['Conductor', 'Licencia', 'N° Licencia', 'Venc. licencia', 'Vehículo', 'Estado', 'Tarifa base USD', 'Observaciones'],
+      (conductores ?? []).map((r) => [
+        nombreChofer(r), r.licencia_grado, r.licencia_numero, r.licencia_vence,
+        vehiculoLabel(r.vehiculo), activo(r.activo), cantidad(r.tarifa_viaje_usd), r.observaciones,
+      ])),
+    definirAmbito('choferes-viaticos', 'Viáticos de choferes',
+      ['Chofer', 'Tipo', 'Concepto', 'Fecha', 'Moneda', 'Monto', 'Estado', 'Nota'],
+      (viaticos ?? []).map((r) => [
+        nombreChofer(r.chofer), r.tipo, r.concepto, r.fecha, r.moneda || 'USD',
+        cantidad(r.monto_moneda ?? r.monto_usd), r.estado ? etiqueta(r) : 'Registrado', r.nota,
+      ])),
+    definirAmbito('choferes-pagos', 'Pagos y recibos de choferes',
+      ['Chofer', 'Fecha', 'Estado', 'Tarifas USD', 'Reembolsos USD', 'Deducciones USD', 'Neto USD', 'Nota'],
+      (pagos ?? []).map((r) => [
+        nombreChofer(r.chofer), r.created_at, etiqueta(r), cantidad(r.tarifas_usd),
+        cantidad(r.reembolsos_usd), cantidad((Number(r.deducciones_usd) || 0) + (Number(r.otras_deducciones_usd) || 0)),
+        cantidad(r.neto_usd), r.nota,
+      ])),
+    definirAmbito('choferes-flota', 'Flota vehicular',
+      ['Placa', 'Alias', 'Tipo', 'Marca', 'Modelo', 'Año', 'Color', 'Estado'],
+      (flota ?? []).map((r) => [
+        r.placa, r.alias, r.tipo, r.marca, r.modelo, cantidad(r.anio), r.color,
+        r.estado_flota ? estadoLabel(r.estado_flota) : null,
+      ])),
+  ];
+}

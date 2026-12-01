@@ -13,6 +13,7 @@ import {
 import CalendarioDescansos from '../components/CalendarioDescansos.jsx';
 import DataTable from '../components/DataTable.jsx';
 import {
+  SelectorBuscable,
   Badge,
   Button,
   Card,
@@ -38,7 +39,7 @@ const FORM_VACIO = {
 
 const nombreTipo = (tipo) => tipo?.nombre || tipo?.descripcion || 'Tipo sin nombre';
 
-export default function Permisos({ alCambiarReporte, rotacion, mostrarSolicitudes }) {
+export default function Permisos({ rotacion, mostrarSolicitudes }) {
   const { role, user } = useAuth();
   const toast = useToast();
   const puedeRevisar = ['admin', 'supervisor'].includes(role);
@@ -261,9 +262,6 @@ export default function Permisos({ alCambiarReporte, rotacion, mostrarSolicitude
 
   const pendientes = filtrados.filter((permiso) => permiso.estado === 'pendiente').length;
 
-  useEffect(() => {
-    alCambiarReporte({ cargando, filas: filtrados.map((r) => ['Permiso', nombreCompleto(mapas.escoltas[r.escolta_id]), nombreTipo(mapas.tipos[r.tipo_id]), '', r.fecha_inicio, r.fecha_fin, estadoLabel(r.estado)]) });
-  }, [alCambiarReporte, cargando, filtrados, mapas]);
 
   return (
     <div className="space-y-6">
@@ -311,7 +309,7 @@ export default function Permisos({ alCambiarReporte, rotacion, mostrarSolicitude
             </div>
             <div className="relative">
               <Filter className="pointer-events-none absolute left-3 top-3 h-5 w-5 text-slate-400" aria-hidden="true" />
-              <select
+              <SelectorBuscable nombre="estados de permisos"
                 value={filtroEstado}
                 onChange={(evento) => setFiltroEstado(evento.target.value)}
                 aria-label="Filtrar permisos por estado"
@@ -321,7 +319,7 @@ export default function Permisos({ alCambiarReporte, rotacion, mostrarSolicitude
                 {OPCIONES_ESTADO_PERMISO.map((opcion) => (
                   <option key={opcion.value} value={opcion.value}>{opcion.label}</option>
                 ))}
-              </select>
+              </SelectorBuscable>
             </div>
           </div>
 

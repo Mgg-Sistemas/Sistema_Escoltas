@@ -9,7 +9,7 @@ import {
   UsersRound,
   X,
 } from 'lucide-react';
-import { Badge } from './ui.jsx';
+import { SelectorBuscable, Badge } from './ui.jsx';
 import FotoConCarga from './FotoConCarga.jsx';
 import { nombreCompleto } from '../lib/data.js';
 import { estadoLabel, estadoTone } from '../lib/constants.js';
@@ -348,7 +348,7 @@ export default function MatrizEquipos({
                           </div>
 
                           {puedeEditar && (
-                            <select
+                            <SelectorBuscable nombre="equipos"
                               aria-label={`Mover ${nombreCompleto(ficha)} a otro grupo`}
                               value={grupo.id}
                               disabled={guardandoEsta}
@@ -360,7 +360,7 @@ export default function MatrizEquipos({
                                   {eq.label}
                                 </option>
                               ))}
-                            </select>
+                            </SelectorBuscable>
                           )}
                         </div>
                       </div>

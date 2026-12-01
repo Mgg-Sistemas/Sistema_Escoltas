@@ -23,7 +23,7 @@ function medirTarjeta(pdf, [etiqueta, valor], ancho) {
   return { etiquetas, valores };
 }
 
-function tarjetasResumen(pdf, tarjetas, ancho, y) {
+function tarjetasResumen(pdf, tarjetas, ancho, y, altoPagina) {
   const margen = MARGEN_PDF;
   const espacio = 10;
   const maxColumnas = Math.min(3, tarjetas.length);
@@ -33,7 +33,7 @@ function tarjetasResumen(pdf, tarjetas, ancho, y) {
 
   tarjetas.forEach((tarjeta, indice) => {
     const { etiquetas, valores } = medirTarjeta(pdf, tarjeta, anchoCompacto);
-    const necesitaAncho = etiquetas.length > 1 || (!Array.isArray(tarjeta[1]) && valores.length > 2);
+    const necesitaAncho = etiquetas.length > 2 || (!Array.isArray(tarjeta[1]) && valores.length > 2);
     if (necesitaAncho) {
       if (compactas.length) filas.push(compactas);
       filas.push([{ tarjeta, indice }]);
@@ -52,6 +52,10 @@ function tarjetasResumen(pdf, tarjetas, ancho, y) {
     const anchoTarjeta = (ancho - (fila.length - 1) * espacio) / fila.length;
     const medidas = fila.map(({ tarjeta }) => medirTarjeta(pdf, tarjeta, anchoTarjeta));
     const alto = Math.max(...medidas.map(({ etiquetas, valores }) => 22 + etiquetas.length * 10 + valores.length * 14));
+    if (altoPagina && y + alto > altoPagina - MARGENES_TABLA_PDF.bottom) {
+      pdf.addPage();
+      y = margen;
+    }
     medidas.forEach(({ etiquetas, valores }, columna) => {
       const izq = margen + columna * (anchoTarjeta + espacio);
       const destacada = fila[columna].indice === 0;
@@ -67,12 +71,13 @@ function tarjetasResumen(pdf, tarjetas, ancho, y) {
   return y + 8;
 }
 
-export async function generarPdf({ titulo, columnas, filas = [], tarjetas = [], firmas = [], secciones = [] }) {
+export async function generarPdf({ titulo, columnas, filas = [], tarjetas = [], firmas = [], secciones = [],
+  metadatos = [], totales, desglose = [], orientacion = 'auto', presentacion = 'tabla', columnasDerecha = [] }) {
   const [{ jsPDF }, { default: autoTable }, logo] = await Promise.all([
     import('jspdf'), import('jspdf-autotable'), obtenerLogoDataUrl(),
   ]);
   const pdf = new jsPDF({ unit: 'pt', format: 'letter', compress: true,
-    orientation: columnas.length > 6 ? 'landscape' : 'portrait' });
+    orientation: orientacion === 'auto' ? (columnas.length > 6 ? 'landscape' : 'portrait') : orientacion });
   const ancho = pdf.internal.pageSize.getWidth();
   const alto = pdf.internal.pageSize.getHeight();
   const x = MARGEN_PDF;
@@ -99,18 +104,55 @@ export async function generarPdf({ titulo, columnas, filas = [], tarjetas = [], 
   pdf.line(x, fechaY + 10, derecha, fechaY + 10);
   pdf.setLineWidth(0.7);
 
-  let y = tarjetas.length ? tarjetasResumen(pdf, tarjetas, util, fechaY + 26) : fechaY + 26;
+  let y = tarjetas.length ? tarjetasResumen(pdf, tarjetas, util, fechaY + 26, alto) : fechaY + 26;
+  if (metadatos.length) {
+    if (y > alto - MARGENES_TABLA_PDF.bottom - 50) {
+      pdf.addPage();
+      y = x;
+    }
+    autoTable(pdf, {
+      startY: y, margin: MARGENES_TABLA_PDF,
+      head: [['Parámetro del reporte', 'Detalle']],
+      body: metadatos.map((fila) => fila.map(pdfSafe)),
+      styles: { fontSize: 8.5, overflow: 'linebreak', cellPadding: 4, textColor: COLORES.tinta, lineColor: COLORES.borde, lineWidth: 0.4 },
+      headStyles: { fillColor: COLORES.tinta, textColor: '#ffffff', fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: COLORES.claro },
+      columnStyles: { 0: { cellWidth: 140, fontStyle: 'bold' } },
+    });
+    y = pdf.lastAutoTable.finalY + 14;
+  }
+
+  const estilosColumna = Object.fromEntries(
+    (columnasDerecha ?? []).map((idx) => [idx, { halign: 'right' }]),
+  );
+
   const dibujarTabla = (datos, inicio) => {
+    if (inicio > alto - MARGENES_TABLA_PDF.bottom - 30) {
+      pdf.addPage();
+      inicio = x;
+    }
     autoTable(pdf, {
       startY: inicio,
       margin: MARGENES_TABLA_PDF,
       head: [columnas.map(pdfSafe)],
       body: datos.map((fila) => fila.map(pdfSafe)),
+      foot: totales ? [totales, ...desglose].map((fila) => fila.map(pdfSafe)) : undefined,
+      showFoot: 'lastPage',
+      showHead: 'everyPage',
+      horizontalPageBreak: columnas.length > (ancho > alto ? 9 : 6),
+      horizontalPageBreakBehaviour: 'afterAllRows',
       rowPageBreak: 'avoid',
       styles: { font: 'helvetica', fontSize: 9, cellPadding: 6, overflow: 'linebreak',
         textColor: COLORES.tinta, lineColor: COLORES.borde, lineWidth: 0.4 },
       headStyles: { fillColor: COLORES.tinta, textColor: '#ffffff', fontStyle: 'bold', halign: 'left' },
+      footStyles: { fillColor: COLORES.tinta, textColor: '#ffffff', fontStyle: 'bold', halign: 'left' },
       alternateRowStyles: { fillColor: COLORES.claro },
+      columnStyles: estilosColumna,
+      didParseCell: (data) => {
+        if ((data.section === 'head' || data.section === 'foot') && columnasDerecha?.includes(data.column.index)) {
+          data.cell.styles.halign = 'right';
+        }
+      },
     });
     return pdf.lastAutoTable.finalY;
   };
@@ -134,6 +176,39 @@ export async function generarPdf({ titulo, columnas, filas = [], tarjetas = [], 
       escribir(pdf, encabezado, x + 12, y + 14, { tamano: 11, negrita: true });
       if (detalle.length) escribir(pdf, detalle, x + 12, y + 14 + encabezado.length * 13, { tamano: 9, color: COLORES.gris });
       y = dibujarTabla(seccion.filas, y + altura + 7) + 16;
+    }
+  } else if (presentacion === 'fichas' && filas.length) {
+    const bloques = filas.map((fila, indice) => ({
+      titulo: 'Ficha ' + (indice + 1),
+      pares: fila.map((valor, i) => [pdfSafe(columnas[i]), pdfSafe(valor) || '-']),
+    }));
+    if (totales) {
+      const filasTotales = [totales, ...desglose].flatMap((fila) =>
+        fila.map((valor, i) => [pdfSafe(columnas[i]), pdfSafe(valor)]).filter(([, v]) => v !== '' && v !== '-'),
+      );
+      if (filasTotales.length) {
+        bloques.push({ titulo: 'Totales del reporte', pares: filasTotales });
+      }
+    }
+    for (const bloque of bloques) {
+      const altoEstimado = 26 + bloque.pares.length * 20;
+      if (y > x && y + Math.min(altoEstimado, 120) > alto - MARGENES_TABLA_PDF.bottom) {
+        pdf.addPage();
+        y = x;
+      }
+      autoTable(pdf, {
+        startY: y,
+        margin: MARGENES_TABLA_PDF,
+        head: [[{ content: bloque.titulo, colSpan: 2 }]],
+        body: bloque.pares,
+        showHead: 'everyPage',
+        rowPageBreak: 'avoid',
+        styles: { fontSize: 9, overflow: 'linebreak', cellPadding: 5, textColor: COLORES.tinta, lineColor: COLORES.borde, lineWidth: 0.4 },
+        headStyles: { fillColor: COLORES.tinta, textColor: '#ffffff', fontStyle: 'bold' },
+        alternateRowStyles: { fillColor: COLORES.claro },
+        columnStyles: { 0: { cellWidth: 145, fontStyle: 'bold' } },
+      });
+      y = pdf.lastAutoTable.finalY + 10;
     }
   } else {
     y = dibujarTabla(filas, y);
@@ -167,13 +242,13 @@ export async function generarPdf({ titulo, columnas, filas = [], tarjetas = [], 
   return pdf;
 }
 
-export function generarCsv(columnas, filas) {
+export function generarCsv(columnas, filas, delimitador = ',') {
   const escapar = (valor) => {
     let texto = String(valor ?? '');
     if (typeof valor === 'string' && /^[\s\uFEFF]*[=+\-@]/u.test(texto)) texto = "'" + texto;
     return '"' + texto.replaceAll('"', '""') + '"';
   };
-  return '\uFEFF' + [columnas, ...filas].map((fila) => fila.map(escapar).join(',')).join('\r\n');
+  return '\uFEFF' + [columnas, ...filas].map((fila) => fila.map(escapar).join(delimitador)).join('\r\n');
 }
 
 export async function generarExcel(columnas, filas) {

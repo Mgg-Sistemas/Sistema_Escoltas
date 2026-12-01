@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { supabase } from '../lib/supabase.js';
 import { audit } from '../lib/audit.js';
 import { ApiError, mapSupabaseError } from '../lib/errors.js';
-import { asyncHandler, ok } from '../lib/http.js';
+import { asyncHandler, ok, rangoReporte } from '../lib/http.js';
 import { rolesPersonalizadosHabilitados, resolverRolAsignable, ROLES_BASE } from '../lib/roles.js';
 import { requireRole } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
@@ -185,14 +185,18 @@ router.delete(
 router.get(
   '/autorizados',
   asyncHandler(async (req, res) => {
-    const { data, error } = await supabase
+    const rango = rangoReporte(req.query);
+    let consulta = supabase
       .from('usuarios_autorizados')
       .select('*, usuario:profiles(id, full_name, email, role, usuario)')
       .order('created_at');
+    if (rango) consulta = consulta.order('id').range(...rango);
+    const { data, error } = await consulta;
 
     if (error) {
       if (modulosStore.esErrorTablaInexistente(error)) {
-        return ok(res, modulosStore.listar('autorizados'));
+        const filas = modulosStore.listar('autorizados');
+        return ok(res, rango ? filas.slice(rango[0], rango[1] + 1) : filas);
       }
       throw mapSupabaseError(error, 'No fue posible consultar autorizados.');
     }

@@ -10,6 +10,7 @@ import {
 import { useAuth } from './AuthContext.jsx';
 import { useToast } from '../components/ui.jsx';
 import { cerrarCanal, crearCanal } from '../lib/realtime.js';
+import { supabase } from '../lib/supabase.js';
 
 const RealtimeContext = createContext(null);
 
@@ -81,6 +82,7 @@ export function RealtimeProvider({ children }) {
   const [estado, setEstado] = useState('desconectado');
   const [ultimoEvento, setUltimoEvento] = useState(null);
   const listeners = useRef(new Set());
+  const generacionCanal = useRef(0);
 
   /**
    * Suscribe un callback a todos los cambios recibidos. Devuelve una
@@ -101,38 +103,55 @@ export function RealtimeProvider({ children }) {
     setEstado('conectando');
 
     let vigente = true;
-    let conectadoAntes = false;
+    let canal;
+    let reintento;
     const publicar = (evento) => {
       listeners.current.forEach((callback) => {
         try { callback(evento); } catch { /* un listener no debe romper a los demás */ }
       });
     };
-    const canal = crearCanal({
-      nombre: `escoltas-${role}-${user?.id || 'anon'}`,
-      tablas,
-      onCambio: (evento) => {
-        if (!vigente) return;
-        setUltimoEvento(evento);
-        publicar(evento);
-        notificarCambioCritico(evento, user?.id, toast);
-      },
-    });
-
-    canal.subscribe((estadoCanal) => {
+    const conectar = async () => {
+      // Espera a que Realtime tome el JWT actual y deja que Supabase lo renueve.
+      await supabase.realtime.setAuth();
       if (!vigente) return;
-      if (estadoCanal === 'SUBSCRIBED') {
-        setEstado('conectado');
-        if (conectadoAntes) publicar({ tipo: 'RECONEXION' });
-        conectadoAntes = true;
+      canal = crearCanal({
+        nombre: `escoltas-${role}-${user?.id || 'anon'}-${++generacionCanal.current}`,
+        tablas,
+        onCambio: (evento) => {
+          if (!vigente) return;
+          setUltimoEvento(evento);
+          publicar(evento);
+          notificarCambioCritico(evento, user?.id, toast);
+        },
+      });
+      canal.subscribe((estadoCanal) => {
+        if (!vigente) return;
+        if (estadoCanal === 'SUBSCRIBED') {
+          setEstado('conectado');
+          publicar({ tipo: 'RECONEXION' });
+        } else {
+          setEstado('reconectando');
+          if (estadoCanal === 'CLOSED') programarReintento();
+        }
+      });
+    };
+
+    const intentar = () => conectar().catch(() => {
+      if (vigente) {
+        setEstado('reconectando');
+        programarReintento();
       }
-      else if (estadoCanal === 'CHANNEL_ERROR' || estadoCanal === 'TIMED_OUT') setEstado('reconectando');
-      else setEstado('conectando');
     });
+    const programarReintento = () => {
+      window.clearTimeout(reintento);
+      reintento = window.setTimeout(intentar, 3000);
+    };
+    intentar();
 
     return () => {
       vigente = false;
+      window.clearTimeout(reintento);
       cerrarCanal(canal);
-      setEstado('desconectado');
     };
   }, [autenticado, loading, role, user?.id, toast]);
 

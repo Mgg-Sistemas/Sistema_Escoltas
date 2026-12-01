@@ -1,3 +1,4 @@
+import { reporteAjustes } from '../reportes/fuentesReportes.js';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import ReporteModulo from "../components/ReporteModulo.jsx";
 import BotonRestablecerModulo from "../components/BotonRestablecerModulo.jsx";
@@ -148,8 +149,7 @@ export default function Ajustes() {
       {!cargando && role === "admin" && ['empresa_nombre', 'empresa_rif'].some((clave) => !ajustesEditables.has(clave)) && (
         <p className="text-sm text-slate-400">Los campos deshabilitados aún requieren configuración en el sistema.</p>
       )}
-      <ReporteModulo titulo="Configuración del sistema" archivo="configuracion" columnas={["Ajuste","Categoría","Editable"]}
-        filas={ajustes.filter((r) => r.publico === true).map((r) => [r.clave, r.categoria, r.editable ? 'Sí' : 'No'])} deshabilitado={cargando} />
+      <ReporteModulo archivo="configuracion" cargarAmbitos={reporteAjustes} />
       {/* Encabezado */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>

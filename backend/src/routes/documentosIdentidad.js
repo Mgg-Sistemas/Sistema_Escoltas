@@ -94,7 +94,7 @@ router.post('/categorias', requireRole('admin'), asyncHandler(async (req, res) =
 
 router.get('/:id/:categoria', asyncHandler(async (req, res) => {
   const { bucket, carpeta } = await contexto(req);
-  return ok(res, (await archivos(bucket, carpeta)).map(({ name, metadata }) => ({ id: name, mime: metadata?.mimetype })));
+  return ok(res, (await archivos(bucket, carpeta)).map(({ name, metadata, created_at }) => ({ id: name, mime: metadata?.mimetype, fecha: created_at })));
 }));
 
 router.post('/:id/:categoria', raw({ type: [...EXTENSIONES.keys()], limit: MAX_BYTES }), asyncHandler(async (req, res) => {

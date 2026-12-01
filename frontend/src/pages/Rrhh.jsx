@@ -1,3 +1,4 @@
+import { reporteRrhh } from '../reportes/fuentesReportes.js';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import VistaPreviaPdf from "../components/VistaPreviaPdf.jsx";
 import ReporteModulo from "../components/ReporteModulo.jsx";
@@ -49,6 +50,7 @@ const FORM_PERSONAL_INICIAL = {
 };
 
 export default function Rrhh({ soloPersonal = false }) {
+  const cargarReporte = useMemo(() => reporteRrhh(soloPersonal), [soloPersonal]);
   const toast = useToast();
   const [empresaFiltro, setEmpresaFiltro] = useState('');
   const [busqueda, setBusqueda] = useState('');
@@ -289,20 +291,8 @@ export default function Rrhh({ soloPersonal = false }) {
   return (
     <div className="space-y-6">
       <VistaPreviaPdf documento={documentoPdf} onClose={() => setDocumentoPdf(null)} />
-      {soloPersonal ? (
-        <ReporteModulo titulo="Fichas administrativas" archivo="fichas-administrativas"
-          columnas={['Ficha', 'Nombre', 'Cargo', 'Estado']}
-          filas={personalFiltrado.map((r) => [r.ficha_nro, [r.nombre, r.apellido].filter(Boolean).join(' '), r.cargo, r.activo ? 'Activo' : 'Inactivo'])} deshabilitado={cargando} />
-      ) : (
-        <ReporteModulo titulo="Préstamos y anticipos" archivo="anticipos-prestamos"
-          columnas={['Personal', 'Tipo', 'Moneda', 'Otorgado', 'Cuotas', 'Saldo', 'Estado']}
-          filas={anticipos.map((r) => {
-            const persona = r.personal ?? personal.find((p) => p.id === r.personal_id);
-            return [[persona?.nombre, persona?.apellido].filter(Boolean).join(' '), r.tipo, r.moneda ?? 'USD',
-              Number(r.monto_total), Number(r.cuotas), r.saldo_pendiente == null ? null : Number(r.saldo_pendiente), r.estado];
-          })}
-          pdfPersonalizado={() => prepararPdfAnticipos(anticipos)} deshabilitado={cargando} />
-      )}
+      <ReporteModulo archivo={soloPersonal ? 'fichas-administrativas' : 'anticipos-prestamos'}
+        cargarAmbitos={cargarReporte} />
       {/* Encabezado */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>

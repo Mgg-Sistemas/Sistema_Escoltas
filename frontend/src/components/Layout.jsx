@@ -2,6 +2,7 @@ import MiCuenta from './MiCuenta.jsx';
 import FotoConCarga from './FotoConCarga.jsx';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import AccionesRapidas from './AccionesRapidas.jsx';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -380,7 +381,7 @@ export default function Layout() {
               title={`Tiempo real: ${estadoTiempoReal}`}
             >
               <span className={`h-2 w-2 rounded-full ${conectado ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-              <span className="hidden sm:inline">{conectado ? 'En vivo' : 'Conectando'}</span>
+              <span className="hidden sm:inline">{conectado ? 'En vivo' : estadoTiempoReal === 'reconectando' ? 'Reconectando' : 'Conectando'}</span>
             </span>
 
             <button
@@ -607,8 +608,8 @@ export default function Layout() {
         onClose={() => setModalTasasAbierto(false)}
       />
 
-      {vistaMovilAbierta && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-3"
+      {vistaMovilAbierta && createPortal(
+        <div className="fixed inset-0 z-[105] flex items-center justify-center bg-black/80 p-3"
           role="dialog" aria-modal="true" aria-label="Vista Teléfono"
           onClick={() => setVistaMovilAbierta(false)}>
           <div className="telefono-previsualizacion" onClick={(evento) => evento.stopPropagation()}>
@@ -622,7 +623,8 @@ export default function Layout() {
                 alNavegar={() => setVistaMovilAbierta(false)} />
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

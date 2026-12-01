@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import DataTable from '../components/DataTable.jsx';
 import {
+  SelectorBuscable,
   Badge,
   Button,
   Card,
@@ -222,7 +223,7 @@ export default function Pagos() {
           </div>
           <div className="relative">
             <Filter className="pointer-events-none absolute left-3 top-3 h-5 w-5 text-slate-400" aria-hidden="true" />
-            <select
+            <SelectorBuscable nombre="estados de pagos"
               value={filtroEstado}
               onChange={(evento) => setFiltroEstado(evento.target.value)}
               aria-label="Filtrar pagos por estado"
@@ -232,7 +233,7 @@ export default function Pagos() {
               {OPCIONES_ESTADO_PAGO.map((opcion) => (
                 <option key={opcion.value} value={opcion.value}>{opcion.label}</option>
               ))}
-            </select>
+            </SelectorBuscable>
           </div>
         </div>
 

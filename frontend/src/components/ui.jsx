@@ -1,5 +1,6 @@
 import { sonarAviso } from '../lib/preferencias.js';
-import React, { createContext, useCallback, useContext, useEffect, useId, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertCircle,
   AlertTriangle,
@@ -10,6 +11,7 @@ import {
   Info,
   Inbox,
   Loader2,
+  Search,
   X,
 } from 'lucide-react';
 import { TONES } from '../lib/constants.js';
@@ -39,8 +41,8 @@ export function Button({
   loading = false,
   disabled = false,
   fullWidth = false,
-  leftIcon: LeftIcon,
-  rightIcon: RightIcon,
+  leftIcon: LeftIcon = undefined,
+  rightIcon: RightIcon = undefined,
   className = '',
   children,
   type = 'button',
@@ -167,7 +169,7 @@ function normalizarEntrada(evento, transformar, maxLength) {
   }
 }
 
-export function Input({ label, help, error, required, className = '', containerClassName = '', id, type = 'text', alElegirFecha, mostrarAyer = true, autoComplete, conservarFormato = false, formato, maxLength, max, min, inputMode, pattern, onChange, ...props }) {
+export function Input({ label, help = undefined, error = undefined, required = undefined, className = '', containerClassName = '', id = undefined, type = 'text', alElegirFecha = undefined, mostrarAyer = true, autoComplete = undefined, conservarFormato = false, formato = undefined, maxLength = undefined, max = undefined, min = undefined, inputMode = undefined, pattern = undefined, onChange = undefined, ...props }) {
   const usarMayusculas = !conservarFormato && ['text', 'search'].includes(type)
     && !autoComplete?.split(' ').some((token) => ['current-password', 'new-password', 'email'].includes(token));
   const limite = maxLength ?? (formato === 'nombre' ? 120 : formato === 'cedula' ? 9
@@ -211,46 +213,76 @@ export function Input({ label, help, error, required, className = '', containerC
   );
 }
 
-export function Select({ label, help, error, required, options = [], children, buscable, className = '', containerClassName = '', id, ...props }) {
+export function SelectorBuscable({ children, buscable = true, nombre = 'opciones', id = undefined, className = '', ...props }) {
   const generado = useId();
   const selectId = id || generado;
+  const buscador = useRef(null);
+  const control = useRef(null);
+  const [abierto, setAbierto] = useState(false);
   const [busqueda, setBusqueda] = useState('');
   const normalizar = (texto) => String(texto).normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('es');
-  const hijos = React.Children.toArray(children);
-  const filtraHijos = hijos.every((hijo) => hijo.type === 'option');
-  const mostrarBusqueda = buscable ?? (props.value !== undefined && options.length + (filtraHijos ? hijos.length : 0) >= 8);
-  const termino = mostrarBusqueda ? normalizar(busqueda.trim()) : '';
-  const coincide = (valor, texto) =>
-    valor === '' || String(valor) === String(props.value) || normalizar(texto).includes(termino);
-  const hijosVisibles = termino && filtraHijos
-    ? hijos.filter(({ props: opcion }) => coincide(opcion.value ?? opcion.children, opcion.children))
-    : children;
-  const opciones = termino ? options.filter(({ value, label: texto }) => coincide(value, texto)) : options;
+  const termino = abierto ? normalizar(busqueda.trim()) : '';
+  const textoDe = (contenido) => React.Children.toArray(contenido).join(' ');
+  const filtrar = (opciones) => React.Children.toArray(opciones).flatMap((opcion) => {
+    if (!React.isValidElement(opcion)) return [opcion];
+    if (opcion.type === 'optgroup' || opcion.type === React.Fragment) {
+      const visibles = filtrar(opcion.props.children);
+      return visibles.length ? [React.cloneElement(opcion, {}, visibles)] : [];
+    }
+    if (opcion.type !== 'option') return [opcion];
+    const texto = textoDe(opcion.props.children);
+    const valor = opcion.props.value ?? texto;
+    const seleccionado = props.value ?? control.current?.value ?? props.defaultValue;
+    return valor === '' || String(valor) === String(seleccionado) || normalizar(texto).includes(termino) ? [opcion] : [];
+  });
+  const limpiar = () => { setBusqueda(''); setAbierto(false); };
+  useEffect(() => { if (abierto) buscador.current?.focus(); }, [abierto]);
+  return (
+    <div className="min-w-0">
+      <div className="flex min-w-0 items-center gap-1">
+        <select ref={control} id={selectId} className={`min-w-0 ${className}`} {...props}
+          onChange={(e) => { props.onChange?.(e); limpiar(); }}>
+          {termino ? filtrar(children) : children}
+        </select>
+        {buscable && <button type="button" aria-label={`Buscar en ${nombre}`} aria-expanded={abierto}
+          disabled={props.disabled} onClick={() => { if (abierto) limpiar(); else setAbierto(true); }}
+          className="shrink-0 rounded-lg border border-slate-700 p-2 text-slate-400 hover:text-brand-400 focus-visible:outline focus-visible:outline-brand-500 disabled:opacity-50">
+          <Search className="h-4 w-4" aria-hidden="true" />
+        </button>}
+      </div>
+      {abierto && buscable && !props.disabled && <input ref={buscador} id={selectId + '-buscar'} type="search"
+        aria-label={`Buscar en ${nombre}`} aria-controls={selectId} value={busqueda}
+        onChange={(e) => setBusqueda(e.target.value)} onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            control.current?.focus();
+          }
+          if (e.key === 'Escape') {
+            e.stopPropagation();
+            limpiar();
+            control.current?.focus();
+          }
+        }}
+        placeholder="Buscar opciones…" className={`${campoBase} mt-1`} />}
+    </div>
+  );
+}
+
+export function Select({ label, help = undefined, error = undefined, required = undefined, options = [], children = undefined, buscable = true, className = '', containerClassName = '', id = undefined, ...props }) {
+  const generado = useId();
+  const selectId = id || generado;
   return (
     <Field label={label} htmlFor={selectId} help={help} error={error} required={required} className={containerClassName}>
-      {mostrarBusqueda && !props.disabled && (
-        <input type="search" aria-label={`Buscar en ${label || 'opciones'}`} aria-controls={selectId}
-          value={busqueda} onChange={(evento) => setBusqueda(evento.target.value)}
-          onKeyDown={(evento) => {
-            if (evento.key === 'Enter') {
-              evento.preventDefault();
-              document.getElementById(selectId)?.focus();
-            }
-            if (evento.key === 'Escape' && busqueda) {
-              evento.stopPropagation();
-              setBusqueda('');
-            }
-          }}
-          placeholder="Buscar opciones…" className={`${campoBase} mb-2`} />
-      )}
-      <select id={selectId} className={`${campoBase} ${error ? 'border-rose-500' : ''} ${className}`} aria-invalid={Boolean(error)} {...props}>
-        {hijosVisibles}
-        {opciones.map((opcion) => (
+      <SelectorBuscable id={selectId} nombre={label || props['aria-label'] || 'opciones'} buscable={buscable}
+        className={`${campoBase} ${error ? 'border-rose-500' : ''} ${className}`}
+        aria-invalid={Boolean(error)} required={required} {...props}>
+        {children}
+        {options.map((opcion) => (
           <option key={opcion.value} value={opcion.value} className="bg-slate-900 text-slate-100">
             {opcion.label}
           </option>
         ))}
-      </select>
+      </SelectorBuscable>
     </Field>
   );
 }
@@ -270,47 +302,55 @@ export function Textarea({ label, help, error, required, rows = 3, className = '
 // ---------- Modales y ayudas ----------
 
 const TAMANOS_MODAL = { sm: 'sm:max-w-md', md: 'sm:max-w-lg', lg: 'sm:max-w-2xl', xl: 'sm:max-w-4xl' };
+const MODALES_ABIERTOS = [];
+let overflowAntesDelModal = '';
 
 export function Modal({
   open,
   onClose,
-  onBack,
-  backDisabled,
+  onBack = undefined,
+  backDisabled = undefined,
   title,
-  description,
+  description = undefined,
   children,
   footer,
   size = 'md',
-  abierto,
-  alCerrar,
-  titulo,
-  descripcion,
+  abierto = undefined,
+  alCerrar = undefined,
+  titulo = undefined,
+  descripcion = undefined,
 }) {
   const estaAbierto = abierto !== undefined ? abierto : open;
   const cerrar = alCerrar || onClose;
   const tituloModal = titulo || title;
   const descripcionModal = descripcion || description;
+  const ventana = useRef(null);
+  const cerrarActual = useRef(cerrar);
+  cerrarActual.current = cerrar;
 
   useEffect(() => {
     if (!estaAbierto) return undefined;
-    const manejarTecla = (evento) => {
-      if (evento.key === 'Escape') cerrar?.();
-    };
-    const overflowAnterior = document.body.style.overflow;
+    const modal = ventana.current;
+    if (!MODALES_ABIERTOS.length) overflowAntesDelModal = document.body.style.overflow;
+    MODALES_ABIERTOS.push(modal);
     document.body.style.overflow = 'hidden';
+    const manejarTecla = (evento) => {
+      if (evento.key === 'Escape' && MODALES_ABIERTOS.at(-1) === modal) cerrarActual.current?.();
+    };
     document.addEventListener('keydown', manejarTecla);
     return () => {
-      document.body.style.overflow = overflowAnterior;
+      MODALES_ABIERTOS.splice(MODALES_ABIERTOS.indexOf(modal), 1);
+      if (!MODALES_ABIERTOS.length) document.body.style.overflow = overflowAntesDelModal;
       document.removeEventListener('keydown', manejarTecla);
     };
-  }, [estaAbierto, cerrar]);
+  }, [estaAbierto]);
 
   if (!estaAbierto) return null;
 
-  return (
-    <div className="fixed inset-0 z-[70] flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={tituloModal}>
+  return createPortal(
+    <div ref={ventana} className="fixed inset-0 z-[110] flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={tituloModal}>
       <div className="absolute inset-0 bg-slate-950/75" onClick={cerrar} aria-hidden="true" />
-      <div className={`relative flex max-h-[calc(100dvh-env(safe-area-inset-top))] w-full min-h-0 flex-col overflow-hidden sm:max-h-[calc(100dvh-2rem)] rounded-t-2xl border border-[#333944] bg-[#23272e] text-[#e7ecf3] shadow-2xl animate-fade-in sm:rounded-2xl ${TAMANOS_MODAL[size] || TAMANOS_MODAL.md}`}>
+      <div className={`relative flex max-h-[calc(100dvh-env(safe-area-inset-top))] w-full min-h-0 flex-col overflow-hidden sm:max-h-[calc(100dvh-2rem)] rounded-t-2xl border border-[#333944] bg-[#23272e] text-[#e7ecf3] shadow-2xl sm:rounded-2xl ${TAMANOS_MODAL[size] || TAMANOS_MODAL.md}`}>
         <header className="flex shrink-0 items-start justify-between gap-4 border-b border-[#333944] px-5 py-4 sm:px-6">
           <div className="min-w-0">
             {onBack && (
@@ -333,7 +373,8 @@ export function Modal({
         <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">{children}</div>
         {footer && <footer className="shrink-0 border-t border-[#333944] bg-[#1c1f24] px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6">{footer}</footer>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -514,7 +555,7 @@ export function ToastProvider({ children }) {
     <ToastContext.Provider value={valor}>
       {children}
       <div
-        className="pointer-events-none fixed inset-x-3 bottom-24 z-[90] flex flex-col gap-2 sm:inset-x-auto sm:bottom-6 sm:right-6 sm:w-96"
+        className="pointer-events-none fixed inset-x-3 bottom-24 z-[120] flex flex-col gap-2 sm:inset-x-auto sm:bottom-6 sm:right-6 sm:w-96"
         aria-live="polite"
       >
         {toasts.map((toast) => {

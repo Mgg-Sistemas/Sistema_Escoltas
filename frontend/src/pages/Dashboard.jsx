@@ -1,6 +1,8 @@
 import { asignacionEnFecha, permisoEnFecha } from '../lib/rotacion.js';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import AccionesRapidas from '../components/AccionesRapidas.jsx';
+import ReporteModulo from '../components/ReporteModulo.jsx';
+import { reporteOperacion } from '../reportes/fuentesReportes.js';
 import DisponibilidadEscoltas from '../components/DisponibilidadEscoltas.jsx';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import { Link, useNavigate, useOutletContext } from 'react-router-dom';
@@ -34,6 +36,9 @@ export default function Dashboard() {
   const toast = useToast();
   const navigate = useNavigate();
   const accesos = useOutletContext();
+  const verPermisos = accesos?.seccionesDescansos?.includes('permisos') ?? false;
+  const verTurnos = accesos?.seccionesDescansos?.includes('distribucion') ?? false;
+  const cargarReporte = useMemo(() => reporteOperacion(verPermisos, verTurnos), [verPermisos, verTurnos]);
 
   const [cargando, setCargando] = useState(true);
   const [resumen, setResumen] = useState(null);
@@ -285,6 +290,7 @@ export default function Dashboard() {
         </div>
 
         <div className="flex items-center gap-2.5">
+          {(verPermisos || verTurnos) && <ReporteModulo archivo="dashboard-operativo" cargarAmbitos={cargarReporte} />}
           <Button
             variant="outline"
             size="sm"

@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { supabase } from '../lib/supabase.js';
 import { audit } from '../lib/audit.js';
 import { ApiError, mapSupabaseError, noEncontrado } from '../lib/errors.js';
-import { asyncHandler, ok, creado, sinContenido } from '../lib/http.js';
+import { asyncHandler, ok, creado, sinContenido, rangoReporte } from '../lib/http.js';
 import { esquemaFichaPersonalCrear, esquemaFichaPersonalActualizar } from '../schemas.js';
 import { validate } from '../middleware/validate.js';
 import { requireRole } from '../middleware/auth.js';
@@ -20,6 +20,7 @@ router.get(
   '/personal',
   asyncHandler(async (req, res) => {
     const { empresa, activo, q } = req.query;
+    const rango = rangoReporte(req.query);
 
     let query = supabase
       .from('personal')
@@ -35,10 +36,12 @@ router.get(
       );
     }
 
+    if (rango) query = query.order('id').range(...rango);
     const { data, error } = await query;
     if (error) {
       if (modulosStore.esErrorTablaInexistente(error)) {
         let locales = modulosStore.listar('personal');
+        if (rango) return ok(res, locales.slice(rango[0], rango[1] + 1));
         if (locales.length === 0) {
           // Traer escoltas de la tabla escoltas para que ya aparezcan con ficha de personal
           try {
@@ -304,6 +307,7 @@ router.get(
   '/anticipos',
   asyncHandler(async (req, res) => {
     const { personal_id, estado } = req.query;
+    const rango = rangoReporte(req.query);
     let query = supabase
       .from('anticipos_prestamos')
       .select('*, personal:personal(id, nombre, apellido, cedula, ficha_nro, empresa)')
@@ -311,11 +315,13 @@ router.get(
 
     if (personal_id) query = query.eq('personal_id', personal_id);
     if (estado) query = query.eq('estado', estado);
+    if (rango) query = query.order('id').range(...rango);
 
     const { data, error } = await query;
     if (error) {
       if (modulosStore.esErrorTablaInexistente(error)) {
-        return ok(res, modulosStore.listar('anticipos_prestamos'));
+        const filas = modulosStore.listar('anticipos_prestamos');
+        return ok(res, rango ? filas.slice(rango[0], rango[1] + 1) : filas);
       }
       throw mapSupabaseError(error, 'No fue posible listar los anticipos.');
     }

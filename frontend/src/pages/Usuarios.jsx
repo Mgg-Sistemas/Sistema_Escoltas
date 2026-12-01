@@ -1,3 +1,4 @@
+import { reporteUsuarios } from '../reportes/fuentesReportes.js';
 import FotoConCarga from '../components/FotoConCarga.jsx';
 import MatrizRoles, { normalizarNiveles } from "../components/MatrizRoles.jsx";
 import ReporteModulo from "../components/ReporteModulo.jsx";
@@ -478,8 +479,7 @@ export default function Usuarios() {
 
   return (
     <div className="space-y-6">
-      <ReporteModulo titulo="Usuarios y seguridad" archivo="usuarios" columnas={["Usuario","Nombre","Rol","Estado"]}
-        filas={perfilesFiltrados.map((r) => [r.usuario, r.full_name, r.role, r.active ? 'Activo' : 'Inactivo'])} deshabilitado={cargando} />
+      <ReporteModulo archivo="usuarios" cargarAmbitos={reporteUsuarios} />
       {/* Encabezado */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
