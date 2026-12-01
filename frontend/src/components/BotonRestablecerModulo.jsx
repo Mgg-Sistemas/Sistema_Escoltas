@@ -7,7 +7,7 @@ import { api } from '../lib/api.js';
 const INFO_MODULO = {
   personal: {
     titulo: 'Restablecer Personal y Escoltas',
-    borra: 'Elimina registros extra de prueba y revierte cambios temporales de grupo o papelera.',
+    borra: 'Elimina registros extra y grupos de prueba vacíos cuyo nombre empieza por Prueba o Test. Revierte cambios temporales de grupo o papelera.',
     protege: 'Los 23 escoltas oficiales base (LANCERO, KAIBIL, PACHACUTE), sus fotos, fotos de cédula y grados NUNCA se borran; se restauran exactamente a sus valores base.',
   },
   descansos: {

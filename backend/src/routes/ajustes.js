@@ -115,7 +115,31 @@ async function restablecerPersonalBase(actorId) {
     if (!error) extrasEliminados++;
   }
 
-  return { escoltas_base_restaurados: restaurados, registros_prueba_eliminados: extrasEliminados };
+  const [categorias, fichas] = await Promise.all([
+    supabase.from('ajustes_sistema').select('clave').like('clave', 'personal.categoria.%'),
+    supabase.from('escoltas').select('notas').like('notas', '%[CAT:%'),
+  ]);
+  if (categorias.error || fichas.error) {
+    throw mapSupabaseError(categorias.error || fichas.error, 'No fue posible comprobar los grupos de prueba.');
+  }
+  const enUso = new Set(fichas.data.map(({ notas }) => notas?.match(/\[CAT:([^\]]+)\]/)?.[1]));
+  const prefijo = 'personal.categoria.';
+  const clavesPrueba = categorias.data.map(({ clave }) => clave).filter((clave) => {
+    const id = clave.slice(prefijo.length);
+    return /^(prueba|pruebas|test)(-|$)/.test(id) && !enUso.has(id);
+  });
+  let gruposEliminados = 0;
+  if (clavesPrueba.length) {
+    const { data, error } = await supabase.from('ajustes_sistema').delete().in('clave', clavesPrueba).select('clave');
+    if (error) throw mapSupabaseError(error, 'No fue posible retirar los grupos de prueba.');
+    gruposEliminados = data.length;
+  }
+
+  return {
+    escoltas_base_restaurados: restaurados,
+    registros_prueba_eliminados: extrasEliminados,
+    grupos_prueba_eliminados: gruposEliminados,
+  };
 }
 
 /** Lectura: cualquier usuario autenticado ve los ajustes públicos. */
@@ -243,7 +267,7 @@ router.post(
     if (modulo === 'personal' || modulo === 'todos') {
       const infoPersonal = await restablecerPersonalBase(req.user.id);
       Object.assign(resumen, infoPersonal);
-      totalEliminados += infoPersonal.registros_prueba_eliminados;
+      totalEliminados += infoPersonal.registros_prueba_eliminados + infoPersonal.grupos_prueba_eliminados;
     }
 
     await audit({
@@ -268,7 +292,7 @@ router.post(
     return ok(res, {
       modulo,
       mensaje: modulo === 'personal'
-        ? 'Personal restablecido: los 23 escoltas base y sus fotos se conservaron intactos en sus grupos originales.'
+        ? `Personal restablecido. Se restauraron los 23 escoltas base y se retiraron ${resumen.grupos_prueba_eliminados} grupos de prueba vacíos.`
         : `${etiqueta} restablecido a valores de fábrica.`,
       totalEliminados,
       resumen,
