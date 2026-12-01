@@ -165,6 +165,20 @@ export default function Layout() {
   const [tasas, setTasas] = useState(null);
   const [modalTasasAbierto, setModalTasasAbierto] = useState(false);
   const [vistaMovilAbierta, setVistaMovilAbierta] = useState(false);
+  useEffect(() => {
+    if (!vistaMovilAbierta) return;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const cerrarConEscape = (evento) => {
+      if (evento.key === 'Escape') setVistaMovilAbierta(false);
+    };
+    window.addEventListener('keydown', cerrarConEscape);
+    return () => {
+      document.body.style.overflow = overflow;
+      window.removeEventListener('keydown', cerrarConEscape);
+    };
+  }, [vistaMovilAbierta]);
+
 
   const infoSudebanHoy = useMemo(() => infoDiaBancario(hoyVE()), []);
   const esBancarioHoy = tasas?.esBancario ?? infoSudebanHoy.esBancario;
@@ -244,7 +258,7 @@ export default function Layout() {
     seccionesNomina: accesosTelefono.find(({ to }) => to === '/nomina')?.secciones || [],
   };
   const vistaEscolta = role === 'escolta';
-  const nombreEscolta = profile?.full_name || profile?.usuario;
+  const nombreUsuario = profile?.full_name || profile?.usuario;
   const soloTelefono = configuracion?.solo_telefono === true;
   const solicitaTelefono = new URLSearchParams(location.search).get('telefono') === '1';
   const esInicio = location.pathname === '/';
@@ -280,7 +294,7 @@ export default function Layout() {
     if (!configuracion && !configTelefono?.error) return <p className="p-6">Cargando pantallas…</p>;
     if (configTelefono?.error) return <p className="p-6" role="alert">No se pudo cargar la configuración de teléfono.</p>;
 
-    if (esInicio && accesosTelefono.length === 1) {
+    if (soloTelefono && esInicio && accesosTelefono.length === 1) {
       return <Navigate replace to={accesosTelefono[0].to + '?telefono=1'} />;
     }
     const ruta = ['/distribucion', '/asistencias'].includes(location.pathname) ? '/permisos'
@@ -289,21 +303,27 @@ export default function Layout() {
       return <Navigate replace to="/?telefono=1" />;
     }
     return (
-      <main className="mx-auto min-h-screen w-full max-w-2xl space-y-4 p-4">
+      <main className="mx-auto min-h-dvh w-full max-w-[668px] pb-[env(safe-area-inset-bottom)]">
         {cuenta}
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="telefono-barra">
           <Button size="sm" variant="ghost" onClick={abrirCuenta}>Mi cuenta</Button>
           {!esInicio && (accesosTelefono.length > 1 || !soloTelefono) && (
-            <Link className="inline-flex min-h-11 items-center rounded-xl border border-slate-700 px-3 text-sm font-semibold text-brand-400" to={soloTelefono ? '/?telefono=1' : '/'}>Volver al inicio</Link>
+            <Link className="inline-flex min-h-11 items-center rounded-xl border border-slate-700 px-3 text-sm font-semibold text-brand-400" to={soloTelefono ? '/?telefono=1' : '/'}>{soloTelefono ? 'Mis pantallas' : 'Inicio'}</Link>
           )}
           <button type="button" className="ml-auto min-h-11 rounded-xl px-3 text-sm font-semibold text-slate-300 hover:bg-slate-800" onClick={cerrarSesion} disabled={cerrandoSesion}>Cerrar sesión</button>
         </div>
         {esInicio ? (
-          <div className="space-y-4">
-            <VistaTelefono accesos={accesosTelefono} misPantallas={vistaEscolta} nombre={nombreEscolta} />
-            <AccionesRapidas {...accesosDashboardTelefono} telefono />
+          <>
+            <VistaTelefono accesos={accesosTelefono} nombre={nombreUsuario} />
+            <div className="px-4 pb-6">
+              <AccionesRapidas {...accesosDashboardTelefono} telefono />
+            </div>
+          </>
+        ) : (
+          <div className="min-w-0 px-4 py-4">
+            <Outlet context={{ ...accesosDashboardTelefono, telefono: true }} />
           </div>
-        ) : <Outlet context={{ ...accesosDashboardTelefono, telefono: true }} />}
+        )}
       </main>
     );
   }
@@ -558,8 +578,8 @@ export default function Layout() {
       <main className={`mx-auto max-w-[1600px] px-4 pb-32 pt-6 sm:px-6 md:pb-12 md:pt-8 bg-[#1c1f24] min-h-[calc(100vh-64px)] ${menuPlegado ? 'md:ml-16' : 'md:ml-64'}`}>
         {esInicio && (
           <div className="md:hidden">
-            <VistaTelefono accesos={accesosTelefono} misPantallas={vistaEscolta} nombre={nombreEscolta}
-              alAbrirMenu={vistaEscolta ? undefined : () => setDrawerAbierto(true)} />
+            {!vistaEscolta && <Button size="sm" variant="ghost" leftIcon={Menu} onClick={() => setDrawerAbierto(true)}>Menú</Button>}
+            <VistaTelefono accesos={accesosTelefono} nombre={nombreUsuario} />
             <div className="mt-4">
               <AccionesRapidas {...(vistaEscolta ? accesosDashboardTelefono : accesosDashboard)} telefono={vistaEscolta} />
             </div>
@@ -618,25 +638,20 @@ export default function Layout() {
         onClose={() => setModalTasasAbierto(false)}
       />
 
-      {/* Modal Interactivo de Vista Teléfono (Mockup Smartphone) */}
       {vistaMovilAbierta && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-2 sm:p-4 animate-in fade-in">
-          <div className="relative flex flex-col items-center max-h-[96vh] overflow-y-auto">
-            <button
-              onClick={() => setVistaMovilAbierta(false)}
-              className="absolute -top-2 right-2 sm:-right-10 z-50 inline-flex h-9 w-9 items-center justify-center rounded-full bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white shadow-lg"
-              title="Cerrar vista móvil"
-            >
-              <X className="h-5 w-5" />
-            </button>
-            <VistaTelefono
-              accesos={accesosTelefono}
-              alNavegar={() => setVistaMovilAbierta(false)}
-              alAbrirMenu={() => {
-                setVistaMovilAbierta(false);
-                setDrawerAbierto(true);
-              }}
-            />
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-3"
+          role="dialog" aria-modal="true" aria-label="Vista Teléfono"
+          onClick={() => setVistaMovilAbierta(false)}>
+          <div className="telefono-previsualizacion" onClick={(evento) => evento.stopPropagation()}>
+            <header className="telefono-barra">
+              <h2 className="flex-1 text-sm font-semibold">Vista Teléfono</h2>
+              <Button size="sm" variant="ghost" onClick={() => setVistaMovilAbierta(false)}
+                aria-label="Cerrar vista teléfono"><X className="h-5 w-5" aria-hidden="true" /></Button>
+            </header>
+            <div className="telefono-previsualizacion__contenido">
+              <VistaTelefono accesos={accesosTelefono} nombre={nombreUsuario}
+                alNavegar={() => setVistaMovilAbierta(false)} />
+            </div>
           </div>
         </div>
       )}

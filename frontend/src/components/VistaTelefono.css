@@ -1,0 +1,120 @@
+/* Equivalencias en píxeles de la pantalla GT, cuyo rem es de 14 px. */
+.telefono-inicio {
+  width: 100%;
+  max-width: 640px;
+  min-width: 0;
+  margin-inline: auto;
+  padding: 7px 10.5px 42px;
+  font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.telefono-inicio__encabezado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  margin-bottom: 10.5px;
+}
+
+.telefono-inicio__encabezado h1 {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.telefono-inicio__usuario {
+  color: var(--text-muted);
+  font-size: 11.9px;
+  overflow-wrap: anywhere;
+}
+
+.telefono-inicio__rotulo {
+  margin: 7px 0 4.9px;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+.telefono-inicio__pantallas {
+  display: grid;
+  gap: 10.5px;
+  margin: 5.6px 0 14px;
+}
+
+.telefono-inicio__pantalla {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3.5px;
+  min-height: 118px;
+  padding: 14px 11.2px;
+  border: 2px solid var(--border-strong);
+  border-radius: 14px;
+  background: var(--surface-3);
+  color: var(--text);
+  text-align: center;
+  text-decoration: none;
+  font-size: 18.2px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  touch-action: manipulation;
+}
+
+.telefono-inicio__pantalla:hover { color: var(--text); }
+.telefono-inicio__pantalla:active { transform: scale(.98); }
+.telefono-inicio__icono { width: 32.2px; height: 32.2px; }
+
+.telefono-inicio__pantalla small {
+  color: var(--text-muted);
+  font-size: 11.9px;
+  font-weight: 500;
+}
+
+.telefono-inicio__aviso {
+  margin-top: 10.5px;
+  padding: 9px 12px;
+  border: 1px solid var(--warning);
+  border-radius: 10px;
+  color: var(--text);
+  font-size: 11.9px;
+}
+
+.telefono-barra {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  min-height: 56px;
+  padding: 5px 14px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-0) 88%, transparent);
+  backdrop-filter: blur(12px);
+}
+
+.telefono-previsualizacion {
+  width: min(390px, 100%);
+  max-height: min(844px, calc(100dvh - 24px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 24px;
+  background: var(--bg-0);
+  box-shadow: var(--shadow-lg);
+}
+
+.telefono-previsualizacion__contenido {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
