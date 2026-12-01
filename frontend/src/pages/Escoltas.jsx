@@ -31,6 +31,7 @@ import {
   UsersRound,
 } from 'lucide-react';
 import DataTable from '../components/DataTable.jsx';
+import BotonRestablecerModulo from '../components/BotonRestablecerModulo.jsx';
 import CarnetPersonal from '../components/CarnetPersonal.jsx';
 import MatrizEquipos from '../components/MatrizEquipos.jsx';
 import SelectorFotoPersonal from '../components/SelectorFotoPersonal.jsx';
@@ -696,6 +697,12 @@ export default function Escoltas() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-center">
+          <BotonRestablecerModulo
+            modulo="personal"
+            size="md"
+            label="Restablecer"
+            onRestablecido={cargar}
+          />
           {/* Botón Papelera estilo GT */}
           <Button
             variant="outline"

@@ -1,5 +1,6 @@
 import { api } from '../lib/api.js';
 import VistaPreviaPdf from "../components/VistaPreviaPdf.jsx";
+import BotonRestablecerModulo from "../components/BotonRestablecerModulo.jsx";
 import ReporteModulo from "../components/ReporteModulo.jsx";
 import { useOutletContext } from 'react-router-dom';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -597,6 +598,15 @@ export default function Nomina({ pestanaActiva }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-center">
+          <BotonRestablecerModulo
+            modulo="nomina"
+            size="md"
+            label="Restablecer Nómina"
+            onRestablecido={async () => {
+              setPeriodoId('');
+              await cargarDatos();
+            }}
+          />
           {puedeEditar && (
             <>
               {pestanaActiva === 'nomina' && (

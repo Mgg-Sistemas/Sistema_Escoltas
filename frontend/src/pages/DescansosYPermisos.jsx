@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Navigate, useLocation, useOutletContext } from 'react-router-dom';
+import BotonRestablecerModulo from '../components/BotonRestablecerModulo.jsx';
 import MatrizRotacion from '../components/MatrizRotacion.jsx';
 import ReporteModulo from '../components/ReporteModulo.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -22,6 +23,7 @@ export default function DescansosYPermisos() {
   const { role } = useAuth();
   const [permisos, setReportePermisos] = useState(CARGANDO);
   const [rotacion, setRotacion] = useState(null);
+  const [refreshKey, setRefreshKey] = useState(0);
   const verPermisos = seccionesDescansos.includes('permisos');
   const verTurnos = seccionesDescansos.includes('distribucion');
 
@@ -29,10 +31,10 @@ export default function DescansosYPermisos() {
     if (role !== 'admin' || (!verPermisos && !verTurnos)) return;
     let vigente = true;
     listar('ajustes_sistema', { select: 'valor', filtros: { clave: CLAVE_ROTACION } })
-      .then(([fila]) => { if (vigente && fila?.valor) setRotacion(leerRotacion(fila.valor).activa); })
+      .then(([fila]) => { if (vigente) setRotacion(fila?.valor ? leerRotacion(fila.valor).activa : null); })
       .catch(() => {});
     return () => { vigente = false; };
-  }, [role, verPermisos, verTurnos]);
+  }, [role, verPermisos, verTurnos, refreshKey]);
 
   if (!verPermisos && !verTurnos) return <p role="alert">Tu rol no tiene acceso a Descansos y Permisos.</p>;
 
@@ -40,14 +42,24 @@ export default function DescansosYPermisos() {
 
   return (
     <section className="min-w-0 space-y-5">
-      <h1 className="text-2xl font-bold sm:text-3xl">Descansos y Permisos</h1>
-      <MatrizRotacion alGuardar={setRotacion} acciones={verPermisos && (
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold sm:text-3xl">Descansos y Permisos</h1>
+        <BotonRestablecerModulo
+          modulo="descansos"
+          label="Restablecer Descansos"
+          onRestablecido={() => {
+            setRotacion(null);
+            setRefreshKey((k) => k + 1);
+          }}
+        />
+      </div>
+      <MatrizRotacion key={`rot-${refreshKey}`} alGuardar={setRotacion} acciones={verPermisos && (
         <ReporteModulo titulo="Descansos y permisos" archivo="descansos-y-permisos"
           columnas={['Registro', 'Personal', 'Tipo / Asignado a', 'Turno', 'Inicio', 'Fin', 'Estado']}
           filas={permisos.filas}
           deshabilitado={permisos.cargando} />
       )} />
-      {verPermisos && <Permisos alCambiarReporte={setReportePermisos} rotacion={planActivo} />}
+      {verPermisos && <Permisos key={`perm-${refreshKey}`} alCambiarReporte={setReportePermisos} rotacion={planActivo} />}
     </section>
   );
 }

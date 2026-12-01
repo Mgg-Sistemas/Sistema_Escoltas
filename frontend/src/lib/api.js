@@ -133,8 +133,8 @@ export const api = {
         }));
     return apiFetch('/ajustes', { method: 'PATCH', body: { cambios: lista } });
   },
-  restablecerFabrica: (confirmacion) =>
-    apiFetch('/ajustes/restablecer-fabrica', { method: 'POST', body: { confirmacion } }),
+  restablecerFabrica: (modulo = 'todos', confirmacion = '') =>
+    apiFetch('/ajustes/restablecer-fabrica', { method: 'POST', body: { modulo, confirmacion } }),
   obtenerTasas: () => apiFetch('/tasas'),
   cambiarClave: (clave, confirmacion) =>
     apiFetch('/auth/cambiar-clave', { method: 'POST', body: { clave, confirmacion } }),

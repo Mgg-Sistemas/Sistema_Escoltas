@@ -1,4 +1,5 @@
 import ReporteModulo from "../components/ReporteModulo.jsx";
+import BotonRestablecerModulo from "../components/BotonRestablecerModulo.jsx";
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
@@ -103,9 +104,17 @@ export default function Auditoria() {
           </div>
         </div>
 
-        <Button size="md" variant="outline" leftIcon={RefreshCw} onClick={cargar} loading={cargando}>
-          Actualizar Bitácora
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <BotonRestablecerModulo
+            modulo="auditoria"
+            size="md"
+            label="Restablecer Bitácora"
+            onRestablecido={cargar}
+          />
+          <Button size="md" variant="outline" leftIcon={RefreshCw} onClick={cargar} loading={cargando}>
+            Actualizar Bitácora
+          </Button>
+        </div>
       </header>
 
       <Card

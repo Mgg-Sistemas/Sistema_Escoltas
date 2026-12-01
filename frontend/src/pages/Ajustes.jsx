@@ -1,4 +1,5 @@
 import ReporteModulo from "../components/ReporteModulo.jsx";
+import BotonRestablecerModulo from "../components/BotonRestablecerModulo.jsx";
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -118,7 +119,7 @@ export default function Ajustes() {
     if (role !== 'admin' || restableciendo || textoConfirmacion.trim().toUpperCase() !== 'RESTABLECER') return;
     setRestableciendo(true);
     try {
-      const resultado = await api.restablecerFabrica('RESTABLECER');
+      const resultado = await api.restablecerFabrica('todos', 'RESTABLECER');
       setModalFabrica(false);
       setTextoConfirmacion('');
       toast.success(
@@ -345,26 +346,36 @@ export default function Ajustes() {
             <Card className="border-rose-500/40 bg-rose-950/15" bodyClassName="space-y-4">
               <div className="flex items-center gap-2 text-rose-400 font-bold text-sm">
                 <RotateCcw className="h-4 w-4 shrink-0" />
-                <span>Valores de Fábrica (Solo Admin)</span>
+                <span>Valores de Fábrica por Módulo (Solo Admin)</span>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Limpia todos los datos operativos y de prueba en los módulos (Nómina, Pagos, Descansos y Permisos, Matriz de Rotación, Asistencias, Destinos, RRHH, Choferes y Bitácora).
+                Restablece un módulo puntual después de hacer pruebas o reinicia todos los módulos operativos de una vez.
               </p>
               <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/25 p-3 text-xs text-emerald-200">
                 <strong className="block text-emerald-300 mb-0.5">Protegido (NO se borra):</strong>
-                Personal y Escoltas (fichas, fotos, cédulas, grados y grupos), Usuarios, Roles y Turnos base.
+                Los 23 escoltas base (fotos, fotos de cédula, grados y grupos LANCERO, KAIBIL y PACHACUTE), Usuarios, Roles y Turnos base.
               </div>
-              <Button
-                variant="danger"
-                fullWidth
-                leftIcon={RotateCcw}
-                onClick={() => {
-                  setTextoConfirmacion('');
-                  setModalFabrica(true);
-                }}
-              >
-                Restablecer Valores de Fábrica
-              </Button>
+              <div className="grid grid-cols-1 gap-2">
+                <BotonRestablecerModulo modulo="personal" label="Restablecer Personal (conserva base)" fullWidth onRestablecido={cargar} />
+                <BotonRestablecerModulo modulo="descansos" label="Restablecer Descansos y Rotación" fullWidth onRestablecido={cargar} />
+                <BotonRestablecerModulo modulo="nomina" label="Restablecer Nómina y Pagos" fullWidth onRestablecido={cargar} />
+                <BotonRestablecerModulo modulo="rrhh" label="Restablecer Recursos Humanos" fullWidth onRestablecido={cargar} />
+                <BotonRestablecerModulo modulo="choferes" label="Restablecer Choferes y Flota" fullWidth onRestablecido={cargar} />
+                <BotonRestablecerModulo modulo="auditoria" label="Restablecer Bitácora" fullWidth onRestablecido={cargar} />
+              </div>
+              <div className="border-t border-rose-500/30 pt-3">
+                <Button
+                  variant="danger"
+                  fullWidth
+                  leftIcon={RotateCcw}
+                  onClick={() => {
+                    setTextoConfirmacion('');
+                    setModalFabrica(true);
+                  }}
+                >
+                  Restablecer Todos los Módulos
+                </Button>
+              </div>
             </Card>
           )}
         </div>

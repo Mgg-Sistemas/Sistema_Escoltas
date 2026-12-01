@@ -6,29 +6,117 @@ import { asyncHandler, ok } from '../lib/http.js';
 import { requireRole } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { esquemaAjustesActualizar } from '../schemas.js';
+import {
+  ADMIN_STORAGE_PREFIX,
+  CLASIFICACIONES_BASE_FABRICA,
+  PERSONAL_BASE_FABRICA,
+} from '../lib/personalBaseFabrica.js';
 
 const router = Router();
 
-// Tablas operativas que se limpian en el restablecimiento de fábrica (en orden seguro de llaves foráneas).
-// NUNCA incluye escoltas, grados, profiles, custom_roles, turnos, tipos_permiso ni categorías de personal.
-const TABLAS_OPERATIVAS_RESET = [
-  'pagos',
-  'nomina_detalles',
-  'periodos_nomina',
-  'permisos',
-  'asistencias',
-  'asignaciones',
-  'clientes',
-  'anticipos_prestamos',
-  'rrhh_eventos',
-  'personal',
-  'choferes_pagos',
-  'choferes_viaticos',
-  'choferes_guias',
-  'choferes_viajes',
-  'choferes_conductores',
-  'auditoria',
-];
+// Definición de tablas operativas por módulo (orden seguro de llaves foráneas).
+// NUNCA borra los 23 escoltas base, grados, profiles, custom_roles, turnos ni tipos_permiso.
+const MODULOS_RESET = {
+  descansos: {
+    nombre: 'Descansos y Permisos',
+    tablas: ['permisos', 'asistencias', 'asignaciones', 'clientes'],
+    limpiarRotacion: true,
+  },
+  nomina: {
+    nombre: 'Nómina, Pagos y Recibos',
+    tablas: ['pagos', 'nomina_detalles', 'periodos_nomina'],
+  },
+  rrhh: {
+    nombre: 'Recursos Humanos',
+    tablas: ['anticipos_prestamos', 'rrhh_eventos', 'personal'],
+  },
+  choferes: {
+    nombre: 'Choferes y Flota',
+    tablas: ['choferes_pagos', 'choferes_viaticos', 'choferes_guias', 'choferes_viajes', 'choferes_conductores'],
+  },
+  auditoria: {
+    nombre: 'Auditoría',
+    tablas: ['auditoria'],
+  },
+};
+
+async function vaciarTablaSegura(tabla) {
+  const { data, error } = await supabase
+    .from(tabla)
+    .delete()
+    .not('id', 'is', null)
+    .select('id');
+
+  if (error) {
+    if (error.code === '42P01' || /does not exist|schema cache/i.test(error.message || '')) {
+      return 0;
+    }
+    throw mapSupabaseError(error, `No fue posible vaciar la tabla ${tabla}.`);
+  }
+  return Array.isArray(data) ? data.length : 0;
+}
+
+async function restablecerPersonalBase(actorId) {
+  // 1. Asegurar clasificaciones base LANCERO, KAIBIL, PACHACUTE
+  for (const c of CLASIFICACIONES_BASE_FABRICA) {
+    const { error } = await supabase.from('ajustes_sistema').upsert({
+      clave: c.clave,
+      valor: c.valor,
+      categoria: 'categorias_personal',
+      tipo: 'texto',
+      publico: false,
+      editable: false,
+      updated_by: actorId,
+    }, { onConflict: 'clave' });
+    if (error) throw mapSupabaseError(error, `No fue posible restaurar la clasificación ${c.valor}.`);
+  }
+
+  // 2. Obtener mapa de grados oficiales
+  const { data: gradosRows } = await supabase.from('grados').select('id, nombre');
+  const gradoPorNombre = Object.fromEntries((gradosRows || []).map((g) => [g.nombre, g.id]));
+
+  // 3. Restaurar intactos los 23 integrantes base (nunca se borran)
+  const cedulasBase = new Set(PERSONAL_BASE_FABRICA.map((p) => p.cedula));
+  let restaurados = 0;
+
+  for (const p of PERSONAL_BASE_FABRICA) {
+    const fotoRef = `${ADMIN_STORAGE_PREFIX}/personal-${p.cedula}-foto.jpg`;
+    const fotoCiRef = `${ADMIN_STORAGE_PREFIX}/personal-${p.cedula}-ci.jpg`;
+    const notas = `[CAT:${p.cat}] [CARGO:${p.grado} · ${p.unidad}] [AREA:ALIANZA MGG / GOLDEN LION 1127] [TURNO:Diurno (08:00 - 20:00)] [FOTO_CI:${fotoCiRef}]`;
+    const payload = {
+      codigo: p.codigo,
+      nombres: p.nombres,
+      apellidos: p.apellidos,
+      cedula: p.cedula,
+      direccion: p.direccion,
+      grado_id: gradoPorNombre[p.grado] || null,
+      estado: 'activo',
+      foto_url: fotoRef,
+      notas,
+    };
+
+    const { data: existente } = await supabase.from('escoltas').select('id').eq('cedula', p.cedula).maybeSingle();
+    if (existente) {
+      const { error } = await supabase.from('escoltas').update(payload).eq('id', existente.id);
+      if (error) throw mapSupabaseError(error, `No fue posible restaurar a ${p.apellidos} ${p.nombres}.`);
+    } else {
+      const { error } = await supabase.from('escoltas').insert(payload);
+      if (error) throw mapSupabaseError(error, `No fue posible reincorporar a ${p.apellidos} ${p.nombres}.`);
+    }
+    restaurados++;
+  }
+
+  // 4. Eliminar únicamente registros de prueba adicionales fuera de los 23 escoltas base
+  const { data: todosEscoltas } = await supabase.from('escoltas').select('id, cedula');
+  let extrasEliminados = 0;
+  for (const row of todosEscoltas || []) {
+    if (cedulasBase.has(String(row.cedula || '').trim())) continue;
+    const { error } = await supabase.from('escoltas').delete().eq('id', row.id);
+    if (!error) extrasEliminados++;
+  }
+
+  return { escoltas_base_restaurados: restaurados, registros_prueba_eliminados: extrasEliminados };
+}
 
 /** Lectura: cualquier usuario autenticado ve los ajustes públicos. */
 router.get(
@@ -105,67 +193,83 @@ router.patch(
 );
 
 /**
- * Restablecimiento de valores de fábrica (exclusivo administradores).
- * Borra registros operativos y de prueba en todos los módulos EXCEPTO Personal/Escoltas,
- * grados, equipos/clasificaciones, usuarios, roles y catálogos base.
+ * Restablecimiento de valores de fábrica por módulo o total (exclusivo administradores).
+ * - Para módulos operativos: borra los registros de prueba del módulo seleccionado.
+ * - Para 'personal': restaura los 23 escoltas base a su estado original (LANCERO/KAIBIL/PACHACUTE,
+ *   fotos, cédulas y grados) sin borrar nunca la data oficial, y limpia solo registros extra de prueba.
  */
 router.post(
   '/restablecer-fabrica',
   requireRole('admin'),
   asyncHandler(async (req, res) => {
+    const modulo = String(req.body?.modulo || 'todos').trim().toLowerCase();
     const confirmacion = String(req.body?.confirmacion || '').trim().toUpperCase();
-    if (confirmacion !== 'RESTABLECER') {
-      throw new ApiError(400, 'Escribe RESTABLECER para confirmar la operación.', 'CONFIRMACION_REQUERIDA');
+
+    if (modulo === 'todos' && confirmacion !== 'RESTABLECER') {
+      throw new ApiError(400, 'Escribe RESTABLECER para confirmar el restablecimiento total.', 'CONFIRMACION_REQUERIDA');
+    }
+
+    if (modulo !== 'todos' && modulo !== 'personal' && !MODULOS_RESET[modulo]) {
+      throw new ApiError(400, `Módulo no reconocido para restablecer: ${modulo}`, 'MODULO_INVALIDO');
     }
 
     const resumen = {};
     let totalEliminados = 0;
 
-    for (const tabla of TABLAS_OPERATIVAS_RESET) {
-      const { data, error } = await supabase
-        .from(tabla)
-        .delete()
-        .not('id', 'is', null)
-        .select('id');
+    const modulosAEjecutar = modulo === 'todos'
+      ? ['nomina', 'descansos', 'rrhh', 'choferes', 'auditoria']
+      : (modulo === 'personal' ? [] : [modulo]);
 
-      if (error) {
-        // Ignorar tablas opcionales que no existan en esta instalación
-        if (error.code === '42P01' || /does not exist|schema cache/i.test(error.message || '')) {
-          continue;
-        }
-        throw mapSupabaseError(error, `No fue posible vaciar el módulo (${tabla}).`);
+    for (const key of modulosAEjecutar) {
+      const cfg = MODULOS_RESET[key];
+      for (const tabla of cfg.tablas) {
+        const cant = await vaciarTablaSegura(tabla);
+        resumen[tabla] = cant;
+        totalEliminados += cant;
       }
-
-      const cantidad = Array.isArray(data) ? data.length : 0;
-      resumen[tabla] = cantidad;
-      totalEliminados += cantidad;
+      if (cfg.limpiarRotacion) {
+        const { data: rotDel, error: rotErr } = await supabase
+          .from('ajustes_sistema')
+          .delete()
+          .eq('clave', 'rotacion_operativa_v1')
+          .select('id');
+        if (rotErr) throw mapSupabaseError(rotErr, 'No fue posible restablecer la matriz de rotación.');
+        const rotCant = Array.isArray(rotDel) ? rotDel.length : 0;
+        resumen.rotacion_operativa = rotCant;
+        totalEliminados += rotCant;
+      }
     }
 
-    // Restablecer únicamente la matriz de rotación operativa guardada (conservando categorías de personal y ajustes de empresa)
-    const { data: rotDel, error: rotErr } = await supabase
-      .from('ajustes_sistema')
-      .delete()
-      .eq('clave', 'rotacion_operativa_v1')
-      .select('id');
-    if (rotErr) throw mapSupabaseError(rotErr, 'No fue posible restablecer la matriz de rotación.');
-    const rotCantidad = Array.isArray(rotDel) ? rotDel.length : 0;
-    resumen.rotacion_operativa = rotCantidad;
-    totalEliminados += rotCantidad;
+    if (modulo === 'personal' || modulo === 'todos') {
+      const infoPersonal = await restablecerPersonalBase(req.user.id);
+      Object.assign(resumen, infoPersonal);
+      totalEliminados += infoPersonal.registros_prueba_eliminados;
+    }
 
     await audit({
-      tabla: 'sistema',
+      tabla: modulo === 'todos' ? 'sistema' : modulo,
       operacion: 'FACTORY_RESET',
       registro_id: req.user.id,
       cambios: {
-        protegido: ['escoltas', 'grados', 'categorias_personal', 'profiles', 'custom_roles', 'turnos', 'tipos_permiso'],
+        modulo,
+        protegido: ['escoltas_base_23', 'grados', 'profiles', 'custom_roles', 'turnos', 'tipos_permiso'],
         resumen,
         total_eliminados: totalEliminados,
       },
       usuario_id: req.user.id,
     });
 
+    const etiqueta = modulo === 'todos'
+      ? 'Todos los módulos'
+      : modulo === 'personal'
+        ? 'Personal y Escoltas'
+        : MODULOS_RESET[modulo].nombre;
+
     return ok(res, {
-      mensaje: 'Sistema restablecido a valores de fábrica. Los datos de Personal y Escoltas se conservaron intactos.',
+      modulo,
+      mensaje: modulo === 'personal'
+        ? 'Personal restablecido: los 23 escoltas base y sus fotos se conservaron intactos en sus grupos originales.'
+        : `${etiqueta} restablecido a valores de fábrica.`,
       totalEliminados,
       resumen,
     });
