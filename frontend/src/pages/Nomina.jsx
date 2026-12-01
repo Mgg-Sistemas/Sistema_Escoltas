@@ -14,12 +14,15 @@ import {
   Banknote,
   Calculator,
   CheckSquare,
+  Copy,
   CreditCard,
   Download,
   FileSpreadsheet,
   FileText,
   Filter,
+  History,
   LockKeyhole,
+  MessageCircle,
   Pencil,
   Plus,
   Printer,
@@ -31,6 +34,15 @@ import {
   WalletCards,
   X,
 } from 'lucide-react';
+import {
+  codificarMetaPago,
+  decodificarMetaPago,
+  fmtBsPago,
+  fmtUsdPago,
+  METODOS_PAGO_COMPLETOS,
+  MONEDAS_PAGO,
+} from '../lib/pagoMeta.js';
+import { mensajeHistorialPagosWhatsApp } from '../lib/whatsappPagos.js';
 import DataTable from '../components/DataTable.jsx';
 import SelectorPeriodoNomina from '../components/SelectorPeriodoNomina.jsx';
 import {
@@ -177,8 +189,8 @@ const FORM_DETALLE = {
   horas_extras: '', dias_trabajados: '', estado: 'pendiente',
 };
 const FORM_PAGO = {
-  periodo_id: '', escolta_id: '', monto: '', fecha_pago: hoyISO(),
-  metodo: 'transferencia', referencia: '', estado: 'registrado',
+  periodo_id: '', escolta_id: '', monto: '', monto_bs: '', tasa: '', moneda: 'USD',
+  fecha_pago: hoyISO(), metodo: 'transferencia', referencia: '', estado: 'registrado',
 };
 
 export default function Nomina({ pestanaActiva }) {
@@ -229,6 +241,14 @@ export default function Nomina({ pestanaActiva }) {
 
   const [pagosRegistrados, setPagosRegistrados] = useState([]);
   const [errorPagos, setErrorPagos] = useState('');
+  const [tasaBcv, setTasaBcv] = useState(0);
+  const [filtroHistEscolta, setFiltroHistEscolta] = useState('');
+  const [filtroHistMoneda, setFiltroHistMoneda] = useState('todas');
+  const [filtroHistEstado, setFiltroHistEstado] = useState('todos');
+  const [filtroHistDesde, setFiltroHistDesde] = useState('');
+  const [filtroHistHasta, setFiltroHistHasta] = useState('');
+  const [mensajeWs, setMensajeWs] = useState(null);
+
   const cargarDatos = useCallback(async () => {
     setCargando(true);
     try {
@@ -237,7 +257,8 @@ export default function Nomina({ pestanaActiva }) {
         listar(TABLAS.detallesNomina),
         listar(TABLAS.escoltas, { ordenarPor: 'nombres', ascendente: true }),
         apiFetch('/escoltas/categorias'),
-        listar(TABLAS.pagos, { select: 'id,periodo_id,escolta_id,monto,estado' }),
+        listar(TABLAS.pagos, { select: 'id,periodo_id,escolta_id,monto,fecha_pago,metodo,referencia,comprobante_url,estado,created_at', ordenarPor: 'fecha_pago', ascendente: false }),
+        api.obtenerTasas().catch(() => null),
       ]);
 
       if (resultados[0].status === 'fulfilled') {
@@ -252,6 +273,9 @@ export default function Nomina({ pestanaActiva }) {
         setErrorPagos('');
       } else {
         setErrorPagos(resultados[4].reason?.message || 'Consulta fallida.');
+      }
+      if (resultados[5].status === 'fulfilled' && resultados[5].value?.bcv_usd) {
+        setTasaBcv(Number(resultados[5].value.bcv_usd) || 0);
       }
     } catch (e) {
       toast.error('Error al sincronizar datos', e.message);
@@ -581,10 +605,16 @@ export default function Nomina({ pestanaActiva }) {
 
   // Funciones Pagos
   const abrirNuevoPago = (detalle = null) => {
+    const montoUsd = detalle ? totalNomina(detalle) : '';
+    const tasaStr = tasaBcv > 0 ? String(tasaBcv) : '';
+    const montoBs = montoUsd && tasaBcv > 0 ? String(Math.round(Number(montoUsd) * tasaBcv * 100) / 100) : '';
     setFormPago({
-      periodo_id: detalle?.periodo_id || periodoId || '',
+      periodo_id: detalle?.periodo_id || periodoId || periodos[0]?.id || '',
       escolta_id: detalle?.escolta_id || '',
-      monto: detalle ? String(totalNomina(detalle)) : '',
+      monto: montoUsd ? String(montoUsd) : '',
+      monto_bs: montoBs,
+      tasa: tasaStr,
+      moneda: 'USD',
       fecha_pago: hoyISO(),
       metodo: 'transferencia',
       referencia: '',
@@ -595,28 +625,64 @@ export default function Nomina({ pestanaActiva }) {
   };
 
   const guardarPago = async () => {
-    const monto = Number(formPago.monto);
-    if (!formPago.escolta_id || !Number.isFinite(monto) || monto <= 0) {
+    const esBs = formPago.moneda === 'BS';
+    const tasaUsada = Number(formPago.tasa) || 0;
+    const montoBsNum = Number(formPago.monto_bs) || 0;
+    const montoUsd = esBs && tasaUsada > 0 && montoBsNum > 0
+      ? Math.round((montoBsNum / tasaUsada) * 100) / 100
+      : Number(formPago.monto);
+
+    if (!formPago.escolta_id || !formPago.periodo_id || !Number.isFinite(montoUsd) || montoUsd <= 0 || (esBs && (!tasaUsada || montoBsNum <= 0))) {
       setErrores({
-        escolta_id: !formPago.escolta_id ? 'Selecciona un escolta' : undefined,
-        monto: !Number.isFinite(monto) || monto <= 0 ? 'Ingresa un monto mayor que cero' : undefined,
+        escolta_id: !formPago.escolta_id ? 'Selecciona un trabajador' : undefined,
+        monto: !Number.isFinite(montoUsd) || montoUsd <= 0 ? 'Ingresa un monto válido mayor que cero' : undefined,
+        monto_bs: esBs && montoBsNum <= 0 ? 'Ingresa el monto en bolívares' : undefined,
+        tasa: esBs && tasaUsada <= 0 ? 'Indica la tasa BCV' : undefined,
       });
       return;
     }
     try {
       setGuardando(true);
-      await crear(TABLAS.pagos, {
-        periodo_id: formPago.periodo_id || null,
+      const comprobanteMeta = codificarMetaPago({
+        moneda: formPago.moneda,
+        montoOriginal: esBs ? montoBsNum : montoUsd,
+        montoBs: esBs ? montoBsNum : (tasaUsada > 0 ? montoUsd * tasaUsada : null),
+        tasa: tasaUsada > 0 ? tasaUsada : null,
+      });
+      const payloadPago = {
+        periodo_id: formPago.periodo_id,
         escolta_id: formPago.escolta_id,
-        monto,
+        monto: montoUsd,
         fecha_pago: formPago.fecha_pago,
         metodo: formPago.metodo,
         referencia: formPago.referencia.trim() || null,
+        comprobante_url: comprobanteMeta,
         estado: formPago.estado,
-      });
-      toast.success('Pago registrado correctamente');
+      };
+      const previo = pagosRegistrados.find(
+        (p) => p.periodo_id === formPago.periodo_id && p.escolta_id === formPago.escolta_id,
+      );
+      if (previo) {
+        const { periodo_id: _p, escolta_id: _e, ...cambiosPago } = payloadPago;
+        await actualizar(TABLAS.pagos, previo.id, cambiosPago);
+      } else {
+        await crear(TABLAS.pagos, payloadPago);
+      }
+
+      const detallePeriodo = detalles.find(
+        (d) => d.periodo_id === formPago.periodo_id && d.escolta_id === formPago.escolta_id,
+      );
+      if (detallePeriodo && detallePeriodo.estado !== 'pagado' && formPago.estado !== 'anulado' && montoUsd >= totalNomina(detallePeriodo) - 0.01) {
+        await actualizar(TABLAS.detallesNomina, detallePeriodo.id, {
+          estado: 'pagado',
+          pagado_at: new Date().toISOString(),
+          pago_referencia: formPago.referencia.trim() || `${formPago.metodo} (${formPago.moneda})`,
+        }).catch(() => {});
+      }
+
+      toast.success(previo ? 'Pago actualizado correctamente' : 'Pago registrado correctamente');
       setModalPago(false);
-      cargarDatos();
+      await cargarDatos();
     } catch (e) {
       toast.error('No se pudo registrar el pago', e.message);
     } finally {
@@ -740,6 +806,93 @@ export default function Nomina({ pestanaActiva }) {
     verPdfRecibos(renglones, 'recibos-' + (periodoActivo?.fecha_inicio || periodoId) + (equipoActual.id === 'todos' ? '' : '-' + equipoActual.id) + '.pdf');
   };
 
+  const periodosPorId = useMemo(() => Object.fromEntries(periodos.map((p) => [p.id, p])), [periodos]);
+
+  const historialFiltrado = useMemo(() => {
+    return pagosRegistrados.filter((p) => {
+      if (filtroHistEscolta && p.escolta_id !== filtroHistEscolta) return false;
+      const meta = decodificarMetaPago(p);
+      if (filtroHistMoneda !== 'todas' && meta.moneda !== filtroHistMoneda) return false;
+      if (filtroHistEstado !== 'todos' && p.estado !== filtroHistEstado) return false;
+      const f = String(p.fecha_pago || '').slice(0, 10);
+      if (filtroHistDesde && (!f || f < filtroHistDesde)) return false;
+      if (filtroHistHasta && (!f || f > filtroHistHasta)) return false;
+      return true;
+    });
+  }, [pagosRegistrados, filtroHistEscolta, filtroHistMoneda, filtroHistEstado, filtroHistDesde, filtroHistHasta]);
+
+  const resumenHistorial = useMemo(() => {
+    let totalUsdEq = 0;
+    let totalUsd = 0;
+    let totalBs = 0;
+    for (const p of historialFiltrado) {
+      if (p.estado === 'anulado') continue;
+      const meta = decodificarMetaPago(p);
+      totalUsdEq += meta.montoUsd;
+      if (meta.moneda === 'BS') totalBs += meta.montoBs ?? 0;
+      else totalUsd += meta.montoUsd;
+    }
+    return {
+      totalUsdEq: Math.round(totalUsdEq * 100) / 100,
+      totalUsd: Math.round(totalUsd * 100) / 100,
+      totalBs: Math.round(totalBs * 100) / 100,
+      cantidad: historialFiltrado.length,
+    };
+  }, [historialFiltrado]);
+
+  const verPdfHistorialPagos = async (escoltaIdObjetivo = null) => {
+    if (preparandoPdf) return;
+    const lista = escoltaIdObjetivo
+      ? pagosRegistrados.filter((p) => p.escolta_id === escoltaIdObjetivo)
+      : historialFiltrado;
+    if (!lista.length) {
+      toast.warning('No hay pagos registrados para este trabajador o filtro.');
+      return;
+    }
+    setPreparandoPdf(true);
+    try {
+      const { generarHistorialPagosPdf } = await import('../lib/historialPagosPdf.js');
+      const trabajador = escoltaIdObjetivo ? escoltasPorId[escoltaIdObjetivo] || null : null;
+      const pdf = await generarHistorialPagosPdf({
+        pagos: lista,
+        trabajador,
+        periodosPorId,
+        escoltasPorId,
+        rango: !escoltaIdObjetivo && (filtroHistDesde || filtroHistHasta)
+          ? { desde: filtroHistDesde, hasta: filtroHistHasta }
+          : null,
+      });
+      const sufijo = trabajador?.codigo || (trabajador ? 'trabajador' : 'consolidado');
+      setDocumentoPdf({ pdf, archivo: `historial-pagos-${sufijo}.pdf` });
+    } catch (e) {
+      toast.error('No se pudo generar el PDF de pagos', e?.message);
+    } finally {
+      setPreparandoPdf(false);
+    }
+  };
+
+  const abrirWhatsappPagos = (escoltaIdObjetivo = null) => {
+    const lista = escoltaIdObjetivo
+      ? pagosRegistrados.filter((p) => p.escolta_id === escoltaIdObjetivo)
+      : historialFiltrado;
+    if (!lista.length) {
+      toast.warning('No hay pagos registrados para generar el mensaje.');
+      return;
+    }
+    const trabajador = escoltaIdObjetivo ? escoltasPorId[escoltaIdObjetivo] || null : null;
+    const texto = mensajeHistorialPagosWhatsApp({
+      pagos: lista,
+      trabajador,
+      periodosPorId,
+      escoltasPorId,
+    });
+    setMensajeWs({
+      titulo: trabajador ? `WhatsApp · ${nombreCompleto(trabajador)}` : 'WhatsApp · Resumen de Pagos',
+      telefono: trabajador?.telefono || '',
+      texto,
+    });
+  };
+
   return (
     <div className="space-y-6">
       <VistaPreviaPdf documento={documentoPdf} onClose={() => setDocumentoPdf(null)} />
@@ -807,26 +960,28 @@ export default function Nomina({ pestanaActiva }) {
       </header>
 
       {/* Vista resumida de acción rápida para teléfonos */}
-      <nav aria-label="Equipos del período" className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-800 bg-[#0e1217] p-1.5">
-        {equiposVisibles.map(({ id, label, icon: Icono, emoji }) => {
-          const activo = equipoActual.id === id;
-          return (
-            <button key={id} type="button" aria-pressed={activo} onClick={() => setEquipoId(id)}
-              className={`flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-xs font-bold transition-colors ${activo
-                ? 'bg-gradient-to-r from-[#ff8a00] to-[#e67a00] text-black shadow-lg shadow-[#ff8a00]/20'
-                : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'}`}>
-              {emoji ? <span aria-hidden="true" className="text-base">{emoji}</span>
-                : <Icono className={`h-4 w-4 ${activo ? 'text-black' : 'text-[#ff8a00]'}`} aria-hidden="true" />}
-              {label}
-              <span className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${activo ? 'bg-black/20' : 'bg-slate-800 text-slate-300'}`}>
-                {detallesPorEquipo.get(id)?.length ?? 0}
-              </span>
-            </button>
-          );
-        })}
-      </nav>
+      {pestanaActiva !== 'historial' && (
+        <nav aria-label="Equipos del período" className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-800 bg-[#0e1217] p-1.5">
+          {equiposVisibles.map(({ id, label, icon: Icono, emoji }) => {
+            const activo = equipoActual.id === id;
+            return (
+              <button key={id} type="button" aria-pressed={activo} onClick={() => setEquipoId(id)}
+                className={`flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-xs font-bold transition-colors ${activo
+                  ? 'bg-gradient-to-r from-[#ff8a00] to-[#e67a00] text-black shadow-lg shadow-[#ff8a00]/20'
+                  : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'}`}>
+                {emoji ? <span aria-hidden="true" className="text-base">{emoji}</span>
+                  : <Icono className={`h-4 w-4 ${activo ? 'text-black' : 'text-[#ff8a00]'}`} aria-hidden="true" />}
+                {label}
+                <span className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${activo ? 'bg-black/20' : 'bg-slate-800 text-slate-300'}`}>
+                  {detallesPorEquipo.get(id)?.length ?? 0}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
 
-      <div className={pestanaActiva === 'recibos' ? 'hidden' : telefono ? 'space-y-3' : 'space-y-3 md:hidden'}>
+      <div className={pestanaActiva === 'recibos' || pestanaActiva === 'historial' ? 'hidden' : telefono ? 'space-y-3' : 'space-y-3 md:hidden'}>
         <div className="rounded-2xl border border-slate-800 bg-[#161a22] p-4 shadow-md space-y-3">
           <div className="flex items-center justify-between border-b border-slate-800 pb-2">
             <div className="flex items-center gap-2">
@@ -877,7 +1032,7 @@ export default function Nomina({ pestanaActiva }) {
       </div>
 
       {/* Contenedor completo: visible en desktop (md:block) o bajo demanda en móvil */}
-      <div className={pestanaActiva === 'recibos' || mostrarDesgloseMobile ? 'space-y-6 block' : (telefono ? 'hidden' : 'hidden md:block') + ' space-y-6'}>
+      <div className={pestanaActiva === 'recibos' || pestanaActiva === 'historial' || mostrarDesgloseMobile ? 'space-y-6 block' : (telefono ? 'hidden' : 'hidden md:block') + ' space-y-6'}>
       {/* VISTA 1: CÁLCULO Y PERIODOS DE NÓMINA */}
       {pestanaActiva === 'nomina' && (
         <div className="space-y-6">
@@ -964,6 +1119,15 @@ export default function Nomina({ pestanaActiva }) {
                   >
                     Recibo
                   </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    leftIcon={History}
+                    onClick={() => verPdfHistorialPagos(fila.escolta_id)}
+                    title="Ver PDF de historial de pagos de este trabajador"
+                  >
+                    Pagos
+                  </Button>
                   {puedeEditar && fila.estado !== 'pagado' && ['abierto', 'cerrado'].includes(periodoActivo?.estado) && (
                     <Button
                       size="sm"
@@ -1036,14 +1200,237 @@ export default function Nomina({ pestanaActiva }) {
               emptyTitle="No hay recibos disponibles"
               emptyDescription="Los recibos se generarán a medida que agregues personal a la nómina."
               actions={(fila) => (
+                <div className="flex items-center gap-1.5 whitespace-nowrap">
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    leftIcon={Printer}
+                    onClick={() => verPdfRecibo(fila)}
+                  >
+                    Ver recibo PDF
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    leftIcon={History}
+                    onClick={() => verPdfHistorialPagos(fila.escolta_id)}
+                    title="PDF historial de pagos del trabajador"
+                  >
+                    Historial PDF
+                  </Button>
+                </div>
+              )}
+            />
+          </Card>
+        </div>
+      )}
+
+      {/* VISTA 3: HISTORIAL DE PAGOS POR TRABAJADOR Y MULTIMONEDA (Bs / USD) */}
+      {pestanaActiva === 'historial' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard
+              centrada
+              label="Total Pagado (Eq. USD)"
+              value={fmtUsdPago(resumenHistorial.totalUsdEq)}
+              tone="brand"
+              help={`${resumenHistorial.cantidad} pago(s) en el filtro`}
+            />
+            <StatCard
+              centrada
+              label="Pagos en Dólares ($)"
+              value={fmtUsdPago(resumenHistorial.totalUsd)}
+              help="Desembolsado directamente en USD"
+            />
+            <StatCard
+              centrada
+              label="Pagos en Bolívares (Bs)"
+              value={fmtBsPago(resumenHistorial.totalBs)}
+              help="Desembolsado en Bs"
+            />
+            <StatCard
+              centrada
+              label="Operaciones"
+              value={formatearNumero(resumenHistorial.cantidad)}
+              help={filtroHistEscolta ? 'Trabajador seleccionado' : 'Todos los trabajadores'}
+            />
+          </div>
+
+          <Card
+            title="Historial de pagos"
+            subtitle="Consulta cuánto se le ha pagado a cada trabajador, la moneda (Bs o $ USD), método, fecha, PDF oficial y mensaje de WhatsApp."
+            actions={
+              <div className="flex flex-wrap items-center gap-2">
+                {puedeEditar && (
+                  <Button size="sm" variant="primary" leftIcon={Plus} onClick={() => abrirNuevoPago()}>
+                    Registrar pago
+                  </Button>
+                )}
                 <Button
                   size="sm"
-                  variant="primary"
-                  leftIcon={Printer}
-                  onClick={() => verPdfRecibo(fila)}
+                  variant="outline"
+                  leftIcon={FileText}
+                  disabled={preparandoPdf || !historialFiltrado.length}
+                  onClick={() => verPdfHistorialPagos(filtroHistEscolta || null)}
                 >
-                  Ver recibo PDF
+                  {filtroHistEscolta ? 'PDF del trabajador' : 'PDF consolidado'}
                 </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  leftIcon={MessageCircle}
+                  disabled={!historialFiltrado.length}
+                  onClick={() => abrirWhatsappPagos(filtroHistEscolta || null)}
+                >
+                  WhatsApp
+                </Button>
+              </div>
+            }
+          >
+            <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              <Select
+                label="Trabajador"
+                value={filtroHistEscolta}
+                onChange={(e) => setFiltroHistEscolta(e.target.value)}
+              >
+                <option value="">Todos los trabajadores</option>
+                {escoltas.map((esc) => (
+                  <option key={esc.id} value={esc.id}>
+                    {nombreCompleto(esc)} ({esc.codigo || 'S/C'})
+                  </option>
+                ))}
+              </Select>
+              <Select
+                label="Tipo / Moneda"
+                value={filtroHistMoneda}
+                onChange={(e) => setFiltroHistMoneda(e.target.value)}
+                options={[
+                  { value: 'todas', label: 'Todas las monedas' },
+                  { value: 'USD', label: 'Dólares ($ USD)' },
+                  { value: 'BS', label: 'Bolívares (Bs)' },
+                ]}
+              />
+              <Select
+                label="Estado"
+                value={filtroHistEstado}
+                onChange={(e) => setFiltroHistEstado(e.target.value)}
+                options={[{ value: 'todos', label: 'Todos los estados' }, ...OPCIONES_ESTADO_PAGO]}
+              />
+              <Input
+                label="Desde"
+                type="date"
+                value={filtroHistDesde}
+                onChange={(e) => setFiltroHistDesde(e.target.value)}
+              />
+              <Input
+                label="Hasta"
+                type="date"
+                value={filtroHistHasta}
+                onChange={(e) => setFiltroHistHasta(e.target.value)}
+              />
+            </div>
+
+            <DataTable
+              columns={[
+                {
+                  key: 'fecha_pago',
+                  label: 'Fecha',
+                  render: (f) => <span className="font-mono text-xs">{formatearFecha(f.fecha_pago)}</span>,
+                },
+                {
+                  key: 'escolta',
+                  label: 'Trabajador',
+                  primary: true,
+                  render: (f) => {
+                    const esc = escoltasPorId[f.escolta_id];
+                    return (
+                      <div>
+                        <strong className="text-slate-100 block">{esc ? nombreCompleto(esc) : 'Personal'}</strong>
+                        <span className="text-xs text-slate-400 font-mono">{esc?.codigo || 'S/C'} · C.I. {esc?.cedula || '—'}</span>
+                      </div>
+                    );
+                  },
+                },
+                {
+                  key: 'periodo',
+                  label: 'Período',
+                  mobile: false,
+                  render: (f) => periodosPorId[f.periodo_id]?.nombre || 'Pago directo',
+                },
+                {
+                  key: 'tipo',
+                  label: 'Tipo / Moneda',
+                  render: (f) => {
+                    const meta = decodificarMetaPago(f);
+                    return (
+                      <div className="space-y-1">
+                        <Badge tone={meta.moneda === 'BS' ? 'azul' : 'verde'}>
+                          {meta.moneda === 'BS' ? 'Bs · Bolívares' : '$ USD · Dólares'}
+                        </Badge>
+                        <p className="text-xs text-slate-400">
+                          {meta.metodoLabel}
+                          {meta.tasa ? ` · Tasa ${meta.tasa}` : ''}
+                        </p>
+                      </div>
+                    );
+                  },
+                },
+                {
+                  key: 'referencia',
+                  label: 'Referencia',
+                  mobile: false,
+                  render: (f) => f.referencia || '—',
+                },
+                {
+                  key: 'monto',
+                  label: 'Monto pagado',
+                  render: (f) => {
+                    const meta = decodificarMetaPago(f);
+                    return (
+                      <div className="font-mono">
+                        {meta.moneda === 'BS' && meta.montoBs ? (
+                          <>
+                            <strong className="block text-sky-300">{fmtBsPago(meta.montoBs)}</strong>
+                            <span className="text-xs text-slate-400">Eq. {fmtUsdPago(meta.montoUsd)}</span>
+                          </>
+                        ) : (
+                          <strong className="text-emerald-400">{fmtUsdPago(meta.montoUsd)}</strong>
+                        )}
+                      </div>
+                    );
+                  },
+                },
+                {
+                  key: 'estado',
+                  label: 'Estado',
+                  render: (f) => <Badge tone={estadoTone(f.estado)}>{estadoLabel(f.estado)}</Badge>,
+                },
+              ]}
+              data={historialFiltrado}
+              loading={cargando}
+              emptyTitle="No hay pagos registrados"
+              emptyDescription="Los pagos individuales o por lote aparecerán aquí con su moneda, fecha, PDF y WhatsApp."
+              actions={(fila) => (
+                <div className="flex items-center gap-1.5 whitespace-nowrap">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    leftIcon={FileText}
+                    onClick={() => verPdfHistorialPagos(fila.escolta_id)}
+                    title="Generar PDF completo de pagos de este trabajador"
+                  >
+                    PDF
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    leftIcon={MessageCircle}
+                    onClick={() => abrirWhatsappPagos(fila.escolta_id)}
+                    title="Preparar mensaje de WhatsApp con emojis"
+                  >
+                    WhatsApp
+                  </Button>
+                </div>
               )}
             />
           </Card>
@@ -1419,7 +1806,7 @@ export default function Nomina({ pestanaActiva }) {
         open={modalPago}
         onClose={() => setModalPago(false)}
         title="Registrar Pago de Nómina"
-        description="Emisión de comprobante y transferencia bancaria."
+        description="Registra el pago en Dólares ($ USD) o Bolívares (Bs) con su método y tasa aplicada."
         footer={
           <div className="flex flex-col gap-2 sm:flex-row-reverse">
             <Button onClick={guardarPago} loading={guardando} fullWidth className="sm:w-auto">
@@ -1432,58 +1819,201 @@ export default function Nomina({ pestanaActiva }) {
         }
       >
         <div className="space-y-4">
-          <Select
-            label="Personal / Beneficiario"
-            required
-            value={formPago.escolta_id}
-            error={errores.escolta_id}
-            onChange={(e) => setFormPago((p) => ({ ...p, escolta_id: e.target.value }))}
-          >
-            <option value="">Selecciona un beneficiario...</option>
-            {escoltas.map((esc) => (
-              <option key={esc.id} value={esc.id}>{nombreCompleto(esc)} · C.I. {esc.cedula || '—'}</option>
-            ))}
-          </Select>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Input
-              label="Monto"
-              type="number"
-              min="0"
-              step="0.01"
+            <Select
+              label="Personal / Beneficiario"
               required
-              value={formPago.monto}
-              error={errores.monto}
-              onChange={(e) => setFormPago((p) => ({ ...p, monto: e.target.value }))}
-            />
-            <Input
-              label="Fecha de Pago"
-              type="date"
+              value={formPago.escolta_id}
+              error={errores.escolta_id}
+              onChange={(e) => setFormPago((p) => ({ ...p, escolta_id: e.target.value }))}
+            >
+              <option value="">Selecciona un trabajador...</option>
+              {escoltas.map((esc) => (
+                <option key={esc.id} value={esc.id}>{nombreCompleto(esc)} · C.I. {esc.cedula || '—'}</option>
+              ))}
+            </Select>
+            <Select
+              label="Período de Nómina"
               required
-              value={formPago.fecha_pago}
-              onChange={(e) => setFormPago((p) => ({ ...p, fecha_pago: e.target.value }))}
-            />
+              value={formPago.periodo_id}
+              onChange={(e) => setFormPago((p) => ({ ...p, periodo_id: e.target.value }))}
+            >
+              <option value="">Selecciona un período...</option>
+              {periodos.map((per) => (
+                <option key={per.id} value={per.id}>{per.nombre}</option>
+              ))}
+            </Select>
           </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Select
+              label="Moneda del Pago"
+              value={formPago.moneda}
+              options={MONEDAS_PAGO}
+              onChange={(e) => {
+                const nuevaMoneda = e.target.value;
+                setFormPago((p) => {
+                  const t = Number(p.tasa) || tasaBcv || 0;
+                  const usdActual = Number(p.monto) || 0;
+                  const bsCalc = nuevaMoneda === 'BS' && !p.monto_bs && t > 0 && usdActual > 0
+                    ? String(Math.round(usdActual * t * 100) / 100)
+                    : p.monto_bs;
+                  return { ...p, moneda: nuevaMoneda, tasa: p.tasa || (t ? String(t) : ''), monto_bs: bsCalc };
+                });
+              }}
+            />
             <Select
               label="Método de Pago"
               value={formPago.metodo}
-              options={METODOS_PAGO}
+              options={METODOS_PAGO_COMPLETOS}
               onChange={(e) => setFormPago((p) => ({ ...p, metodo: e.target.value }))}
             />
+          </div>
+
+          {formPago.moneda === 'BS' ? (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <Input
+                label="Monto en Bolívares (Bs)"
+                type="number"
+                min="0"
+                step="0.01"
+                required
+                value={formPago.monto_bs}
+                error={errores.monto_bs}
+                onChange={(e) => {
+                  const bsStr = e.target.value;
+                  const bsNum = Number(bsStr) || 0;
+                  const t = Number(formPago.tasa) || 0;
+                  setFormPago((p) => ({
+                    ...p,
+                    monto_bs: bsStr,
+                    monto: t > 0 && bsNum > 0 ? String(Math.round((bsNum / t) * 100) / 100) : p.monto,
+                  }));
+                }}
+              />
+              <Input
+                label="Tasa BCV (Bs/$)"
+                type="number"
+                min="0"
+                step="0.0001"
+                required
+                value={formPago.tasa}
+                error={errores.tasa}
+                onChange={(e) => {
+                  const tStr = e.target.value;
+                  const t = Number(tStr) || 0;
+                  const bsNum = Number(formPago.monto_bs) || 0;
+                  setFormPago((p) => ({
+                    ...p,
+                    tasa: tStr,
+                    monto: t > 0 && bsNum > 0 ? String(Math.round((bsNum / t) * 100) / 100) : p.monto,
+                  }));
+                }}
+              />
+              <Input
+                label="Equivalente (USD)"
+                type="number"
+                min="0"
+                step="0.01"
+                value={formPago.monto}
+                error={errores.monto}
+                onChange={(e) => setFormPago((p) => ({ ...p, monto: e.target.value }))}
+              />
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Input
+                label="Monto ($ USD)"
+                type="number"
+                min="0"
+                step="0.01"
+                required
+                value={formPago.monto}
+                error={errores.monto}
+                onChange={(e) => setFormPago((p) => ({ ...p, monto: e.target.value }))}
+              />
+              <Input
+                label="Fecha de Pago"
+                type="date"
+                required
+                value={formPago.fecha_pago}
+                onChange={(e) => setFormPago((p) => ({ ...p, fecha_pago: e.target.value }))}
+              />
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {formPago.moneda === 'BS' && (
+              <Input
+                label="Fecha de Pago"
+                type="date"
+                required
+                value={formPago.fecha_pago}
+                onChange={(e) => setFormPago((p) => ({ ...p, fecha_pago: e.target.value }))}
+              />
+            )}
             <Select
               label="Estado"
               value={formPago.estado}
               options={OPCIONES_ESTADO_PAGO}
               onChange={(e) => setFormPago((p) => ({ ...p, estado: e.target.value }))}
             />
+            <Input
+              label="Referencia / Nro. Comprobante"
+              placeholder="Ej. Pago móvil Banesco 987654"
+              value={formPago.referencia}
+              onChange={(e) => setFormPago((p) => ({ ...p, referencia: e.target.value }))}
+            />
           </div>
-          <Input
-            label="Referencia / Nro. Comprobante"
-            placeholder="Ej. Transferencia Banesco 98765432"
-            value={formPago.referencia}
-            onChange={(e) => setFormPago((p) => ({ ...p, referencia: e.target.value }))}
-          />
         </div>
+      </Modal>
+
+      {/* MODAL WHATSAPP PAGOS CON EMOJIS (ESTILO GT) */}
+      <Modal
+        open={Boolean(mensajeWs)}
+        onClose={() => setMensajeWs(null)}
+        title={mensajeWs?.titulo || 'Mensaje para WhatsApp'}
+        size="lg"
+        footer={
+          mensajeWs && (
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button
+                variant="outline"
+                leftIcon={Copy}
+                onClick={() =>
+                  navigator.clipboard
+                    .writeText(mensajeWs.texto.trim())
+                    .then(() => toast.success('Mensaje copiado al portapapeles'))
+                    .catch(() => toast.error('No se pudo copiar el mensaje'))
+                }
+              >
+                Copiar
+              </Button>
+              <Button
+                variant="success"
+                leftIcon={MessageCircle}
+                disabled={!mensajeWs.texto.trim()}
+                onClick={() => {
+                  const tel = String(mensajeWs.telefono || '').replace(/\D/g, '');
+                  const base = tel ? `https://wa.me/${tel}?text=` : 'https://wa.me/?text=';
+                  window.open(base + encodeURIComponent(mensajeWs.texto.trim()), '_blank', 'noopener,noreferrer');
+                }}
+              >
+                Enviar por WhatsApp
+              </Button>
+            </div>
+          )
+        }
+      >
+        {mensajeWs && (
+          <textarea
+            aria-label="Mensaje de pagos para WhatsApp"
+            rows={12}
+            value={mensajeWs.texto}
+            onChange={(e) => setMensajeWs((prev) => ({ ...prev, texto: e.target.value }))}
+            className="w-full rounded-xl border border-slate-700 bg-slate-900 p-3 text-sm text-slate-100 focus:border-[#ff8a00] focus:outline-none"
+          />
+        )}
       </Modal>
 
       {/* DIÁLOGOS DE CONFIRMACIÓN */}

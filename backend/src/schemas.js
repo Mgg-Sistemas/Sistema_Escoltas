@@ -50,7 +50,14 @@ export const estadosPermiso = z.enum(['pendiente', 'aprobado', 'rechazado']);
 export const estadosPeriodo = z.enum(['abierto', 'cerrado', 'pagado']);
 export const estadosDetalleNomina = z.enum(['pendiente', 'aprobado', 'pagado']);
 export const estadosPago = z.enum(['registrado', 'confirmado', 'anulado']);
-export const metodosPago = z.enum(['transferencia', 'efectivo', 'cheque']);
+export const metodosPago = z.enum([
+  'transferencia',
+  'pago_movil',
+  'efectivo',
+  'zelle',
+  'binance',
+  'cheque',
+]);
 
 /* ---------- escoltas ---------- */
 

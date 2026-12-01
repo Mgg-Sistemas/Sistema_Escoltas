@@ -1,12 +1,13 @@
 import React from 'react';
 import { Link, Navigate, useLocation, useOutletContext, useSearchParams } from 'react-router-dom';
-import { Banknote, FileSpreadsheet, ReceiptText } from 'lucide-react';
+import { Banknote, FileSpreadsheet, History, ReceiptText } from 'lucide-react';
 import Nomina from './Nomina.jsx';
 import Rrhh from './Rrhh.jsx';
 
 const SECCIONES = [
   { id: 'nomina', modulo: 'nomina', titulo: 'Cargar nómina', icono: FileSpreadsheet },
   { id: 'recibos', modulo: 'nomina', titulo: 'Recibos de nómina', icono: ReceiptText },
+  { id: 'historial', modulo: 'nomina', titulo: 'Historial de pagos', icono: History },
   { id: 'rrhh', modulo: 'rrhh', titulo: 'Préstamos y anticipos', icono: Banknote },
 ];
 
@@ -21,7 +22,7 @@ export default function NominaYPersonal() {
   const { seccionesNomina = [] } = useOutletContext() || {};
   const [params] = useSearchParams();
   const habilitadas = SECCIONES.filter(({ modulo }) => seccionesNomina.includes(modulo));
-  const vista = params.get('vista') === 'pagos' ? 'recibos' : params.get('vista');
+  const vista = params.get('vista') === 'pagos' ? 'historial' : params.get('vista');
   const actual = habilitadas.find(({ id }) => id === vista) || habilitadas[0];
   if (!actual) return <p role="alert">Tu rol no tiene acceso a Nómina, Pagos y Recibos.</p>;
 
