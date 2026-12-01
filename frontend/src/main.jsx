@@ -6,6 +6,7 @@ import { AuthProvider } from './context/AuthContext.jsx';
 import { ToastProvider } from './components/ui.jsx';
 import { RealtimeProvider } from './context/RealtimeContext.jsx';
 import { aplicarTema } from './lib/preferencias.js';
+import { registrarServiceWorkerPush } from './lib/webpush.js';
 import './index.css';
 
 // Retirar el parámetro que agregaban las versiones anteriores al recargar.
@@ -16,6 +17,7 @@ if (urlInicial.searchParams.has('_v')) {
 }
 
 aplicarTema();
+registrarServiceWorkerPush();
 
 // Inicializar paleta guardada de ESCOLTAS CONTROL 360
 try {

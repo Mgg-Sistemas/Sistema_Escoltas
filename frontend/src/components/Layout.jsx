@@ -35,6 +35,7 @@ import { hoyVE, infoDiaBancario } from '../lib/calendarioBancario.js';
 import HistorialTasasModal from './HistorialTasasModal.jsx';
 import VistaTelefono from './VistaTelefono.jsx';
 import { resolverVistasTelefono } from '../lib/vistasTelefono.js';
+import { emitirWebPush } from '../lib/webpush.js';
 
 const SECCIONES_NAVEGACION = [
   {
@@ -189,6 +190,38 @@ export default function Layout() {
   }, [user?.id, role, revisionTelefono]);
   useRealtimeRecarga(() => setRevisionTelefono((actual) => actual + 1), {
     tablas: ['roles_permisos', 'rol_permisos', 'roles', 'custom_roles'],
+  });
+  useRealtimeRecarga((evento) => {
+    const tabla = evento?.tabla || '';
+    if (tabla === 'permisos_ausencias') {
+      emitirWebPush({
+        titulo: '📋 Descansos y Permisos',
+        cuerpo: 'Se registró o actualizó una solicitud de permiso.',
+        url: '/permisos?vista=solicitudes',
+        modulo: 'permisos',
+        tag: 'escoltas-permisos',
+      });
+    } else if (tabla === 'pagos_nomina') {
+      emitirWebPush({
+        titulo: '💵 Nómina y Pagos',
+        cuerpo: 'Se registró un nuevo movimiento de pago de nómina.',
+        url: '/nomina',
+        modulo: 'nomina',
+        tag: 'escoltas-nomina',
+      });
+    } else if (tabla === 'ajustes_sistema') {
+      emitirWebPush({
+        titulo: '🛡️ Cambio / Rotación de Personal',
+        cuerpo: 'Se registró un cambio de equipo o rotación de personal.',
+        url: '/escoltas',
+        modulo: 'personal',
+        tag: 'escoltas-rotacion',
+      });
+    }
+  }, {
+    tablas: ['permisos_ausencias', 'pagos_nomina', 'ajustes_sistema'],
+    filtro: ({ tabla, nuevo, anterior }) => tabla !== 'ajustes_sistema'
+      || (nuevo?.clave || anterior?.clave) === 'personal.rotaciones.v1',
   });
 
   const configuracion = configTelefono?.id === user?.id ? configTelefono?.datos : null;

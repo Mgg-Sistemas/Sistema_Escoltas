@@ -6,6 +6,7 @@ import { apiFetch } from '../lib/api.js';
 import { subirFotoPersonal } from '../lib/fotosPersonal.js';
 import { isWebAuthnSupported } from '../lib/webauthn.js';
 import HuellaModal from './HuellaModal.jsx';
+import NotificacionesPushCard from './NotificacionesPushCard.jsx';
 import SelectorFotoPersonal from './SelectorFotoPersonal.jsx';
 import { Button, Input, Modal, buttonClasses, useToast } from './ui.jsx';
 
@@ -78,6 +79,9 @@ export default function MiCuenta({ onClose }) {
             {quitarFoto ? 'Conservar foto actual' : 'Quitar foto'}
           </Button>
         )}
+      </div>
+      <div className="mt-4">
+        <NotificacionesPushCard />
       </div>
     </Modal>
   );
