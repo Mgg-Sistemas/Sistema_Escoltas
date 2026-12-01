@@ -37,6 +37,34 @@ function normalizar(texto) {
     .toLowerCase();
 }
 
+function construirGruposDesdePersonal(equiposPersonal, activos, turnos, trabajo = 21, descanso = 7) {
+  const mapaEquipos = new Map(equiposPersonal.map((c) => [c.id, c]));
+  const catalogo = [
+    ...EQUIPOS_BASE.map((b) => ({
+      id: b.id,
+      nombre: mapaEquipos.get(b.id)?.label || b.label,
+      emoji: mapaEquipos.get(b.id)?.emoji || '',
+    })),
+    ...equiposPersonal
+      .filter(({ id }) => !EQUIPOS_BASE.some((b) => b.id === id))
+      .map((c) => ({ id: c.id, nombre: c.label, emoji: c.emoji || '' })),
+  ];
+
+  const turnoDefault = turnos[0]?.id || '';
+  const cicloActual = Math.max(1, Number(trabajo || 21) + Number(descanso || 7));
+  const descansoActual = Math.max(1, Number(descanso || 7));
+
+  return catalogo.map((eq, idx) => ({
+    id: crypto.randomUUID(),
+    equipoId: eq.id,
+    nombre: eq.nombre,
+    emoji: eq.emoji,
+    turno: turnoDefault,
+    desfase: (idx * descansoActual) % cicloActual,
+    miembros: activos.filter((p) => categoriaEquipo(p) === eq.id).map((p) => p.id),
+  }));
+}
+
 function MiniAvatar({ ficha }) {
   const foto = useFotoPersonal(ficha.foto_url);
   if (foto) {
@@ -176,19 +204,32 @@ function EditorRotacion({ alGuardar, onCerrar }) {
         setEstado('error');
         return;
       }
+      const personasLimpias = (resPers.value || []).filter((p) => !String(p.notas || '').includes('[PAPELERA:true]'));
+      const turnosLista = resTurnos.value || [];
+      const catsLista = resCats.status === 'fulfilled' && Array.isArray(resCats.value) ? resCats.value : [];
+      const activosIniciales = personasLimpias.filter(({ estado: est }) => est === 'activo');
+
       const filas = resPlan.status === 'fulfilled' ? resPlan.value : [];
       if (filas[0]) {
         const guardado = leerRotacion(filas[0].valor);
         setGuardada(guardado);
-        setPlan(guardado.borrador || guardado.activa || planInicial());
+        const planCargado = guardado.borrador || guardado.activa || planInicial();
+        if (!planCargado.grupos?.length) {
+          planCargado.grupos = construirGruposDesdePersonal(catsLista, activosIniciales, turnosLista, planCargado.trabajo, planCargado.descanso);
+        }
+        setPlan(planCargado);
         setRegistro(filas[0]);
+      } else {
+        const base = planInicial();
+        base.grupos = construirGruposDesdePersonal(catsLista, activosIniciales, turnosLista, base.trabajo, base.descanso);
+        setPlan(base);
       }
-      const personasLimpias = (resPers.value || []).filter((p) => !String(p.notas || '').includes('[PAPELERA:true]'));
+
       setPersonal(personasLimpias);
-      setTurnos(resTurnos.value || []);
+      setTurnos(turnosLista);
       setPermisos(resPermisos.status === 'fulfilled' ? (resPermisos.value || []) : []);
       setGrados(resGrados.status === 'fulfilled' ? (resGrados.value || []) : []);
-      setEquiposPersonal(resCats.status === 'fulfilled' && Array.isArray(resCats.value) ? resCats.value : []);
+      setEquiposPersonal(catsLista);
       setEstado('listo');
     }).catch(() => { if (vigente) setEstado('error'); });
     return () => { vigente = false; };
@@ -241,40 +282,15 @@ function EditorRotacion({ alGuardar, onCerrar }) {
   };
 
   const importarGruposDesdePersonal = () => {
-    const mapaNombres = new Map(equiposPersonal.map((c) => [c.id, c.label]));
-    const catalogo = [
-      ...EQUIPOS_BASE.map((b) => ({ id: b.id, nombre: mapaNombres.get(b.id) || b.label })),
-      ...equiposPersonal
-        .filter(({ id }) => !EQUIPOS_BASE.some((b) => b.id === id))
-        .map((c) => ({ id: c.id, nombre: c.label })),
-    ];
-
-    const turnoDefault = turnos[0]?.id || '';
-    const cicloActual = Math.max(1, Number(plan.trabajo || 21) + Number(plan.descanso || 7));
-    const descansoActual = Math.max(1, Number(plan.descanso || 7));
-
-    const nuevosGrupos = catalogo
-      .map((eq, idx) => {
-        const miembros = activos
-          .filter((p) => categoriaEquipo(p) === eq.id)
-          .map((p) => p.id);
-        return {
-          id: crypto.randomUUID(),
-          nombre: eq.nombre,
-          turno: turnoDefault,
-          desfase: (idx * descansoActual) % cicloActual,
-          miembros,
-        };
-      })
-      .filter((g) => g.miembros.length > 0);
-
-    if (!nuevosGrupos.length) {
-      toast.warning('No hay personal activo clasificado en grupos para importar.');
-      return;
-    }
-
+    const nuevosGrupos = construirGruposDesdePersonal(
+      equiposPersonal,
+      activos,
+      turnos,
+      plan.trabajo,
+      plan.descanso,
+    );
     setPlan((actual) => ({ ...actual, grupos: nuevosGrupos }));
-    toast.success('Grupos importados desde Personal', `${nuevosGrupos.length} grupo(s) cargados con su personal actual.`);
+    toast.success('Grupos sincronizados desde Personal', `${nuevosGrupos.length} grupo(s) cargados con su personal actual.`);
   };
 
   const guardar = async (comoBorrador = false) => {
@@ -336,7 +352,11 @@ function EditorRotacion({ alGuardar, onCerrar }) {
       )
     : activos;
 
-  const columnas = [{ id: '', nombre: 'SIN GRUPO', esSinGrupo: true }, ...grupos];
+  const sinGrupoCount = activos.filter(({ id }) => !grupos.some((g) => g.miembros.includes(id))).length;
+  const columnas = [
+    ...grupos,
+    ...(sinGrupoCount > 0 || !grupos.length ? [{ id: '', nombre: 'SIN GRUPO', esSinGrupo: true }] : []),
+  ];
   const columnasVisibles = filtroGrupoNorm
     ? columnas.filter((g) => normalizar(g.nombre).includes(filtroGrupoNorm))
     : columnas;
@@ -355,7 +375,7 @@ function EditorRotacion({ alGuardar, onCerrar }) {
               Guardar borrador
             </Button>
             <Button variant="outline" size="sm" leftIcon={UsersRound} onClick={importarGruposDesdePersonal}>
-              Traer grupos de Personal
+              Sincronizar desde Personal
             </Button>
             <Button
               variant="outline"
@@ -516,7 +536,9 @@ function EditorRotacion({ alGuardar, onCerrar }) {
                 {/* Cabecera de la columna */}
                 <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 bg-[#161a23] px-3.5 py-3 rounded-t-2xl">
                   <div className="flex items-center gap-2 min-w-0">
-                    {grupo.id ? (
+                    {grupo.emoji ? (
+                      <span aria-hidden="true" className="text-base leading-none shrink-0">{grupo.emoji}</span>
+                    ) : grupo.id ? (
                       <Shield className="h-4 w-4 text-[#ff8a00] shrink-0" aria-hidden="true" />
                     ) : (
                       <UsersRound className="h-4 w-4 text-slate-400 shrink-0" aria-hidden="true" />
