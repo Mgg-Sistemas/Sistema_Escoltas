@@ -37,18 +37,20 @@ const leerAPI = (ruta, senal) => paginas(
 
 export async function reportePersonal(senal) {
   const hoy = hoyReporte();
-  const [fichas, categorias, permisos] = await Promise.all([
+  const [fichas, categorias, permisos, rotaciones] = await Promise.all([
     leer(TABLAS.escoltas, 'id,codigo,nombres,apellidos,cedula,direccion,estado,fecha_ingreso,notas,grados(nombre)', senal),
     apiFetch('/escoltas/categorias', { senal }),
     leer(TABLAS.permisos, 'id,escolta_id,tipos_permiso!inner(nombre)', senal, (q) => q
       .eq('estado', 'aprobado').ilike('tipos_permiso.nombre', 'vacaciones')
       .lte('fecha_inicio', hoy).gte('fecha_fin', hoy)),
+    apiFetch('/escoltas/rotaciones', { senal }).catch(() => []),
   ]);
   const deVacaciones = new Set(permisos.map((p) => p.escolta_id));
   const equipos = new Map([['escolta', 'LANCERO'], ['seguridad', 'KAIBIL'], ['chofer', 'PACHACUTE']]);
   categorias.forEach(({ id, label }) => equipos.set(id, label));
   const integrantes = fichas.filter((r) => !r.notas?.includes('[PAPELERA:true]'));
   const equipo = (r) => equipos.get(categoriaEquipo(r)) ?? categoriaEquipo(r);
+  const listaRotaciones = Array.isArray(rotaciones) ? rotaciones : [];
   return [definirAmbito('personal', 'Personal operativo',
     ['Código', 'Grado', 'Nombre', 'Clasificación', 'Cédula', 'Dirección', 'Estado', 'Ingreso'],
     integrantes.map((r) => [
@@ -59,7 +61,20 @@ export async function reportePersonal(senal) {
     integrantes.map((r) => {
       const fecha = r.notas?.match(/\[VIGENCIA:(\d{4}-\d{2}-\d{2})\]/)?.[1];
       return [nombre(r), r.codigo, equipo(r), fecha, fecha ? fecha < hoy ? 'Vencido' : 'Vigente' : 'Sin vigencia registrada'];
-    }))];
+    })),
+  definirAmbito('rotaciones-personal', 'Cambios y rotaciones de personal',
+    ['Fecha', 'Personal', 'Código', 'Tipo', 'Origen', 'Destino', 'Motivo', 'Detalle', 'Responsable'],
+    listaRotaciones.map((r) => [
+      String(r.fecha_efectiva || r.fecha_registro || '').slice(0, 10),
+      r.escolta_nombre,
+      r.codigo || '—',
+      r.tipo === 'rotacion_turno' ? 'Rotación de turno' : 'Cambio de grupo',
+      r.grupo_origen || '—',
+      r.grupo_destino || '—',
+      r.motivo,
+      r.detalle || '—',
+      r.usuario_nombre || 'Sistema',
+    ]))];
 }
 
 export function reporteOperacion(verPermisos, verTurnos) {

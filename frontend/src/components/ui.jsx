@@ -4,7 +4,9 @@ import { createPortal } from 'react-dom';
 import {
   AlertCircle,
   AlertTriangle,
+  Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   HelpCircle,
@@ -213,57 +215,226 @@ export function Input({ label, help = undefined, error = undefined, required = u
   );
 }
 
-export function SelectorBuscable({ children, buscable = true, nombre = 'opciones', id = undefined, className = '', ...props }) {
+function extraerOpciones(children, grupo = null) {
+  const lista = [];
+  React.Children.forEach(children, (nodo) => {
+    if (!React.isValidElement(nodo)) return;
+    if (nodo.type === React.Fragment) {
+      lista.push(...extraerOpciones(nodo.props.children, grupo));
+    } else if (nodo.type === 'optgroup') {
+      lista.push(...extraerOpciones(nodo.props.children, nodo.props.label || null));
+    } else if (nodo.type === 'option') {
+      const etiqueta = React.Children.toArray(nodo.props.children)
+        .map((c) => (typeof c === 'string' || typeof c === 'number' ? String(c) : ''))
+        .join(' ')
+        .trim();
+      const valor = nodo.props.value !== undefined ? String(nodo.props.value) : etiqueta;
+      lista.push({
+        value: valor,
+        label: etiqueta || valor,
+        disabled: Boolean(nodo.props.disabled),
+        group: grupo,
+      });
+    }
+  });
+  return lista;
+}
+
+export function SelectorBuscable({
+  children,
+  buscable = true,
+  nombre = 'opciones',
+  id = undefined,
+  className = '',
+  value,
+  defaultValue,
+  onChange,
+  disabled = false,
+  required = false,
+  name,
+  ...props
+}) {
   const generado = useId();
   const selectId = id || generado;
-  const buscador = useRef(null);
-  const control = useRef(null);
+  const triggerRef = useRef(null);
+  const panelRef = useRef(null);
+  const buscadorRef = useRef(null);
   const [abierto, setAbierto] = useState(false);
   const [busqueda, setBusqueda] = useState('');
-  const normalizar = (texto) => String(texto).normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('es');
-  const termino = abierto ? normalizar(busqueda.trim()) : '';
-  const textoDe = (contenido) => React.Children.toArray(contenido).join(' ');
-  const filtrar = (opciones) => React.Children.toArray(opciones).flatMap((opcion) => {
-    if (!React.isValidElement(opcion)) return [opcion];
-    if (opcion.type === 'optgroup' || opcion.type === React.Fragment) {
-      const visibles = filtrar(opcion.props.children);
-      return visibles.length ? [React.cloneElement(opcion, {}, visibles)] : [];
-    }
-    if (opcion.type !== 'option') return [opcion];
-    const texto = textoDe(opcion.props.children);
-    const valor = opcion.props.value ?? texto;
-    const seleccionado = props.value ?? control.current?.value ?? props.defaultValue;
-    return valor === '' || String(valor) === String(seleccionado) || normalizar(texto).includes(termino) ? [opcion] : [];
-  });
-  const limpiar = () => { setBusqueda(''); setAbierto(false); };
-  useEffect(() => { if (abierto) buscador.current?.focus(); }, [abierto]);
+  const [interno, setInterno] = useState(defaultValue !== undefined ? String(defaultValue) : '');
+  const [coords, setCoords] = useState(null);
+
+  const opciones = useMemo(() => extraerOpciones(children), [children]);
+  const controlado = value !== undefined;
+  const valorActual = controlado ? String(value ?? '') : interno;
+  const seleccionada = opciones.find((o) => o.value === valorActual) || opciones[0];
+
+  const normalizar = (texto) => String(texto || '').normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('es');
+  const termino = normalizar(busqueda.trim());
+  const visibles = useMemo(() => {
+    if (!termino) return opciones;
+    return opciones.filter((o) => normalizar(o.label).includes(termino) || normalizar(o.group).includes(termino));
+  }, [opciones, termino]);
+
+  const recalcularPosicion = useCallback(() => {
+    const el = triggerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const espacioAbajo = window.innerHeight - rect.bottom;
+    const altoMax = Math.min(280, Math.max(160, espacioAbajo > 200 ? espacioAbajo - 12 : rect.top - 12));
+    const abrirArriba = espacioAbajo < 200 && rect.top > espacioAbajo;
+    setCoords({
+      left: Math.max(8, Math.min(rect.left, window.innerWidth - Math.max(rect.width, 220) - 8)),
+      width: Math.max(rect.width, 200),
+      top: abrirArriba ? Math.max(8, rect.top - altoMax - 4) : rect.bottom + 4,
+      maxHeight: altoMax,
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!abierto) return undefined;
+    recalcularPosicion();
+    const timer = setTimeout(() => buscadorRef.current?.focus(), 10);
+    const alClickFuera = (e) => {
+      if (triggerRef.current?.contains(e.target) || panelRef.current?.contains(e.target)) return;
+      setAbierto(false);
+      setBusqueda('');
+    };
+    const alScrollOResize = (e) => {
+      if (panelRef.current?.contains(e.target)) return;
+      recalcularPosicion();
+    };
+    document.addEventListener('mousedown', alClickFuera);
+    window.addEventListener('resize', alScrollOResize);
+    window.addEventListener('scroll', alScrollOResize, true);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('mousedown', alClickFuera);
+      window.removeEventListener('resize', alScrollOResize);
+      window.removeEventListener('scroll', alScrollOResize, true);
+    };
+  }, [abierto, recalcularPosicion]);
+
+  const seleccionar = (nuevoValor) => {
+    if (!controlado) setInterno(nuevoValor);
+    onChange?.({ target: { value: nuevoValor, name }, currentTarget: { value: nuevoValor, name } });
+    setAbierto(false);
+    setBusqueda('');
+    triggerRef.current?.focus();
+  };
+
   return (
-    <div className="min-w-0">
-      <div className="flex min-w-0 items-center gap-1">
-        <select ref={control} id={selectId} className={`min-w-0 ${className}`} {...props}
-          onChange={(e) => { props.onChange?.(e); limpiar(); }}>
-          {termino ? filtrar(children) : children}
-        </select>
-        {buscable && <button type="button" aria-label={`Buscar en ${nombre}`} aria-expanded={abierto}
-          disabled={props.disabled} onClick={() => { if (abierto) limpiar(); else setAbierto(true); }}
-          className="shrink-0 rounded-lg border border-slate-700 p-2 text-slate-400 hover:text-brand-400 focus-visible:outline focus-visible:outline-brand-500 disabled:opacity-50">
-          <Search className="h-4 w-4" aria-hidden="true" />
-        </button>}
-      </div>
-      {abierto && buscable && !props.disabled && <input ref={buscador} id={selectId + '-buscar'} type="search"
-        aria-label={`Buscar en ${nombre}`} aria-controls={selectId} value={busqueda}
-        onChange={(e) => setBusqueda(e.target.value)} onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === 'ArrowDown') {
-            e.preventDefault();
-            control.current?.focus();
-          }
-          if (e.key === 'Escape') {
-            e.stopPropagation();
-            limpiar();
-            control.current?.focus();
-          }
+    <div className="relative min-w-0">
+      {required && (
+        <input
+          tabIndex={-1}
+          aria-hidden="true"
+          required
+          value={valorActual}
+          onChange={() => {}}
+          className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
+        />
+      )}
+      <button
+        ref={triggerRef}
+        id={selectId}
+        type="button"
+        role="combobox"
+        aria-expanded={abierto}
+        aria-haspopup="listbox"
+        aria-label={props['aria-label'] || `Seleccionar ${nombre}`}
+        disabled={disabled}
+        onClick={() => {
+          if (disabled) return;
+          setAbierto((prev) => !prev);
+          setBusqueda('');
         }}
-        placeholder="Buscar opciones…" className={`${campoBase} mt-1`} />}
+        className={`flex w-full min-w-0 items-center justify-between gap-2 text-left ${className || `${campoBase}`}`}
+      >
+        <span className="min-w-0 flex-1 truncate">{seleccionada ? seleccionada.label : 'Seleccionar…'}</span>
+        <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${abierto ? 'rotate-180' : ''}`} aria-hidden="true" />
+      </button>
+
+      {abierto && coords && createPortal(
+        <div
+          ref={panelRef}
+          role="listbox"
+          aria-label={nombre}
+          style={{
+            position: 'fixed',
+            top: coords.top,
+            left: coords.left,
+            width: coords.width,
+            zIndex: 260,
+          }}
+          className="flex flex-col overflow-hidden rounded-xl border border-slate-700 bg-[#161b22] text-slate-100 shadow-2xl"
+        >
+          {buscable && (
+            <div className="border-b border-slate-800 p-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" aria-hidden="true" />
+                <input
+                  ref={buscadorRef}
+                  type="search"
+                  value={busqueda}
+                  onChange={(e) => setBusqueda(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.stopPropagation();
+                      setAbierto(false);
+                      setBusqueda('');
+                      triggerRef.current?.focus();
+                    } else if (e.key === 'Enter' && visibles.length) {
+                      const primera = visibles.find((o) => !o.disabled);
+                      if (primera) {
+                        e.preventDefault();
+                        seleccionar(primera.value);
+                      }
+                    }
+                  }}
+                  placeholder={`Buscar en ${nombre}…`}
+                  className="min-h-9 w-full rounded-lg border border-slate-700 bg-slate-900 pl-8 pr-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-[#ff8a00] focus:outline-none"
+                />
+              </div>
+            </div>
+          )}
+          <div style={{ maxHeight: coords.maxHeight }} className="overflow-y-auto p-1">
+            {visibles.length ? (
+              visibles.map((opcion, idx) => {
+                const activo = opcion.value === valorActual;
+                const mostrarGrupo = opcion.group && (idx === 0 || visibles[idx - 1]?.group !== opcion.group);
+                return (
+                  <React.Fragment key={`${opcion.value}-${idx}`}>
+                    {mostrarGrupo && (
+                      <div className="px-2.5 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        {opcion.group}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={activo}
+                      disabled={opcion.disabled}
+                      onClick={() => seleccionar(opcion.value)}
+                      className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition-colors ${
+                        activo
+                          ? 'bg-[#ff8a00]/20 font-semibold text-[#ffd07a]'
+                          : 'text-slate-200 hover:bg-slate-800'
+                      } disabled:cursor-not-allowed disabled:opacity-40`}
+                    >
+                      <span className="min-w-0 flex-1 truncate">{opcion.label}</span>
+                      {activo && <Check className="h-4 w-4 shrink-0 text-[#ff8a00]" aria-hidden="true" />}
+                    </button>
+                  </React.Fragment>
+                );
+              })
+            ) : (
+              <p className="px-3 py-4 text-center text-xs text-slate-400">Sin coincidencias para "{busqueda}"</p>
+            )}
+          </div>
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }

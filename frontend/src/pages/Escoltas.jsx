@@ -15,6 +15,7 @@ import {
   Download,
   Eye,
   FileText,
+  History,
   LoaderCircle,
   Filter,
   IdCard,
@@ -38,6 +39,8 @@ import BotonRestablecerModulo from '../components/BotonRestablecerModulo.jsx';
 import DocumentosIdentidad from '../components/DocumentosIdentidad.jsx';
 import CarnetPersonal from '../components/CarnetPersonal.jsx';
 import MatrizEquipos from '../components/MatrizEquipos.jsx';
+import ModalMotivoCambio from '../components/ModalMotivoCambio.jsx';
+import HistorialRotacionModal from '../components/HistorialRotacionModal.jsx';
 import SelectorFotoPersonal from '../components/SelectorFotoPersonal.jsx';
 import { subirFotoPersonal, useEstadoFotoPersonal } from '../lib/fotosPersonal.js';
 import PapeleraModal from '../components/PapeleraModal.jsx';
@@ -57,7 +60,7 @@ import {
   useToast,
 } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
-import { apiFetch } from '../lib/api.js';
+import { api, apiFetch } from '../lib/api.js';
 import { actualizar, categoriaEquipo, crear, eliminar, formatearFecha, hoyISO, listar, nombreCompleto, obtenerOCrearDestino, TABLAS } from '../lib/data.js';
 import { estadoLabel, estadoTone, OPCIONES_ESTADO_ESCOLTA } from '../lib/constants.js';
 
@@ -158,6 +161,8 @@ export default function Escoltas() {
   const [categoriasNuevas, setCategoriasNuevas] = useState([]);
   const [categoriaEditando, setCategoriaEditando] = useState(null);
   const [guardandoCategoria, setGuardandoCategoria] = useState(false);
+  const [cambioPendiente, setCambioPendiente] = useState(null);
+  const [historialRotacionAbierto, setHistorialRotacionAbierto] = useState(false);
   const categorias = useMemo(() => catalogoEquipos(categoriasNuevas), [categoriasNuevas]);
 
   const nombreDestinoEquipo = (equipo) => destinos.find(({ id }) => id === equipo?.destino?.id)?.nombre;
@@ -375,15 +380,27 @@ export default function Escoltas() {
     setVista('lista');
   };
 
-  const moverIntegranteDeEquipo = async (escoltaId, nuevoGrupoId) => {
+  const moverIntegranteDeEquipo = (escoltaId, nuevoGrupoId) => {
     if (!puedeEditar || !escoltaId || !nuevoGrupoId || nuevoGrupoId === 'todos') return;
     const ficha = personal.find((p) => p.id === escoltaId);
     if (!ficha) return;
     const grupoActual = ficha.categoria || 'escolta';
     if (grupoActual === nuevoGrupoId) return;
 
+    const grupoOrigen = categorias.find((c) => c.id === grupoActual);
     const grupoDestino = categorias.find((c) => c.id === nuevoGrupoId);
-    const nombreDestino = grupoDestino?.label || nuevoGrupoId.toUpperCase();
+    setCambioPendiente({
+      escoltaId,
+      nuevoGrupoId,
+      ficha,
+      origenLabel: grupoOrigen?.label || grupoActual.toUpperCase(),
+      destinoLabel: grupoDestino?.label || nuevoGrupoId.toUpperCase(),
+    });
+  };
+
+  const confirmarMovimientoEquipo = async ({ motivo, detalle, fecha_efectiva }) => {
+    if (!cambioPendiente) return;
+    const { escoltaId, nuevoGrupoId, ficha, origenLabel, destinoLabel } = cambioPendiente;
     const grado = ficha.grado_id ? gradosPorId[ficha.grado_id] : '';
 
     // Actualizar [CAT:...] y mantener [CARGO:...] sincronizado si tenía formato "<GRADO> · <UNIDAD>"
@@ -394,7 +411,7 @@ export default function Escoltas() {
       nuevasNotas = `${nuevasNotas} [CAT:${nuevoGrupoId}]`.trim();
     }
 
-    const nuevoCargo = grado ? `${grado} · ${nombreDestino}` : `Personal Profesional de ${nombreDestino}`;
+    const nuevoCargo = grado ? `${grado} · ${destinoLabel}` : `Personal Profesional de ${destinoLabel}`;
     if (/\[CARGO:[^\]]+\]/.test(nuevasNotas)) {
       nuevasNotas = nuevasNotas.replace(/\[CARGO:[^\]]+\]/, `[CARGO:${nuevoCargo}]`);
     } else {
@@ -413,7 +430,20 @@ export default function Escoltas() {
 
     try {
       await actualizar(TABLAS.escoltas, escoltaId, { notas: nuevasNotas });
-      toast.success('Integrante reasignado', `${nombreCompleto(ficha)} ahora pertenece a ${nombreDestino}.`);
+      await api.post('/escoltas/rotaciones', {
+        escolta_id: escoltaId,
+        escolta_nombre: nombreCompleto(ficha),
+        codigo: ficha.codigo || '',
+        cedula: ficha.cedula || '',
+        tipo: 'cambio_grupo',
+        grupo_origen: origenLabel,
+        grupo_destino: destinoLabel,
+        motivo,
+        detalle,
+        fecha_efectiva,
+      });
+      setCambioPendiente(null);
+      toast.success('Integrante reasignado', `${nombreCompleto(ficha)} ahora pertenece a ${destinoLabel}.`);
     } catch (error) {
       setPersonal(estadoPrevio);
       toast.error('No se pudo mover de grupo', error.message);
@@ -737,7 +767,12 @@ export default function Escoltas() {
 
   return (
     <div className="space-y-6">
-      <ReporteModulo archivo="personal" cargarAmbitos={reportePersonal} />
+      <div className="flex flex-wrap items-center gap-2">
+        <ReporteModulo archivo="personal" cargarAmbitos={reportePersonal} />
+        <Button type="button" size="sm" variant="outline" leftIcon={History} onClick={() => setHistorialRotacionAbierto(true)}>
+          Histórico de rotación
+        </Button>
+      </div>
       {/* Cabecera Principal con Identidad Corporativa */}
       <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-slate-800 pb-5">
         <div>
@@ -1401,6 +1436,22 @@ export default function Escoltas() {
         confirmLabel="Sí, mover a papelera"
         onConfirm={() => enviarAPapelera(confirmarEliminar)}
         loading={guardando}
+      />
+
+      <ModalMotivoCambio
+        open={Boolean(cambioPendiente)}
+        personaNombre={cambioPendiente ? nombreCompleto(cambioPendiente.ficha) : ''}
+        origenLabel={cambioPendiente?.origenLabel}
+        destinoLabel={cambioPendiente?.destinoLabel}
+        titulo="Motivo del cambio de grupo de personal"
+        cargando={Boolean(moviendoId)}
+        onClose={() => setCambioPendiente(null)}
+        onConfirm={confirmarMovimientoEquipo}
+      />
+
+      <HistorialRotacionModal
+        open={historialRotacionAbierto}
+        onClose={() => setHistorialRotacionAbierto(false)}
       />
     </div>
   );

@@ -289,6 +289,76 @@ router.post('/:id/vacaciones', requireRole('admin', 'supervisor'), asyncHandler(
   return creado(res, data);
 }));
 
+const CLAVE_HISTORIAL_ROTACIONES = 'personal.rotaciones.v1';
+
+async function leerHistorialRotaciones() {
+  const { data, error } = await supabase
+    .from('ajustes_sistema')
+    .select('valor')
+    .eq('clave', CLAVE_HISTORIAL_ROTACIONES)
+    .maybeSingle();
+  if (error) throw mapSupabaseError(error, 'No fue posible consultar el historial de rotaciones.');
+  if (!data?.valor) return [];
+  try {
+    const parsed = JSON.parse(data.valor);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+router.get('/rotaciones', requireRole('admin', 'supervisor', 'contador'), asyncHandler(async (_req, res) => {
+  const historial = await leerHistorialRotaciones();
+  return ok(res, historial);
+}));
+
+router.post('/rotaciones', requireRole('admin', 'supervisor'), asyncHandler(async (req, res) => {
+  const body = req.body || {};
+  const motivo = typeof body.motivo === 'string' ? body.motivo.trim() : '';
+  if (motivo.length < 2) {
+    throw new ApiError(400, 'Indica el motivo del cambio o rotación de personal.', 'VALIDACION');
+  }
+  const escoltaNombre = typeof body.escolta_nombre === 'string' ? body.escolta_nombre.trim() : '';
+  if (!escoltaNombre) {
+    throw new ApiError(400, 'El nombre del integrante es obligatorio.', 'VALIDACION');
+  }
+
+  const hoyCaracas = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Caracas' }).format(new Date());
+  const registro = {
+    id: crypto.randomUUID(),
+    escolta_id: body.escolta_id || null,
+    escolta_nombre: escoltaNombre,
+    codigo: typeof body.codigo === 'string' ? body.codigo.trim() : '',
+    cedula: typeof body.cedula === 'string' ? body.cedula.trim() : '',
+    tipo: body.tipo === 'rotacion_turno' ? 'rotacion_turno' : 'cambio_grupo',
+    grupo_origen: typeof body.grupo_origen === 'string' ? body.grupo_origen.trim() : '—',
+    grupo_destino: typeof body.grupo_destino === 'string' ? body.grupo_destino.trim() : '—',
+    motivo,
+    detalle: typeof body.detalle === 'string' ? body.detalle.trim() : '',
+    fecha_efectiva: /^\d{4}-\d{2}-\d{2}$/.test(String(body.fecha_efectiva || '')) ? body.fecha_efectiva : hoyCaracas,
+    fecha_registro: new Date().toISOString(),
+    usuario_id: req.user?.id || null,
+    usuario_nombre: req.appUser?.full_name || req.user?.email || 'Sistema',
+  };
+
+  const historial = await leerHistorialRotaciones();
+  const actualizado = [registro, ...historial].slice(0, 1000);
+  const { error } = await supabase
+    .from('ajustes_sistema')
+    .upsert({ clave: CLAVE_HISTORIAL_ROTACIONES, valor: JSON.stringify(actualizado) }, { onConflict: 'clave' });
+  if (error) throw mapSupabaseError(error, 'No fue posible guardar el historial de rotación.');
+
+  await audit({
+    tabla: 'escoltas',
+    operacion: registro.tipo === 'rotacion_turno' ? 'ROTACION_TURNO' : 'CAMBIO_GRUPO',
+    registro_id: registro.escolta_id || req.user.id,
+    cambios: { nuevo: registro },
+    usuario_id: req.user.id,
+  });
+
+  return creado(res, registro);
+}));
+
 // Montar router CRUD
 router.use('/', routerCrud);
 

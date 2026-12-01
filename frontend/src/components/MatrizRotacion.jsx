@@ -7,6 +7,7 @@ import {
   ArrowRightLeft,
   CalendarRange,
   GripVertical,
+  History,
   Plus,
   Save,
   Search,
@@ -17,9 +18,11 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
-import { apiFetch } from '../lib/api.js';
+import { api, apiFetch } from '../lib/api.js';
 import { categoriaEquipo, listar, nombreCompleto, TABLAS } from '../lib/data.js';
 import FotoConCarga from './FotoConCarga.jsx';
+import ModalMotivoCambio from './ModalMotivoCambio.jsx';
+import HistorialRotacionModal from './HistorialRotacionModal.jsx';
 import { supabase } from '../lib/supabase.js';
 import { calcularRotacion, CLAVE_ROTACION, fechaRotacion, leerRotacion, MAX_CICLO } from '../lib/rotacion.js';
 import { SelectorBuscable, Button, Input, Select, useToast } from './ui.jsx';
@@ -306,15 +309,55 @@ function EditorRotacion({ alGuardar, onCerrar }) {
   const editarGrupo = (id, cambio) => setPlan((actual) => ({
     ...actual, grupos: actual.grupos.map((g) => g.id === id ? { ...g, ...cambio } : g),
   }));
+  const [rotacionPendiente, setRotacionPendiente] = useState(null);
+  const [guardandoMotivo, setGuardandoMotivo] = useState(false);
+  const [historialAbierto, setHistorialAbierto] = useState(false);
+
   const mover = (personaId, destino) => {
-    if (!activos.some(({ id }) => id === personaId)) return;
-    setPlan((actual) => ({
-      ...actual,
-      grupos: actual.grupos.map((g) => ({
-        ...g,
-        miembros: [...g.miembros.filter((id) => id !== personaId), ...(g.id === destino ? [personaId] : [])],
-      })),
-    }));
+    const persona = activos.find(({ id }) => id === personaId);
+    if (!persona) return;
+    const grupoOrigen = plan.grupos.find((g) => g.miembros.includes(personaId));
+    const grupoDestino = plan.grupos.find((g) => g.id === destino);
+    if ((grupoOrigen?.id || '') === (destino || '')) return;
+    setRotacionPendiente({
+      persona,
+      destino,
+      origenLabel: grupoOrigen?.nombre || 'Sin grupo de rotación',
+      destinoLabel: grupoDestino?.nombre || 'Sin grupo de rotación',
+    });
+  };
+
+  const confirmarRotacion = async ({ motivo, detalle, fecha_efectiva }) => {
+    if (!rotacionPendiente) return;
+    const { persona, destino, origenLabel, destinoLabel } = rotacionPendiente;
+    setGuardandoMotivo(true);
+    try {
+      await api.post('/escoltas/rotaciones', {
+        escolta_id: persona.id,
+        escolta_nombre: nombreCompleto(persona),
+        codigo: persona.codigo || '',
+        cedula: persona.cedula || '',
+        tipo: 'rotacion_turno',
+        grupo_origen: origenLabel,
+        grupo_destino: destinoLabel,
+        motivo,
+        detalle,
+        fecha_efectiva,
+      });
+      setPlan((actual) => ({
+        ...actual,
+        grupos: actual.grupos.map((g) => ({
+          ...g,
+          miembros: [...g.miembros.filter((id) => id !== persona.id), ...(g.id === destino ? [persona.id] : [])],
+        })),
+      }));
+      setRotacionPendiente(null);
+      toast.success('Rotación registrada', `${nombreCompleto(persona)} asignado a ${destinoLabel}.`);
+    } catch (error) {
+      toast.error('No se pudo registrar el motivo de rotación', error.message);
+    } finally {
+      setGuardandoMotivo(false);
+    }
   };
 
   const importarGruposDesdePersonal = () => {
@@ -857,6 +900,9 @@ function EditorRotacion({ alGuardar, onCerrar }) {
             Volver atrás
           </Button>
           <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant="outline" leftIcon={History} onClick={() => setHistorialAbierto(true)}>
+              Histórico de rotación
+            </Button>
             <Button variant="outline" disabled={estado === 'guardando'} onClick={() => guardar(true)}>
               Guardar borrador
             </Button>
@@ -865,6 +911,20 @@ function EditorRotacion({ alGuardar, onCerrar }) {
             </Button>
           </div>
         </div>
+        <ModalMotivoCambio
+          open={Boolean(rotacionPendiente)}
+          personaNombre={rotacionPendiente ? nombreCompleto(rotacionPendiente.persona) : ''}
+          origenLabel={rotacionPendiente?.origenLabel}
+          destinoLabel={rotacionPendiente?.destinoLabel}
+          titulo="Motivo de rotación de personal"
+          cargando={guardandoMotivo}
+          onClose={() => setRotacionPendiente(null)}
+          onConfirm={confirmarRotacion}
+        />
+        <HistorialRotacionModal
+          open={historialAbierto}
+          onClose={() => setHistorialAbierto(false)}
+        />
       </fieldset>
   );
 }
