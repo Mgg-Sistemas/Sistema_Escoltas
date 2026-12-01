@@ -35,9 +35,18 @@ export class ApiError extends Error {
   }
 }
 
-async function obtenerToken() {
+async function obtenerToken(forzarRefresco = false) {
   const { data } = await supabase.auth.getSession();
-  return data?.session?.access_token || null;
+  const sesion = data?.session;
+  const ahoraSeg = Math.floor(Date.now() / 1000);
+  const porVencer = sesion?.expires_at && sesion.expires_at <= ahoraSeg + 30;
+  if (forzarRefresco || (sesion && porVencer)) {
+    try {
+      const { data: refrescada } = await supabase.auth.refreshSession();
+      if (refrescada?.session?.access_token) return refrescada.session.access_token;
+    } catch { /* fallback al token actual si refresh falla */ }
+  }
+  return sesion?.access_token || null;
 }
 
 /**
@@ -61,19 +70,37 @@ export async function apiFetch(ruta, { method = 'GET', body, senal } = {}) {
 
   const rutaNormalizada = ruta.startsWith('/api/') ? ruta.slice(4) : ruta.startsWith('/api') ? ruta.slice(4) : ruta;
 
-  for (let intento = 0; intento < intentos; intento += 1) {
-    try {
-      respuesta = await fetch(`${API_URL}/api${rutaNormalizada.startsWith('/') ? rutaNormalizada : `/${rutaNormalizada}`}`, {
-        method,
-        headers,
-        body: binario || body === undefined ? body : JSON.stringify(body),
-        signal: senal,
-      });
-      break;
-    } catch (error) {
-      if (error?.name === 'AbortError') throw error;
-      if (intento + 1 === intentos) break;
-      await new Promise((resolver) => setTimeout(resolver, 350 * (intento + 1)));
+  const ejecutarFetch = async (authToken) => {
+    const reqHeaders = { ...headers };
+    if (authToken) reqHeaders.Authorization = `Bearer ${authToken}`;
+    const url = `${API_URL}/api${rutaNormalizada.startsWith('/') ? rutaNormalizada : `/${rutaNormalizada}`}`;
+    const payload = binario || body === undefined ? body : JSON.stringify(body);
+
+    let resp;
+    for (let intento = 0; intento < intentos; intento += 1) {
+      try {
+        resp = await fetch(url, {
+          method,
+          headers: reqHeaders,
+          body: payload,
+          signal: senal,
+        });
+        break;
+      } catch (error) {
+        if (error?.name === 'AbortError') throw error;
+        if (intento + 1 === intentos) break;
+        await new Promise((resolver) => setTimeout(resolver, 350 * (intento + 1)));
+      }
+    }
+    return resp;
+  };
+
+  respuesta = await ejecutarFetch(token);
+
+  if (respuesta?.status === 401) {
+    const tokenRefrescado = await obtenerToken(true);
+    if (tokenRefrescado && tokenRefrescado !== token) {
+      respuesta = await ejecutarFetch(tokenRefrescado);
     }
   }
 
