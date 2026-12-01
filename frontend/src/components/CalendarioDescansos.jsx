@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { Button, Card, Input } from './ui.jsx';
+import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { Button, Card, Field, Input } from './ui.jsx';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import { nombreCompleto, TABLAS } from '../lib/data.js';
 import { descansoProgramado, tramosCalendario } from '../lib/rotacion.js';
@@ -18,6 +18,7 @@ function cubre(registro, fecha, indefinido = false) {
 }
 
 export default function CalendarioDescansos({ escoltas, permisos, rotacion }) {
+  const idBusqueda = React.useId();
   const hoy = HOY.format(new Date());
   const [mes, setMes] = useState(() => new Date(hoy.slice(0, 7) + '-01T00:00:00Z'));
   const [busqueda, setBusqueda] = useState('');
@@ -75,7 +76,13 @@ export default function CalendarioDescansos({ escoltas, permisos, rotacion }) {
     <Card title="Calendario de descansos y trabajo">
       <div className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <Input label="Buscar escolta" type="search" placeholder="Nombre o apellido" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+          <Field label="Buscar escolta" htmlFor={idBusqueda}>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+              <Input id={idBusqueda} type="search" className="pl-10" placeholder="Nombre o apellido"
+                value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+            </div>
+          </Field>
           <div className="flex items-center gap-2">
             <Button size="sm" variant="outline" aria-label="Mes anterior" onClick={() => cambiarMes(-1)}><ChevronLeft size={16} /></Button>
             <span className="min-w-32 text-center text-sm font-semibold capitalize" aria-live="polite">{MESES.format(mes)}</span>
