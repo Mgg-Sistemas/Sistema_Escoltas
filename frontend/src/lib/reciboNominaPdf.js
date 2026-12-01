@@ -1,115 +1,322 @@
-import { MARGEN_PDF, obtenerLogoDataUrl, pdfSafe } from './pdfLogo.js';
+/* ============================================================
+   SISTEMA ESCOLTAS · Recibo de Pago de Nómina (Formato MGG)
 
-const TINTA = '#1e232b';
-const GRIS = '#475569';
-const NARANJA = '#cc5600';
-const BORDE = '#d6dce5';
+   Adaptado fielmente del formato oficial de MGG (nominaReciboPdf.ts):
+   - Membrete institucional: logo (56 pt), razón social, subtítulo/RIF,
+     código correlativo y fecha («Pagado el dd/mm/aaaa» o «Emitido el dd/mm/aaaa»)
+     a la derecha, con línea divisoria naranja (#ff8a00, 1.5 pt).
+   - Título formal en mayúsculas: «RECIBO DE PAGO DE NOMINA».
+   - Cuadro de datos del trabajador en rejilla (Trabajador, Cédula, Cargo,
+     Departamento/Equipo, Período, Días, Salario Quincenal y Salario Diario).
+   - Tabla de conceptos con cabecera naranja (#ff8a00, texto blanco),
+     columnas (#, CONCEPTO, DÍAS, DEVENGADO USD, DEDUCCIÓN USD) y pie
+     con TOTALES y NETO A PAGAR.
+   - Cláusula de conformidad justificada y firma única centrada del
+     trabajador con su nombre debajo, nunca partida entre páginas.
+   ============================================================ */
+import { MARGEN_PDF, MARGENES_TABLA_PDF, anchoUtilPdf, limiteInferiorPdf, obtenerLogoDataUrl, pdfSafe } from './pdfLogo.js';
 
-function textoAcotado(pdf, texto, ancho, maxLineas) {
-  const limpio = pdfSafe(texto) || '-';
-  const lineas = pdf.splitTextToSize(limpio, ancho);
-  if (lineas.length <= maxLineas) return lineas;
-  const visibles = lineas.slice(0, maxLineas);
-  let ultima = visibles.at(-1);
-  while (ultima && pdf.getTextWidth(ultima + '...') > ancho) ultima = ultima.slice(0, -1);
-  visibles[maxLineas - 1] = ultima.trimEnd() + '...';
-  return visibles;
+const NARANJA = [255, 138, 0];
+const GRIS_PIE = [240, 240, 240];
+
+function usd(valor) {
+  const n = Number(valor) || 0;
+  return '$ ' + n.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function formatearFechaVe(valor) {
+  if (!valor) return '';
+  const s = String(valor).trim();
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(s)) return s;
+  const d = new Date(s);
+  if (!Number.isNaN(d.getTime())) {
+    return new Intl.DateTimeFormat('es-VE', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      timeZone: 'America/Caracas',
+    }).format(d);
+  }
+  return s;
+}
+
+function hoyVeFecha() {
+  return new Intl.DateTimeFormat('es-VE', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: 'America/Caracas',
+  }).format(new Date());
+}
+
+function textoPeriodoRecibo(recibo) {
+  const desde = formatearFechaVe(recibo.fechaInicio);
+  const hasta = formatearFechaVe(recibo.fechaFin);
+  if (desde && hasta && desde !== hasta) return `${desde} al ${hasta}`;
+  if (desde) return desde;
+  return recibo.periodo || '—';
+}
+
+function codigoRecibo(recibo, idx) {
+  if (recibo.codigoDocumento) return recibo.codigoDocumento;
+  const anio =
+    String(recibo.fechaInicio || recibo.periodo || '').match(/\b(20\d\d)\b/)?.[1] ||
+    String(new Date().getFullYear());
+  return `NOM-${anio}-${String(idx + 1).padStart(3, '0')}`;
+}
+
+function normalizarLineas(recibo) {
+  // Si vienen valores numéricos explícitos, armamos el desglose oficial estilo MGG
+  if (recibo.sueldoBase !== undefined || recibo.bonos !== undefined || recibo.horasExtras !== undefined || recibo.descuentos !== undefined) {
+    const sueldoBase = Number(recibo.sueldoBase) || 0;
+    const bonos = Number(recibo.bonos) || 0;
+    const horasExtras = Number(recibo.horasExtras) || 0;
+    const descuentos = Math.abs(Number(recibo.descuentos) || 0);
+    const dias = Number(recibo.diasTrabajados) || 15;
+    const lineas = [
+      { concepto: 'Días trabajados / Sueldo base', dias, devengado: sueldoBase, deduccion: 0 },
+      { concepto: 'Bonos y primas', dias: null, devengado: bonos, deduccion: 0 },
+      { concepto: 'Horas extras', dias: null, devengado: horasExtras, deduccion: 0 },
+      { concepto: 'Deducciones y anticipos', dias: null, devengado: 0, deduccion: descuentos },
+    ];
+    const totalDevengado = Math.round((sueldoBase + bonos + horasExtras) * 100) / 100;
+    const totalDeduccion = Math.round(descuentos * 100) / 100;
+    const neto = recibo.netoNum !== undefined
+      ? Math.round((Number(recibo.netoNum) || 0) * 100) / 100
+      : Math.round((totalDevengado - totalDeduccion) * 100) / 100;
+    return { lineas, totalDevengado, totalDeduccion, neto, sueldoBase, dias };
+  }
+
+  // Respaldo compatible si se pasa el arreglo heredado recibo.conceptos = [[nombre, textoMonto]]
+  const parsearMonto = (texto) => {
+    if (typeof texto === 'number') return texto;
+    const limpio = String(texto ?? '0').replace(/[^0-9,.-]/g, '');
+    const normal = limpio.includes(',') && limpio.includes('.')
+      ? limpio.replace(/\./g, '').replace(',', '.')
+      : limpio.replace(',', '.');
+    return Number(normal) || 0;
+  };
+  let totalDevengado = 0;
+  let totalDeduccion = 0;
+  const lineas = (recibo.conceptos || []).map(([concepto, montoRaw], i) => {
+    const val = parsearMonto(montoRaw);
+    const esDeduccion = val < 0 || /deducc|descuent|anticipo|préstamo|prestamo/i.test(String(concepto));
+    const absVal = Math.abs(val);
+    if (esDeduccion) totalDeduccion += absVal;
+    else totalDevengado += absVal;
+    return {
+      concepto: String(concepto || '-'),
+      dias: i === 0 && recibo.diasTrabajados ? Number(recibo.diasTrabajados) : null,
+      devengado: esDeduccion ? 0 : absVal,
+      deduccion: esDeduccion ? absVal : 0,
+    };
+  });
+  totalDevengado = Math.round(totalDevengado * 100) / 100;
+  totalDeduccion = Math.round(totalDeduccion * 100) / 100;
+  const neto = Math.round((totalDevengado - totalDeduccion) * 100) / 100;
+  return {
+    lineas,
+    totalDevengado,
+    totalDeduccion,
+    neto,
+    sueldoBase: lineas[0]?.devengado || 0,
+    dias: Number(recibo.diasTrabajados) || 15,
+  };
 }
 
 export async function generarRecibosNomina(recibos) {
-  if (!recibos.length) throw new Error('El periodo no tiene recibos.');
-  const [{ jsPDF }, logo] = await Promise.all([import('jspdf'), obtenerLogoDataUrl()]);
-  const pdf = new jsPDF({ unit: 'pt', format: 'letter', compress: true });
-  pdf.setProperties({ title: 'Recibos de nómina', author: 'SISTEMA ESCOLTAS' });
-  const ancho = pdf.internal.pageSize.getWidth();
-  const alto = pdf.internal.pageSize.getHeight();
-  const x = MARGEN_PDF;
-  const contenido = ancho - 2 * x;
-  const derecha = ancho - x;
-  const emision = new Intl.DateTimeFormat('es-VE', { dateStyle: 'short', timeZone: 'America/Caracas' }).format(new Date());
+  if (!recibos?.length) throw new Error('El periodo no tiene recibos.');
 
-  function texto(valor, posX, y, tamano = 10, color = TINTA, negrita = false, align = 'left') {
-    pdf.setFont('helvetica', negrita ? 'bold' : 'normal');
-    pdf.setFontSize(tamano);
-    pdf.setTextColor(color);
-    pdf.text(Array.isArray(valor) ? valor : pdfSafe(valor), posX, y, { align });
-  }
+  const [{ jsPDF }, { default: autoTable }, logo] = await Promise.all([
+    import('jspdf'),
+    import('jspdf-autotable'),
+    obtenerLogoDataUrl().catch(() => null),
+  ]);
 
-  for (const [indice, recibo] of recibos.entries()) {
-    if (indice) pdf.addPage();
-    const y = MARGEN_PDF;
-    let inicioTitulo = x;
+  const doc = new jsPDF({ unit: 'pt', format: 'letter', compress: true });
+  doc.setProperties({ title: 'Recibos de pago de nómina', author: 'SISTEMA ESCOLTAS' });
+
+  const PAGE_W = doc.internal.pageSize.getWidth();
+  const PAGE_H = doc.internal.pageSize.getHeight();
+  const MARGIN = MARGEN_PDF;
+  const ANCHO_UTIL = anchoUtilPdf(PAGE_W);
+  const hoyTexto = hoyVeFecha();
+
+  const finalY = (fallback) => doc.lastAutoTable?.finalY ?? fallback;
+
+  recibos.forEach((recibo, idx) => {
+    if (idx > 0) doc.addPage();
+    let y = MARGIN;
+
+    // 1. MEMBRETE ESTILO MGG (Logo 56pt + Razón social + Código y Fecha a la derecha)
+    const LOGO = 56;
     if (logo) {
       try {
-        pdf.addImage(logo, 'PNG', x, y, 46, 46, 'logo-escoltas');
-        inicioTitulo += 58;
-      } catch { /* Se conserva el encabezado de texto si el logo no está disponible. */ }
+        doc.addImage(logo, 'PNG', MARGIN, y, LOGO, LOGO, 'logo-escoltas');
+      } catch { /* Logo opcional */ }
     }
-    texto('ESCOLTAS · SEGURIDAD Y VIGILANCIA', inicioTitulo, y + 13, 10, NARANJA, true);
-    texto('Recibo de nómina', inicioTitulo, y + 36, 20, TINTA, true);
-    texto('Emitido ' + emision, derecha, y + 36, 9, GRIS, false, 'right');
-    pdf.setDrawColor(NARANJA);
-    pdf.setLineWidth(1.5);
-    pdf.line(x, y + 54, derecha, y + 54);
-    pdf.setLineWidth(0.7);
+    const tx = logo ? MARGIN + LOGO + 14 : MARGIN;
 
-    const fichaY = y + 72;
-    pdf.setFillColor('#f5f7fa');
-    pdf.setDrawColor(BORDE);
-    pdf.roundedRect(x, fichaY, contenido, 78, 7, 7, 'FD');
-    const mitad = contenido / 2;
-    const ficha = [
-      ['Trabajador', recibo.nombre, x + 12, fichaY + 16],
-      ['Cédula / Código', [recibo.cedula, recibo.codigo].filter(Boolean).join(' · '), x + mitad + 12, fichaY + 16],
-      ['Cargo', recibo.cargo, x + 12, fichaY + 51],
-      ['Estado', recibo.estado, x + mitad + 12, fichaY + 51],
+    doc.setTextColor(15, 23, 42);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(15);
+    doc.text(pdfSafe(recibo.empresa || 'ESCOLTAS · SEGURIDAD Y VIGILANCIA'), tx, y + 16);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(71, 85, 105);
+    doc.text(pdfSafe(recibo.subtituloEmpresa || 'Comprobante de Pago de Personal'), tx, y + 32);
+
+    doc.setTextColor(15, 23, 42);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.text(pdfSafe(codigoRecibo(recibo, idx)), PAGE_W - MARGIN, y + 16, { align: 'right' });
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(71, 85, 105);
+    const fechaDoc = recibo.pagado && recibo.fechaPago
+      ? `Pagado el ${formatearFechaVe(recibo.fechaPago)}`
+      : `Emitido el ${hoyTexto}`;
+    doc.text(pdfSafe(fechaDoc), PAGE_W - MARGIN, y + 32, { align: 'right' });
+
+    y += Math.max(LOGO, 40) + 6;
+
+    // Línea naranja corporativa MGG (1.5 pt)
+    doc.setDrawColor(...NARANJA);
+    doc.setLineWidth(1.5);
+    doc.line(MARGIN, y, PAGE_W - MARGIN, y);
+    y += 14;
+
+    // 2. TÍTULO FORMAL EN MAYÚSCULAS
+    const titulo = 'RECIBO DE PAGO DE NOMINA';
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(15, 23, 42);
+    let fontSizeTitulo = 12;
+    doc.setFontSize(fontSizeTitulo);
+    while (doc.getTextWidth(titulo) > ANCHO_UTIL && fontSizeTitulo > 8) {
+      fontSizeTitulo -= 0.5;
+      doc.setFontSize(fontSizeTitulo);
+    }
+    doc.text(titulo, MARGIN, y);
+    y += 14;
+
+    // 3. REJILLA DE DATOS DEL TRABAJADOR (theme: 'grid', exacto MGG)
+    const { lineas, totalDevengado, totalDeduccion, neto, sueldoBase, dias } = normalizarLineas(recibo);
+    const salarioDiario = dias > 0 ? Math.round((sueldoBase / dias) * 100) / 100 : 0;
+    const periodoTexto = textoPeriodoRecibo(recibo);
+    const cedulaCod = [recibo.cedula, recibo.codigo].filter(Boolean).join(' · ') || '—';
+
+    const filasDatos = [
+      ['Trabajador', pdfSafe(recibo.nombre || '—'), 'Cédula / Código', pdfSafe(cedulaCod)],
+      ['Cargo', pdfSafe(recibo.cargo || 'Escolta de Seguridad'), 'Departamento', pdfSafe(recibo.departamento || 'Operaciones')],
+      ['Período', pdfSafe(periodoTexto), 'Días', pdfSafe(`${dias} trabajados`)],
+      ['Salario Quincenal', pdfSafe(usd(sueldoBase)), 'Salario Diario', pdfSafe(usd(salarioDiario))],
     ];
-    for (const [etiqueta, valor, campoX, campoY] of ficha) {
-      texto(etiqueta, campoX, campoY, 8, GRIS, true);
-      pdf.setFont('helvetica', 'bold');
-      pdf.setFontSize(10);
-      texto(textoAcotado(pdf, valor, mitad - 26, etiqueta === 'Trabajador' || etiqueta === 'Cargo' ? 2 : 1), campoX, campoY + 13, 10, TINTA, true);
+
+    autoTable(doc, {
+      startY: y,
+      body: filasDatos,
+      margin: MARGENES_TABLA_PDF,
+      theme: 'grid',
+      styles: { fontSize: 8.5, cellPadding: 3, textColor: [15, 23, 42], lineColor: [203, 213, 225], lineWidth: 0.4 },
+      columnStyles: {
+        0: { fontStyle: 'bold', cellWidth: 92, fillColor: [248, 250, 252] },
+        2: { fontStyle: 'bold', cellWidth: 92, fillColor: [248, 250, 252] },
+      },
+    });
+    y = finalY(y) + 8;
+
+    // 4. TABLA DE CONCEPTOS (Cabecera naranja #ff8a00, texto blanco centrado, pie gris bold)
+    const filasTabla = lineas.map((ln, i) => [
+      String(i + 1),
+      pdfSafe(ln.concepto),
+      ln.dias != null ? String(ln.dias) : '',
+      ln.devengado > 0 || (ln.deduccion === 0 && i === 0) ? pdfSafe(usd(ln.devengado)) : '',
+      ln.deduccion > 0 || (ln.devengado === 0 && i === lineas.length - 1) ? pdfSafe(usd(ln.deduccion)) : '',
+    ]);
+
+    autoTable(doc, {
+      startY: y,
+      head: [['#', 'CONCEPTO', 'DÍAS', 'DEVENGADO (USD)', 'DEDUCCIÓN (USD)']],
+      body: filasTabla,
+      foot: [
+        [
+          '',
+          'TOTALES',
+          '',
+          { content: pdfSafe(usd(totalDevengado)), styles: { halign: 'right' } },
+          { content: pdfSafe(usd(totalDeduccion)), styles: { halign: 'right' } },
+        ],
+        [
+          '',
+          'NETO A PAGAR (USD)',
+          '',
+          '',
+          { content: pdfSafe(usd(neto)), styles: { halign: 'right' } },
+        ],
+      ],
+      margin: MARGENES_TABLA_PDF,
+      theme: 'grid',
+      styles: { fontSize: 8.5, cellPadding: 3, textColor: [15, 23, 42], lineColor: [203, 213, 225], lineWidth: 0.4 },
+      headStyles: { fillColor: NARANJA, textColor: 255, fontStyle: 'bold', halign: 'center' },
+      footStyles: { fillColor: GRIS_PIE, textColor: 20, fontStyle: 'bold' },
+      columnStyles: {
+        0: { cellWidth: 20, halign: 'center' },
+        2: { cellWidth: 42, halign: 'center' },
+        3: { halign: 'right', cellWidth: 112 },
+        4: { halign: 'right', cellWidth: 112 },
+      },
+    });
+    y = finalY(y) + 8;
+
+    // 5. TEXTO DE CONFORMIDAD JUSTIFICADO (Estilo MGG)
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(30, 41, 59);
+    const delPeriodo = periodoTexto && periodoTexto !== '—' ? ` correspondiente al período del ${periodoTexto}` : '';
+    const conformidad = `Certifico haber recibido la cantidad de ${usd(neto)}, conforme a la totalidad de mi remuneración${delPeriodo}. Y firmo en señal de conformidad.`;
+    const lineasConf = doc.splitTextToSize(pdfSafe(conformidad), ANCHO_UTIL);
+    if (y + 10 + lineasConf.length * 10 > limiteInferiorPdf(PAGE_H)) {
+      doc.addPage();
+      y = MARGIN;
     }
+    doc.text(lineasConf, MARGIN, y + 10, { align: 'justify', maxWidth: ANCHO_UTIL });
+    y += 10 + lineasConf.length * 10;
 
-    const periodoY = fichaY + 97;
-    texto('PERIODO DE NÓMINA', x, periodoY, 9, NARANJA, true);
-    pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(11);
-    const periodo = textoAcotado(pdf, recibo.periodo, contenido, 3);
-    texto(periodo, x, periodoY + 16, 11, TINTA, true);
-    const conceptosY = periodoY + 24 + periodo.length * 13;
+    // 6. FIRMA ÚNICA CENTRADA AL PIE DE LA HOJA (Regla MGG: nunca partida entre hojas)
+    const fy = limiteInferiorPdf(PAGE_H) - 42;
+    if (y + 18 > fy) doc.addPage();
+    const colW = (ANCHO_UTIL - 40) / 2;
+    const x0 = (PAGE_W - colW) / 2;
+    doc.setDrawColor(120);
+    doc.setLineWidth(0.7);
+    doc.line(x0, fy, x0 + colW, fy);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(30, 41, 59);
+    doc.text('Firma del trabajador', x0 + colW / 2, fy + 12, { align: 'center' });
+    doc.setFont('helvetica', 'bold');
+    doc.text(pdfSafe(recibo.nombre || ''), x0 + colW / 2, fy + 24, { align: 'center' });
 
-    pdf.setFillColor(TINTA);
-    pdf.rect(x, conceptosY, contenido, 25, 'F');
-    texto('Concepto', x + 11, conceptosY + 16, 10, '#ffffff', true);
-    texto('Monto (USD)', derecha - 11, conceptosY + 16, 10, '#ffffff', true, 'right');
-    let filaY = conceptosY + 25;
-    for (const [ix, [concepto, monto]] of recibo.conceptos.entries()) {
-      pdf.setFillColor(ix % 2 ? '#ffffff' : '#f5f7fa');
-      pdf.setDrawColor(BORDE);
-      pdf.rect(x, filaY, contenido, 24, 'FD');
-      texto(concepto, x + 11, filaY + 15);
-      texto(monto, derecha - 11, filaY + 15, 10, TINTA, false, 'right');
-      filaY += 24;
+    // Nota discreta de estado y paginación en lote
+    doc.setDrawColor(214, 220, 229);
+    doc.setLineWidth(0.4);
+    doc.line(MARGIN, PAGE_H - 28, PAGE_W - MARGIN, PAGE_H - 28);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text(
+      pdfSafe(recibo.pagado ? 'Comprobante de pago · SISTEMA ESCOLTAS' : 'Detalle de nómina pendiente de pago · SISTEMA ESCOLTAS'),
+      MARGIN,
+      PAGE_H - 16,
+    );
+    if (recibos.length > 1) {
+      doc.text(pdfSafe(`Recibo ${idx + 1} de ${recibos.length}`), PAGE_W - MARGIN, PAGE_H - 16, { align: 'right' });
     }
+  });
 
-    const netoY = filaY + 14;
-    pdf.setFillColor('#fff2dc');
-    pdf.setDrawColor('#f4ce92');
-    pdf.roundedRect(x, netoY, contenido, 38, 6, 6, 'FD');
-    texto('NETO DE NÓMINA', x + 12, netoY + 24, 10, NARANJA, true);
-    texto(recibo.neto, derecha - 12, netoY + 24, 15, NARANJA, true, 'right');
-
-    const centro = ancho / 2;
-    const firmaY = alto - y - 46;
-    pdf.setDrawColor(GRIS);
-    pdf.line(centro - 85, firmaY, centro + 85, firmaY);
-    texto('Firma del trabajador', centro, firmaY + 14, 9, GRIS, true, 'center');
-
-    pdf.setDrawColor(BORDE);
-    pdf.line(x, alto - y - 17, derecha, alto - y - 17);
-    texto(recibo.pagado ? 'Recibo de nómina' : 'Detalle de nómina pendiente de pago', x, alto - y, 8, GRIS);
-    texto(`${indice + 1} / ${recibos.length}`, derecha, alto - y, 8, GRIS, false, 'right');
-  }
-  return pdf;
+  return doc;
 }

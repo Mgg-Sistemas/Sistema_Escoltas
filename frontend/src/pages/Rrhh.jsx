@@ -159,9 +159,18 @@ export default function Rrhh({ soloPersonal = false }) {
   const verFichaAnticipo = async (registro) => {
     try {
       const pdf = await prepararPdfAnticipos([registro], true);
-      setDocumentoPdf({ pdf, archivo: 'escoltas-ficha-anticipo-prestamo.pdf' });
+      setDocumentoPdf({ pdf, archivo: 'escoltas-estado-cuenta-prestamo.pdf' });
     } catch (error) {
       toast.error(error.message || 'No se pudo preparar el PDF.');
+    }
+  };
+
+  const verConsolidadoAnticipos = async () => {
+    try {
+      const pdf = await prepararPdfAnticipos(anticipos, false);
+      setDocumentoPdf({ pdf, archivo: 'escoltas-prestamos-consolidado.pdf' });
+    } catch (error) {
+      toast.error(error.message || 'No se pudo preparar el consolidado PDF.');
     }
   };
 
@@ -367,6 +376,16 @@ export default function Rrhh({ soloPersonal = false }) {
         <Card bodyClassName="space-y-4">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-semibold text-slate-100">Préstamos y anticipos</h2>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              leftIcon={FileText}
+              disabled={exportandoAnticipos || anticipos.length === 0}
+              onClick={verConsolidadoAnticipos}
+            >
+              Consolidado PDF
+            </Button>
           </div>
 
           <div className="overflow-x-auto">

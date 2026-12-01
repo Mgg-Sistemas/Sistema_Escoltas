@@ -1,3 +1,6 @@
+import { catalogoEquipos } from '../lib/equipos.js';
+import { apiFetch } from '../lib/api.js';
+import { categoriaEquipo } from '../lib/data.js';
 import { reporteNomina } from '../reportes/fuentesReportes.js';
 import { fechaRotacion } from '../lib/rotacion.js';
 import { api } from '../lib/api.js';
@@ -222,6 +225,9 @@ export default function Nomina({ pestanaActiva }) {
   const [preparandoPdf, setPreparandoPdf] = useState(false);
   const [mostrarDesgloseMobile, setMostrarDesgloseMobile] = useState(false);
 
+  const [equiposGuardados, setEquiposGuardados] = useState([]);
+  const [equipoId, setEquipoId] = useState('todos');
+
   const cargarDatos = useCallback(async () => {
     setCargando(true);
     try {
@@ -229,6 +235,7 @@ export default function Nomina({ pestanaActiva }) {
         listar(TABLAS.periodosNomina, { ordenarPor: 'fecha_inicio', ascendente: false }),
         listar(TABLAS.detallesNomina),
         listar(TABLAS.escoltas, { ordenarPor: 'nombres', ascendente: true }),
+        apiFetch('/escoltas/categorias'),
       ]);
 
       if (resultados[0].status === 'fulfilled') {
@@ -237,6 +244,7 @@ export default function Nomina({ pestanaActiva }) {
       }
       if (resultados[1].status === 'fulfilled') setDetalles(resultados[1].value);
       if (resultados[2].status === 'fulfilled') setEscoltas(resultados[2].value);
+      if (resultados[3].status === 'fulfilled') setEquiposGuardados(resultados[3].value);
     } catch (e) {
       toast.error('Error al sincronizar datos', e.message);
     } finally {
@@ -249,14 +257,33 @@ export default function Nomina({ pestanaActiva }) {
   }, [cargarDatos]);
 
   useRealtimeRecarga(cargarDatos, {
-    tablas: ['periodos_nomina', 'nomina_detalles', 'escoltas'],
+    tablas: ['periodos_nomina', 'nomina_detalles', 'escoltas', 'ajustes_sistema'],
   });
 
   // Mapas y memorias de Nómina
   const periodoActivo = useMemo(() => periodos.find((p) => p.id === periodoId) || null, [periodos, periodoId]);
   const detallesDelPeriodo = useMemo(() => detalles.filter((d) => d.periodo_id === periodoId), [detalles, periodoId]);
   const escoltasPorId = useMemo(() => Object.fromEntries(escoltas.map((e) => [e.id, e])), [escoltas]);
-  const totalGeneralNomina = useMemo(() => detallesDelPeriodo.reduce((acc, d) => acc + totalNomina(d), 0), [detallesDelPeriodo]);
+  const equipos = useMemo(() => catalogoEquipos(equiposGuardados), [equiposGuardados]);
+  const detallesPorEquipo = useMemo(() => {
+    const ids = new Set(equipos.map(({ id }) => id));
+    const grupos = new Map([['todos', detallesDelPeriodo]]);
+    for (const detalle of detallesDelPeriodo) {
+      const persona = escoltasPorId[detalle.escolta_id];
+      const categoria = persona && categoriaEquipo(persona);
+      const id = ids.has(categoria) && categoria !== 'todos' ? categoria : 'sin-equipo';
+      const grupo = grupos.get(id) ?? [];
+      grupo.push(detalle);
+      grupos.set(id, grupo);
+    }
+    return grupos;
+  }, [detallesDelPeriodo, equipos, escoltasPorId]);
+  const equiposVisibles = detallesPorEquipo.has('sin-equipo')
+    ? [...equipos, { id: 'sin-equipo', label: 'Sin equipo', icon: UsersRound }]
+    : equipos;
+  const equipoActual = equiposVisibles.find(({ id }) => id === equipoId) ?? equiposVisibles[0];
+  const detallesVisibles = detallesPorEquipo.get(equipoActual.id) ?? [];
+  const totalVisibleNomina = detallesVisibles.reduce((acc, d) => acc + totalNomina(d), 0);
 
   const opcionesEscoltaDetalle = useMemo(() => {
     const yaIncluidas = new Set(detallesDelPeriodo.map((d) => d.escolta_id));
@@ -625,15 +652,26 @@ export default function Nomina({ pestanaActiva }) {
       const recibos = renglones.map((recibo) => {
         const personal = escoltasPorId[recibo.escolta_id] || {};
         const periodo = periodos.find(({ id }) => id === recibo.periodo_id);
+        const netoNum = recibo.total ?? totalNomina(recibo);
         return {
           nombre: nombreCompleto(personal),
           cedula: personal.cedula,
           codigo: personal.codigo,
           cargo: personal.cargo || personal.notas?.match(/\[CARGO:([^\]]+)\]/)?.[1],
+          departamento: personal.notas?.match(/\[AREA:([^\]]+)\]/)?.[1] || 'Operaciones',
           periodo: periodo?.nombre || 'Periodo de nómina',
+          fechaInicio: periodo?.fecha_inicio,
+          fechaFin: periodo?.fecha_fin,
+          diasTrabajados: recibo.dias_trabajados || 15,
           estado: estadoLabel(recibo.estado),
           pagado: recibo.estado === 'pagado',
-          neto: formatearMoneda(recibo.total ?? totalNomina(recibo)),
+          fechaPago: recibo.pagado_at || null,
+          sueldoBase: Number(recibo.sueldo_base ?? 0),
+          bonos: Number(recibo.bonos ?? 0),
+          horasExtras: Number(recibo.horas_extras ?? 0),
+          descuentos: Number(recibo.descuentos ?? 0),
+          netoNum,
+          neto: formatearMoneda(netoNum),
           conceptos: [
             ['Sueldo base', formatearMoneda(recibo.sueldo_base ?? 0)],
             ['Bonos y primas', formatearMoneda(recibo.bonos ?? 0)],
@@ -655,9 +693,9 @@ export default function Nomina({ pestanaActiva }) {
   const verPdfRecibo = (recibo) => verPdfRecibos([recibo], 'recibo-' + (escoltasPorId[recibo.escolta_id]?.codigo || 'nomina') + '.pdf');
 
   const verLoteRecibos = () => {
-    const renglones = [...detallesDelPeriodo].sort((a, b) => nombreCompleto(escoltasPorId[a.escolta_id])
+    const renglones = [...detallesVisibles].sort((a, b) => nombreCompleto(escoltasPorId[a.escolta_id])
       .localeCompare(nombreCompleto(escoltasPorId[b.escolta_id]), 'es'));
-    verPdfRecibos(renglones, 'recibos-' + (periodoActivo?.fecha_inicio || periodoId) + '.pdf');
+    verPdfRecibos(renglones, 'recibos-' + (periodoActivo?.fecha_inicio || periodoId) + (equipoActual.id === 'todos' ? '' : '-' + equipoActual.id) + '.pdf');
   };
 
   return (
@@ -702,7 +740,7 @@ export default function Nomina({ pestanaActiva }) {
                 {periodoActivo?.estado === 'cerrado' && (
                   <Button variant="success" leftIcon={Banknote} onClick={() => abrirPagoLote(periodoActivo)}
                     loading={consultaLote} disabled={cargando || guardando || !detallesDelPeriodo.some((d) => d.estado !== 'pagado')}>
-                    Pagar en lote
+                    Pagar período en lote
                   </Button>
                 )}
               </>
@@ -726,6 +764,25 @@ export default function Nomina({ pestanaActiva }) {
       </header>
 
       {/* Vista resumida de acción rápida para teléfonos */}
+      <nav aria-label="Equipos del período" className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-800 bg-[#0e1217] p-1.5">
+        {equiposVisibles.map(({ id, label, icon: Icono, emoji }) => {
+          const activo = equipoActual.id === id;
+          return (
+            <button key={id} type="button" aria-pressed={activo} onClick={() => setEquipoId(id)}
+              className={`flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-xs font-bold transition-colors ${activo
+                ? 'bg-gradient-to-r from-[#ff8a00] to-[#e67a00] text-black shadow-lg shadow-[#ff8a00]/20'
+                : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'}`}>
+              {emoji ? <span aria-hidden="true" className="text-base">{emoji}</span>
+                : <Icono className={`h-4 w-4 ${activo ? 'text-black' : 'text-[#ff8a00]'}`} aria-hidden="true" />}
+              {label}
+              <span className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${activo ? 'bg-black/20' : 'bg-slate-800 text-slate-300'}`}>
+                {detallesPorEquipo.get(id)?.length ?? 0}
+              </span>
+            </button>
+          );
+        })}
+      </nav>
+
       <div className={pestanaActiva === 'recibos' ? 'hidden' : telefono ? 'space-y-3' : 'space-y-3 md:hidden'}>
         <div className="rounded-2xl border border-slate-800 bg-[#161a22] p-4 shadow-md space-y-3">
           <div className="flex items-center justify-between border-b border-slate-800 pb-2">
@@ -746,7 +803,7 @@ export default function Nomina({ pestanaActiva }) {
                 {periodoActivo?.nombre || 'Periodo en curso'}
               </span>
               <strong className="text-lg font-black text-white">
-                {formatearMoneda(totalGeneralNomina)}
+                {formatearMoneda(totalVisibleNomina)}
               </strong>
             </div>
             {puedeEditar && (
@@ -770,7 +827,7 @@ export default function Nomina({ pestanaActiva }) {
         >
           <span className="flex items-center gap-2">
             <FileSpreadsheet className="h-4 w-4 text-[#ff8a00]" />
-            {mostrarDesgloseMobile ? 'Ocultar desglose de nómina' : `Ver desglose y recibos (${detallesDelPeriodo.length} integrantes)`}
+            {mostrarDesgloseMobile ? 'Ocultar desglose de nómina' : `Ver desglose y recibos (${detallesVisibles.length} integrantes)`}
           </span>
           <span className="text-slate-400 font-mono text-xs">{mostrarDesgloseMobile ? '▲ Ocultar' : '▼ Expandir'}</span>
         </button>
@@ -815,12 +872,12 @@ export default function Nomina({ pestanaActiva }) {
 
             <StatCard
               label="Integrantes en Periodo"
-              value={formatearNumero(detallesDelPeriodo.length)}
+              value={formatearNumero(detallesVisibles.length)}
               help={periodoActivo ? `Estado: ${periodoActivo.estado}` : 'Sin periodo'}
             />
             <StatCard
               label="Total Nómina"
-              value={formatearMoneda(totalGeneralNomina)}
+              value={formatearMoneda(totalVisibleNomina)}
               tone="brand"
               help="Monto neto a desembolsar"
             />
@@ -854,7 +911,7 @@ export default function Nomina({ pestanaActiva }) {
                 { key: 'total', label: 'Total Neto ($)', render: (f) => <strong className="text-emerald-400 font-bold">{formatearMoneda(totalNomina(f))}</strong> },
                 { key: 'estado', label: 'Estado', render: (f) => <Badge tone={estadoTone(f.estado)}>{estadoLabel(f.estado)}</Badge> },
               ]}
-              data={detallesDelPeriodo}
+              data={detallesVisibles}
               loading={cargando}
               emptyTitle="No hay integrantes en este periodo"
               emptyDescription="Comienza agregando personal con el botón superior."
@@ -903,7 +960,7 @@ export default function Nomina({ pestanaActiva }) {
             title="Emisión de Recibos de Nómina"
             subtitle="Selecciona un periodo para imprimir sus recibos juntos o abrirlos individualmente."
             actions={<Button size="sm" leftIcon={Printer} onClick={verLoteRecibos}
-              disabled={cargando || !detallesDelPeriodo.length} loading={preparandoPdf}>Ver lote para imprimir</Button>}
+              disabled={cargando || !detallesVisibles.length} loading={preparandoPdf}>Ver lote para imprimir</Button>}
           >
             <Select label="Periodo de nómina" value={periodoId} containerClassName="mb-4 max-w-xl"
               onChange={(evento) => setPeriodoId(evento.target.value)} disabled={cargando || !periodos.length}>
@@ -937,7 +994,7 @@ export default function Nomina({ pestanaActiva }) {
                 { key: 'total', label: 'Neto a Percibir', render: (f) => <strong className="text-emerald-400">{formatearMoneda(totalNomina(f))}</strong> },
                 { key: 'estado', label: 'Estado', render: (f) => <Badge tone={estadoTone(f.estado)}>{estadoLabel(f.estado)}</Badge> },
               ]}
-              data={detallesDelPeriodo}
+              data={detallesVisibles}
               loading={cargando}
               emptyTitle="No hay recibos disponibles"
               emptyDescription="Los recibos se generarán a medida que agregues personal a la nómina."

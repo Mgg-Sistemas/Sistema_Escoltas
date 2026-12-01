@@ -1,3 +1,4 @@
+import { catalogoEquipos } from '../lib/equipos.js';
 import { reportePersonal } from '../reportes/fuentesReportes.js';
 import FotoConCarga from '../components/FotoConCarga.jsx';
 import ReporteModulo from "../components/ReporteModulo.jsx";
@@ -61,14 +62,6 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { apiFetch } from '../lib/api.js';
 import { actualizar, categoriaEquipo, crear, eliminar, formatearFecha, hoyISO, listar, nombreCompleto, obtenerOCrearDestino, TABLAS } from '../lib/data.js';
 import { estadoLabel, estadoTone, OPCIONES_ESTADO_ESCOLTA } from '../lib/constants.js';
-
-// Categorías oficiales dentro de Personal de Seguridad
-export const CATEGORIAS_PERSONAL = [
-  { id: 'todos', label: 'Todos los Equipos', icon: UsersRound, countKey: 'todos' },
-  { id: 'escolta', label: 'LANCERO', icon: Shield, countKey: 'escolta' },
-  { id: 'seguridad', label: 'KAIBIL', icon: ShieldCheck, countKey: 'seguridad' },
-  { id: 'chofer', label: 'PACHACUTE', icon: ShieldAlert, countKey: 'chofer' },
-];
 
 const EMOJIS_EQUIPO = ['🛡️', '🚓', '🚗', '👮', '📍', '🔍', '⭐', '🎯'];
 
@@ -167,14 +160,7 @@ export default function Escoltas() {
   const [categoriasNuevas, setCategoriasNuevas] = useState([]);
   const [categoriaEditando, setCategoriaEditando] = useState(null);
   const [guardandoCategoria, setGuardandoCategoria] = useState(false);
-  const categorias = useMemo(() => {
-    const nombres = new Map(categoriasNuevas.map((categoria) => [categoria.id, categoria]));
-    return [
-      ...CATEGORIAS_PERSONAL.map((c) => ({ ...c, ...nombres.get(c.id) })),
-      ...categoriasNuevas.filter(({ id }) => !CATEGORIAS_PERSONAL.some((c) => c.id === id))
-        .map((categoria) => ({ ...categoria, icon: Shield, countKey: categoria.id })),
-    ];
-  }, [categoriasNuevas]);
+  const categorias = useMemo(() => catalogoEquipos(categoriasNuevas), [categoriasNuevas]);
 
   const nombreDestinoEquipo = (equipo) => destinos.find(({ id }) => id === equipo?.destino?.id)?.nombre;
   const editarEquipo = (equipo) => {
