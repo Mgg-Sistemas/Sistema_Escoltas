@@ -8,7 +8,8 @@ import { supabase } from '../lib/supabase.js';
 
 const MESES = new Intl.DateTimeFormat('es-VE', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const HOY = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Caracas' });
-const DIAS = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
+const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const TIPO_ARRASTRE = 'application/x-escoltas-permiso';
 const COLORES = ['#ff8c00', '#ffd700', '#c0c0c0', '#ffeb80', '#ffb800', '#ff6600', '#f2f2f2', '#a6a6a6'];
 const ESTADOS = { libre: 'Libre', activo: 'Activo', pendiente: 'Sin programación', desconocido: 'Sin confirmar' };
 
@@ -17,7 +18,7 @@ function cubre(registro, fecha, indefinido = false) {
     && (registro.fecha_fin || (indefinido ? '9999-12-31' : registro.fecha_inicio)) >= fecha;
 }
 
-export default function CalendarioDescansos({ escoltas, permisos, rotacion }) {
+export default function CalendarioDescansos({ escoltas, permisos, rotacion, alElegir, alMover }) {
   const idBusqueda = React.useId();
   const hoy = HOY.format(new Date());
   const [mes, setMes] = useState(() => new Date(hoy.slice(0, 7) + '-01T00:00:00Z'));
@@ -94,6 +95,7 @@ export default function CalendarioDescansos({ escoltas, permisos, rotacion }) {
           <span className="text-emerald-300">A · Activo</span>
           <span className="text-slate-400">— · Sin programación</span>
         </p>
+        {alElegir && <p className="text-xs text-slate-400">Selecciona un día para solicitar un permiso o consultar uno existente.</p>}
         {!listado && escoltas.length > 0 && <p role="status">Cargando asignaciones…</p>}
         {listado?.error && <p role="status">No se pudieron cargar las asignaciones.</p>}
         {filasVisibles.length ? (
@@ -120,15 +122,43 @@ export default function CalendarioDescansos({ escoltas, permisos, rotacion }) {
                     <th scope="row" title={nombre} className="sticky left-0 z-[1] truncate border-b border-r border-[#333944] bg-[#23272e] px-3 text-left text-[#e7ecf3]">
                       <span aria-hidden="true" className={`mr-2 inline-block h-2 w-2 rounded-full ${activo ? 'bg-emerald-400' : 'bg-slate-500'}`} />{nombre}
                     </th>
-                    {tramos.map(({ estado, inicio, dias, color }) => {
+                    {(alElegir
+                      ? tramos.flatMap((tramo) => Array.from({ length: tramo.dias }, (_, offset) => ({
+                        ...tramo, inicio: tramo.inicio + offset, dias: 1,
+                      })))
+                      : tramos).map(({ estado, inicio, dias, color }) => {
                       const detalle = `${nombre} · ${ESTADOS[estado]} · ${fechas[inicio]}${dias > 1 ? ' a ' + fechas[inicio + dias - 1] : ''}`;
-                      return (
-                        <td key={inicio} colSpan={dias} title={detalle}
-                          className={`border-b border-r border-[#333944] px-0.5 py-1 text-center ${fechas[inicio] === hoy ? 'bg-[#30281f]' : 'bg-[#272c34]'}`}>
+                      const fecha = fechas[inicio];
+                      const movible = alMover && permisos.find((permiso) => permiso.escolta_id === id
+                        && permiso.fecha_inicio === fecha && ['pendiente', 'aprobado'].includes(permiso.estado));
+                      const contenido = (
+                        <>
                           {estado === 'libre' ? <span className="block truncate rounded-md px-1 py-1.5 font-bold text-[#141414]"
                             style={{ backgroundColor: COLORES[color % COLORES.length] }}
                             aria-label={detalle}>{dias > 1 ? `${dias} d · Libre` : 'L'}</span>
                             : <span aria-label={detalle} className={estado === 'activo' ? 'font-semibold text-emerald-300' : 'text-slate-500'}>{estado === 'activo' ? 'A' : estado === 'desconocido' ? '…' : '—'}</span>}
+                        </>
+                      );
+                      return (
+                        <td key={inicio} colSpan={dias} title={detalle}
+                          onDragOver={alMover ? (evento) => {
+                            if (evento.dataTransfer.types.includes(TIPO_ARRASTRE)) evento.preventDefault();
+                          } : undefined}
+                          onDrop={alMover ? (evento) => {
+                            const permisoId = evento.dataTransfer.getData(TIPO_ARRASTRE);
+                            if (!permisoId) return;
+                            evento.preventDefault();
+                            alMover(permisoId, id, fecha);
+                          } : undefined}
+                          className={`border-b border-r border-[#333944] px-0.5 py-1 text-center ${fecha === hoy ? 'bg-[#30281f]' : 'bg-[#272c34]'}`}>
+                          {alElegir ? (
+                            <button type="button" aria-label={detalle} draggable={Boolean(movible)}
+                              onDragStart={movible ? (evento) => evento.dataTransfer.setData(TIPO_ARRASTRE, movible.id) : undefined}
+                              onClick={() => alElegir(id, fecha)}
+                              className="block min-h-8 w-full rounded-md hover:bg-slate-700">
+                              {contenido}
+                            </button>
+                          ) : contenido}
                         </td>
                       );
                     })}

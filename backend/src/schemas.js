@@ -239,6 +239,13 @@ export const esquemaPermisoActualizar = z
   })
   .refine(rangoFechasValido, MENSAJE_RANGO);
 
+export const esquemaFechasPermiso = z.object({
+  fecha_inicio: fecha,
+  fecha_fin: fecha,
+  fecha_inicio_anterior: fecha,
+  fecha_fin_anterior: fecha,
+}).refine(rangoFechasValido, MENSAJE_RANGO);
+
 /** El escolta solicita permisos únicamente para sí mismo. */
 export const esquemaPermisoEscoltaCrear = z
   .object({

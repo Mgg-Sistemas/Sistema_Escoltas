@@ -23,9 +23,10 @@ import {
   Textarea,
   useToast,
 } from '../components/ui.jsx';
-import { api } from '../lib/api.js';
+import { api, apiFetch } from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { crear, formatearFecha, listar, nombreCompleto, TABLAS } from '../lib/data.js';
+import { fechaRotacion } from '../lib/rotacion.js';
 import { estadoLabel, estadoTone, OPCIONES_ESTADO_PERMISO } from '../lib/constants.js';
 
 const FORM_VACIO = {
@@ -51,6 +52,7 @@ export default function Permisos({ alCambiarReporte, rotacion }) {
   const [cargando, setCargando] = useState(true);
   const [busqueda, setBusqueda] = useState('');
   const [filtroEstado, setFiltroEstado] = useState('todos');
+  const [permisoCalendario, setPermisoCalendario] = useState(null);
   const [modalSolicitud, setModalSolicitud] = useState(false);
   const [formulario, setFormulario] = useState(FORM_VACIO);
   const [errores, setErrores] = useState({});
@@ -109,14 +111,14 @@ export default function Permisos({ alCambiarReporte, rotacion }) {
     });
   }, [permisos, mapas, busqueda, filtroEstado]);
 
-  const abrirSolicitud = () => {
+  const abrirSolicitud = ({ escoltaId, fecha } = {}) => {
     const propio = escoltas.find((escolta) => escolta.user_id === user?.id);
     if (role === 'escolta' && !propio) {
       if (solicitarPermiso.abierta) solicitarPermiso.cerrar();
       toast.warning('No encontramos tu ficha de escolta', 'Pide al administrador que relacione tu usuario con tu ficha.');
       return;
     }
-    setFormulario({ ...FORM_VACIO, escolta_id: role === 'escolta' ? propio.id : '' });
+    setFormulario({ ...FORM_VACIO, escolta_id: role === 'escolta' ? propio.id : escoltaId || '', fecha_inicio: fecha || '' });
     setErrores({});
     setModalSolicitud(true);
   };
@@ -127,8 +129,43 @@ export default function Permisos({ alCambiarReporte, rotacion }) {
     setModalSolicitud(false);
     if (solicitarPermiso.abierta) solicitarPermiso.cerrar();
   };
+  const seleccionarDia = (escoltaId, fecha) => {
+    const existente = permisos.find((permiso) => permiso.escolta_id === escoltaId
+      && ['pendiente', 'aprobado'].includes(permiso.estado)
+      && permiso.fecha_inicio <= fecha && (permiso.fecha_fin || permiso.fecha_inicio) >= fecha);
+    if (proximosDescansos.abierta) proximosDescansos.cerrar();
+    if (existente) setPermisoCalendario({ permiso: existente, inicio: existente.fecha_inicio, fin: existente.fecha_fin || '' });
+    else abrirSolicitud({ escoltaId, fecha });
+  };
+  const moverPermiso = (id, escoltaId, fecha) => {
+    const permiso = permisos.find((fila) => String(fila.id) === id && fila.escolta_id === escoltaId
+      && ['pendiente', 'aprobado'].includes(fila.estado));
+    if (!puedeRevisar || !permiso || permiso.fecha_inicio === fecha) return;
+    const duracion = permiso.fecha_fin ? (Date.parse(permiso.fecha_fin) - Date.parse(permiso.fecha_inicio)) / 86_400_000 : 0;
+    if (proximosDescansos.abierta) proximosDescansos.cerrar();
+    setPermisoCalendario({ permiso, inicio: fecha, fin: permiso.fecha_fin ? fechaRotacion(fecha, duracion) : '' });
+  };
+  const guardarFechas = async () => {
+    if (!puedeRevisar || !permisoCalendario?.inicio || guardando) return;
+    const { permiso, inicio, fin } = permisoCalendario;
+    setGuardando(true);
+    try {
+      await apiFetch(`/permisos/${permiso.id}/fechas`, {
+        method: 'PATCH', body: { fecha_inicio: inicio, fecha_fin: fin || inicio, fecha_inicio_anterior: permiso.fecha_inicio,
+          fecha_fin_anterior: permiso.fecha_fin || null },
+      });
+      setPermisoCalendario(null);
+      await cargar();
+      toast.success('Fechas actualizadas');
+    } catch (error) {
+      toast.error('No se pudieron cambiar las fechas', error.message);
+    } finally {
+      setGuardando(false);
+    }
+  };
   const calendario = (!cargando || escoltas.length > 0)
-    ? <CalendarioDescansos escoltas={escoltas} permisos={permisos} rotacion={rotacion} />
+    ? <CalendarioDescansos escoltas={escoltas} permisos={permisos} rotacion={rotacion}
+      alElegir={puedeSolicitar ? seleccionarDia : undefined} alMover={puedeRevisar ? moverPermiso : undefined} />
     : null;
 
   const cambiar = (campo, valor) => setFormulario((actual) => ({ ...actual, [campo]: valor }));
@@ -152,7 +189,7 @@ export default function Permisos({ alCambiarReporte, rotacion }) {
       escolta_id: formulario.escolta_id,
       tipo_id: formulario.tipo_id,
       fecha_inicio: formulario.fecha_inicio,
-      fecha_fin: formulario.fecha_fin || null,
+      fecha_fin: formulario.fecha_fin || formulario.fecha_inicio,
       motivo: formulario.motivo.trim(),
       estado: 'pendiente',
       solicitado_por: user?.id ?? null,
@@ -367,6 +404,23 @@ export default function Permisos({ alCambiarReporte, rotacion }) {
           )}
         </Card>
       </div>
+
+      <Modal open={Boolean(permisoCalendario)} title={puedeRevisar ? 'Cambiar fechas del permiso' : 'Detalle del permiso'}
+        onClose={() => { if (!guardando) setPermisoCalendario(null); }}
+        footer={puedeRevisar && permisoCalendario && (
+          <Button onClick={guardarFechas} loading={guardando}
+            disabled={!permisoCalendario.inicio || Boolean(permisoCalendario.fin && permisoCalendario.fin < permisoCalendario.inicio)}>Guardar fechas</Button>
+        )}>
+        {permisoCalendario && (
+          <div className="space-y-3">
+            <p>{nombreTipo(mapas.tipos[permisoCalendario.permiso.tipo_id])} · {estadoLabel(permisoCalendario.permiso.estado)}</p>
+            <Input label="Fecha de inicio" type="date" required value={permisoCalendario.inicio} disabled={guardando || !puedeRevisar}
+              onChange={(e) => setPermisoCalendario((prev) => ({ ...prev, inicio: e.target.value }))} />
+            <Input label="Fecha de fin" type="date" value={permisoCalendario.fin} min={permisoCalendario.inicio} disabled={guardando || !puedeRevisar}
+              onChange={(e) => setPermisoCalendario((prev) => ({ ...prev, fin: e.target.value }))} />
+          </div>
+        )}
+      </Modal>
 
       <Modal
         open={modalSolicitud}

@@ -121,9 +121,9 @@ export function sugerirPeriodoQuincenal(periodosExistentes = []) {
     const nombre = `PRIMERA MITAD DEL MES DE ${mesNombre} DEL 01 AL 15`;
     return { nombre, fecha_inicio, fecha_fin };
   } else {
-    const fecha_inicio = `${anio}-${mesStr}-15`;
+    const fecha_inicio = `${anio}-${mesStr}-16`;
     const fecha_fin = `${anio}-${mesStr}-${ultimoDia}`;
-    const nombre = `SEGUNDA MITAD DEL MES DE ${mesNombre} DEL 15 AL ${ultimoDia}`;
+    const nombre = `SEGUNDA MITAD DEL MES DE ${mesNombre} DEL 16 AL ${ultimoDia}`;
     return { nombre, fecha_inicio, fecha_fin };
   }
 }

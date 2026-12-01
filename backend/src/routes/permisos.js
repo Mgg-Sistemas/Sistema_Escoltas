@@ -3,10 +3,11 @@ import { supabase } from '../lib/supabase.js';
 import { requireRole } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler, ok } from '../lib/http.js';
-import { mapSupabaseError, noEncontrado } from '../lib/errors.js';
+import { ApiError, mapSupabaseError, noEncontrado } from '../lib/errors.js';
 import { audit } from '../lib/audit.js';
 import {
   esquemaId,
+  esquemaFechasPermiso,
   esquemaPermisoCrear,
   esquemaPermisoActualizar,
   esquemaPermisoEscoltaCrear,
@@ -22,6 +23,35 @@ function scopePermisos(consulta, req) {
 }
 
 function rutasExtra(router) {
+  router.patch(
+    '/:id/fechas',
+    requireRole('admin', 'supervisor'),
+    validate(esquemaId, 'params'),
+    validate(esquemaFechasPermiso),
+    asyncHandler(async (req, res) => {
+      const { id } = req.params;
+      const { fecha_inicio, fecha_fin, fecha_inicio_anterior, fecha_fin_anterior } = req.body;
+      const { data: anterior, error: lectura } = await supabase.from('permisos')
+        .select('id,escolta_id,estado,fecha_inicio,fecha_fin').eq('id', id).single();
+      if (lectura) throw mapSupabaseError(lectura, 'No fue posible consultar el permiso.');
+      if (!['aprobado', 'pendiente'].includes(anterior.estado) || anterior.fecha_inicio !== fecha_inicio_anterior
+        || anterior.fecha_fin !== fecha_fin_anterior) throw new ApiError(409, 'El permiso cambió. Vuelve a abrir el calendario.');
+      const { data: cruces, error: consulta } = await supabase.from('permisos').select('id')
+        .eq('escolta_id', anterior.escolta_id).neq('id', id).in('estado', ['aprobado', 'pendiente'])
+        .lte('fecha_inicio', fecha_fin).gte('fecha_fin', fecha_inicio).limit(1);
+      if (consulta) throw mapSupabaseError(consulta, 'No fue posible validar las fechas.');
+      if (cruces.length) throw new ApiError(409, 'Las fechas se solapan con otro permiso de este escolta.');
+      const { data, error } = await supabase.from('permisos').update({ fecha_inicio, fecha_fin })
+        .eq('id', id).eq('estado', anterior.estado).eq('fecha_inicio', fecha_inicio_anterior)
+        .eq('fecha_fin', fecha_fin_anterior).select('*').maybeSingle();
+      if (error) throw mapSupabaseError(error, 'No fue posible cambiar las fechas.');
+      if (!data) throw new ApiError(409, 'El permiso cambió. Vuelve a abrir el calendario.');
+      await audit({ tabla: 'permisos', operacion: 'UPDATE', registro_id: id, usuario_id: req.user.id,
+        cambios: { anterior: { fecha_inicio: fecha_inicio_anterior, fecha_fin: fecha_fin_anterior }, nuevo: { fecha_inicio, fecha_fin } } });
+      return ok(res, data);
+    })
+  );
+
   router.patch(
     '/:id/revision',
     requireRole('admin', 'supervisor'),
