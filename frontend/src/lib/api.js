@@ -136,6 +136,17 @@ export const api = {
   restablecerFabrica: (modulo = 'todos', confirmacion = '') =>
     apiFetch('/ajustes/restablecer-fabrica', { method: 'POST', body: { modulo, confirmacion } }),
   obtenerTasas: () => apiFetch('/tasas'),
+  listarHistorialTasas: (params = {}) => {
+    const qs = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== ''),
+    ).toString();
+    return apiFetch(`/tasas/historial${qs ? `?${qs}` : ''}`);
+  },
+  guardarTasaManual: ({ fecha, moneda, tasa }) =>
+    apiFetch('/tasas/manual', { method: 'POST', body: { fecha, moneda, tasa } }),
+  eliminarTasaManual: ({ fecha, moneda }) =>
+    apiFetch('/tasas/manual', { method: 'DELETE', body: { fecha, moneda } }),
+  refrescarTasas: () => apiFetch('/tasas/refrescar', { method: 'POST' }),
   cambiarClave: (clave, confirmacion) =>
     apiFetch('/auth/cambiar-clave', { method: 'POST', body: { clave, confirmacion } }),
 

@@ -1,5 +1,6 @@
 import ReporteModulo from "../components/ReporteModulo.jsx";
 import BotonRestablecerModulo from "../components/BotonRestablecerModulo.jsx";
+import HistorialTasasModal from "../components/HistorialTasasModal.jsx";
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -41,6 +42,7 @@ export default function Ajustes() {
     localStorage.getItem('escoltas_tema_paleta') || 'grafito'
   );
   const [modalFabrica, setModalFabrica] = useState(false);
+  const [modalTasas, setModalTasas] = useState(false);
   const [textoConfirmacion, setTextoConfirmacion] = useState('');
   const [restableciendo, setRestableciendo] = useState(false);
 
@@ -229,15 +231,33 @@ export default function Ajustes() {
             </div>
           </Card>
 
-          {/* Tasas del Mercado en Vivo: BCV, Euro, PMP Binance */}
+          {/* Tasas del Mercado en Vivo: BCV, Euro, PMP Binance (clic -> Historial, Edición y Calendario SUDEBAN) */}
           {tasasEnVivo && (
-            <div className="rounded-xl border border-slate-700/60 bg-slate-900/40 p-4 space-y-3">
-              <div className="flex items-center justify-between">
+            <div
+              onClick={() => setModalTasas('tasas')}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setModalTasas('tasas'); }}
+              className="rounded-xl border border-slate-700/60 hover:border-[#ff8a00]/70 bg-slate-900/40 p-4 space-y-3 transition cursor-pointer"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-bold text-slate-200 text-xs flex items-center gap-2">
-                  <span className="h-2 w-2 rounded-full bg-[#29c081] animate-pulse" />
+                  <span className={`h-2 w-2 rounded-full ${tasasEnVivo.esBancario ? 'bg-amber-400' : 'bg-[#29c081]'} animate-pulse`} />
                   Tasas del Mercado Oficial y P2P en Tiempo Real
+                  {tasasEnVivo.fuente === 'manual' && (
+                    <span className="rounded bg-amber-500/20 border border-amber-500/40 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
+                      Manual
+                    </span>
+                  )}
+                  {tasasEnVivo.esBancario && (
+                    <span className="rounded bg-amber-500/20 border border-amber-500/50 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
+                      🏛 Bancario ({tasasEnVivo.motivoBancario || 'SUDEBAN'})
+                    </span>
+                  )}
                 </span>
-                <span className="text-[10px] text-slate-500 font-mono">Actualización automática</span>
+                <span className="text-[11px] font-bold text-[#ff8a00] hover:underline">
+                  Ver historial / Calendario SUDEBAN →
+                </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
@@ -380,6 +400,14 @@ export default function Ajustes() {
           )}
         </div>
       </div>
+
+      <HistorialTasasModal
+        open={Boolean(modalTasas)}
+        pestanaInicial={modalTasas || 'tasas'}
+        tasasActivas={tasasEnVivo}
+        onTasasActualizadas={setTasasEnVivo}
+        onClose={() => setModalTasas(false)}
+      />
 
       {/* Modal de Confirmación Estricta de Restablecimiento de Fábrica */}
       {role === 'admin' && (

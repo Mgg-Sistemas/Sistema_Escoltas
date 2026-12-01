@@ -27,6 +27,8 @@ import { useRealtime } from '../context/RealtimeContext.jsx';
 import { Badge, Button } from './ui.jsx';
 import { iniciales } from '../lib/data.js';
 import { api, apiFetch } from '../lib/api.js';
+import { hoyVE, infoDiaBancario } from '../lib/calendarioBancario.js';
+import HistorialTasasModal from './HistorialTasasModal.jsx';
 import VistaTelefono from './VistaTelefono.jsx';
 import { resolverVistasTelefono } from '../lib/vistasTelefono.js';
 
@@ -122,7 +124,12 @@ export default function Layout() {
   const [menuPlegado, setMenuPlegado] = useState(false);
   const [cerrandoSesion, setCerrandoSesion] = useState(false);
   const [tasas, setTasas] = useState(null);
+  const [modalTasasAbierto, setModalTasasAbierto] = useState(false);
   const [vistaMovilAbierta, setVistaMovilAbierta] = useState(false);
+
+  const infoSudebanHoy = useMemo(() => infoDiaBancario(hoyVE()), []);
+  const esBancarioHoy = tasas?.esBancario ?? infoSudebanHoy.esBancario;
+  const motivoBancarioHoy = tasas?.motivoBancario ?? infoSudebanHoy.motivo;
 
   useEffect(() => {
     let activo = true;
@@ -286,26 +293,44 @@ export default function Layout() {
             </div>
           </div>
 
-          {/* Ticker de Tasas Oficiales BCV, Euro y PMP Binance en Vivo */}
-          <div className="hidden lg:flex items-center gap-2 rounded-xl bg-[#1c1f24] border border-[#333944] px-3 py-1 shadow-inner ml-2">
-            <span className="h-2 w-2 rounded-full bg-[#29c081] animate-pulse" />
-            <div className="flex items-center gap-3 font-mono text-[11px]">
+          {/* Ticker de Tasas Oficiales BCV, Euro y PMP Binance en Vivo (clic -> Historial, Edición y Calendario SUDEBAN) */}
+          <button
+            type="button"
+            onClick={() => setModalTasasAbierto('tasas')}
+            title={`Clic para ver historial de tasas, editar manualmente o ver el calendario bancario SUDEBAN${esBancarioHoy ? ` · HOY ES DÍA BANCARIO (${motivoBancarioHoy || 'No hábil'})` : ''}`}
+            className="hidden md:flex items-center gap-2 rounded-xl bg-[#1c1f24] border border-[#333944] hover:border-[#ff8a00] hover:bg-[#242831] px-3 py-1.5 shadow-inner ml-2 transition cursor-pointer"
+          >
+            <span className={`h-2 w-2 rounded-full shrink-0 ${esBancarioHoy ? 'bg-amber-400' : 'bg-[#29c081]'} animate-pulse`} />
+            <div className="flex items-center gap-2.5 font-mono text-[11px]">
               <span title="Dólar Oficial Banco Central de Venezuela">
                 <span className="text-slate-400 font-sans font-semibold mr-1">BCV:</span>
                 <strong className="text-slate-100">Bs. {tasas ? Number(tasas.bcv_usd).toFixed(2) : '924.35'}</strong>
               </span>
               <span className="text-[#333944]">|</span>
-              <span title="Euro Oficial Banco Central de Venezuela">
+              <span className="hidden xl:inline" title="Euro Oficial Banco Central de Venezuela">
                 <span className="text-slate-400 font-sans font-semibold mr-1">EUR:</span>
                 <strong className="text-oro">Bs. {tasas ? Number(tasas.bcv_eur).toFixed(2) : '1,011.73'}</strong>
               </span>
-              <span className="text-[#333944]">|</span>
+              <span className="hidden xl:inline text-[#333944]">|</span>
               <span title="Promedio Ponderado Binance P2P USDT/VES">
                 <span className="text-slate-400 font-sans font-semibold mr-1">Binance:</span>
                 <strong className="text-amber-400">Bs. {tasas ? Number(tasas.pmp_binance).toFixed(2) : '1,094.00'}</strong>
               </span>
+              {tasas?.fuente === 'manual' && (
+                <span className="rounded bg-amber-500/20 border border-amber-500/40 px-1.5 py-0.5 font-sans text-[10px] font-bold text-amber-300">
+                  Manual
+                </span>
+              )}
+              {esBancarioHoy && (
+                <span
+                  className="rounded bg-amber-500/20 border border-amber-500/50 px-1.5 py-0.5 font-sans text-[10px] font-bold text-amber-300"
+                  title={`Día Bancario SUDEBAN (${motivoBancarioHoy || 'No hábil'}): fecha valor BCV ${tasas?.diaEfectivoNombre || infoSudebanHoy.diaEfectivoNombre} ${tasas?.fecha_valor || infoSudebanHoy.fechaEfectivaBcv}`}
+                >
+                  🏛 Bancario
+                </span>
+              )}
             </div>
-          </div>
+          </button>
 
           <div className="ml-auto flex items-center gap-2 sm:gap-3">
             <span
@@ -527,6 +552,14 @@ export default function Layout() {
           Más
         </button>
       </nav>
+
+      <HistorialTasasModal
+        open={Boolean(modalTasasAbierto)}
+        pestanaInicial={modalTasasAbierto || 'tasas'}
+        tasasActivas={tasas}
+        onTasasActualizadas={setTasas}
+        onClose={() => setModalTasasAbierto(false)}
+      />
 
       {/* Modal Interactivo de Vista Teléfono (Mockup Smartphone) */}
       {vistaMovilAbierta && (
