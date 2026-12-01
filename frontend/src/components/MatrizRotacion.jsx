@@ -177,6 +177,7 @@ export default function MatrizRotacion({ acciones, alGuardar }) {
 
 function EditorRotacion({ alGuardar, onCerrar }) {
   const toast = useToast();
+  const [vistaEditor, setVistaEditor] = useState('configuracion');
   const [plan, setPlan] = useState(planInicial);
   const [registro, setRegistro] = useState(null);
   const [guardada, setGuardada] = useState(() => leerRotacion(null));
@@ -407,6 +408,18 @@ function EditorRotacion({ alGuardar, onCerrar }) {
 
   return (
     <fieldset disabled={estado === 'guardando'} className="min-w-0 space-y-5">
+      <nav aria-label="Vistas de la Matriz de Rotación"
+        className="sticky top-0 z-10 flex flex-wrap gap-2 rounded-xl border border-slate-800 bg-[#14171c] p-1.5">
+        {[
+          ['configuracion', 'Configuración'],
+          ['cobertura', 'Cobertura diaria'],
+        ].map(([id, titulo]) => (
+          <Button key={id} size="sm" variant={vistaEditor === id ? 'primary' : 'ghost'}
+            aria-pressed={vistaEditor === id} onClick={() => setVistaEditor(id)}>{titulo}</Button>
+        ))}
+      </nav>
+
+      {vistaEditor === 'configuracion' && <>
         {/* Barra superior de acciones */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
           <div className="flex flex-wrap items-center gap-2">
@@ -775,14 +788,25 @@ function EditorRotacion({ alGuardar, onCerrar }) {
           })}
         </div>
 
-        {/* Matriz de cobertura diaria */}
-        {permisosDelRango?.error && (
-          <Button variant="outline" onClick={() => {
-            setConsultaPermisos(null);
-            setReintentoPermisos((valor) => valor + 1);
-          }}>Reintentar permisos</Button>
-        )}
-        {permisosListos && dias.length > 0 && grupos.length > 0 && (
+      </>}
+
+      {permisosDelRango?.error && (
+        <Button variant="outline" onClick={() => {
+          setConsultaPermisos(null);
+          setReintentoPermisos((valor) => valor + 1);
+        }}>Reintentar permisos</Button>
+      )}
+
+      {vistaEditor === 'cobertura' && (
+        <section className="space-y-3" aria-label="Cobertura diaria">
+          <h3 className="text-base font-bold">Cobertura diaria</h3>
+          {!permisosListos || !dias.length || !grupos.length ? (
+            <p role="status" className="text-sm">{permisosDelRango?.error
+              ? 'No se pudieron consultar los permisos del ciclo.'
+              : !dias.length || !grupos.length
+                ? 'Configura un ciclo válido con al menos un grupo.'
+                : 'Consultando permisos del ciclo…'}</p>
+          ) : (
           <div className="scrollbar-thin overflow-x-auto overscroll-x-contain rounded-2xl border border-slate-800 bg-[#12151c]" tabIndex={0} aria-label="Matriz de cobertura diaria">
             <table className="w-full text-center text-xs">
               <thead className="bg-[#161a23] text-slate-300 uppercase">
@@ -819,7 +843,9 @@ function EditorRotacion({ alGuardar, onCerrar }) {
               </tbody>
             </table>
           </div>
-        )}
+          )}
+        </section>
+      )}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-4">
           <Button variant="outline" leftIcon={ArrowLeft} onClick={onCerrar}>
             Volver atrás
