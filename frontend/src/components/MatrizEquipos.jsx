@@ -4,13 +4,22 @@ import {
   GripVertical,
   IdCard,
   Pencil,
+  Search,
   Shield,
   UsersRound,
+  X,
 } from 'lucide-react';
 import { Badge } from './ui.jsx';
 import { useFotoPersonal } from '../lib/fotosPersonal.js';
 import { nombreCompleto } from '../lib/data.js';
 import { estadoLabel, estadoTone } from '../lib/constants.js';
+
+function normalizar(texto) {
+  return String(texto || '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase();
+}
 
 function MiniAvatar({ ficha }) {
   const foto = useFotoPersonal(ficha.foto_url);
@@ -53,8 +62,21 @@ export default function MatrizEquipos({
 }) {
   const [arrastrandoId, setArrastrandoId] = useState(null);
   const [destinoHover, setDestinoHover] = useState(null);
+  const [busquedaPorGrupo, setBusquedaPorGrupo] = useState({});
+  const [filtroGrupo, setFiltroGrupo] = useState('');
 
   const equipos = grupos.filter((g) => g.id !== 'todos');
+  const filtroGrupoNorm = normalizar(filtroGrupo.trim());
+  const equiposVisibles = filtroGrupoNorm
+    ? equipos.filter((g) => {
+        const dest = nombreDestinoEquipo?.(g) || '';
+        return normalizar(g.label).includes(filtroGrupoNorm) || normalizar(dest).includes(filtroGrupoNorm);
+      })
+    : equipos;
+
+  const cambiarBusquedaGrupo = (grupoId, valor) => {
+    setBusquedaPorGrupo((prev) => ({ ...prev, [grupoId]: valor }));
+  };
 
   const iniciarArrastre = (e, ficha) => {
     if (!puedeEditar) return;
@@ -79,7 +101,7 @@ export default function MatrizEquipos({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#ff8a00]/25 bg-[#ff8a00]/5 px-4 py-2.5 text-xs text-slate-300">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-[#ff8a00]/25 bg-[#ff8a00]/5 px-4 py-2.5 text-xs text-slate-300">
         <div className="flex items-center gap-2">
           <ArrowRightLeft className="h-4 w-4 text-[#ff8a00] shrink-0" />
           <span>
@@ -88,15 +110,51 @@ export default function MatrizEquipos({
               : 'Vista matricial de distribución de personal por grupo.'}
           </span>
         </div>
-        <span className="font-mono text-[11px] text-slate-400">
-          {equipos.length} grupos · {personal.length} integrantes visibles
-        </span>
+        <div className="flex items-center gap-2.5 shrink-0">
+          <div className="relative w-full sm:w-52">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+            <input
+              type="text"
+              value={filtroGrupo}
+              onChange={(e) => setFiltroGrupo(e.target.value.toLocaleUpperCase('es'))}
+              placeholder="Filtrar grupos…"
+              className="w-full rounded-lg border border-slate-700 bg-slate-900/90 pl-8 pr-7 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#ff8a00] focus:outline-none"
+            />
+            {filtroGrupo && (
+              <button
+                type="button"
+                onClick={() => setFiltroGrupo('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                aria-label="Limpiar filtro de grupos"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+          <span className="font-mono text-[11px] text-slate-400 whitespace-nowrap">
+            {equiposVisibles.length}/{equipos.length} grupos
+          </span>
+        </div>
       </div>
 
+      {equiposVisibles.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-800 bg-[#12151c] py-10 text-center text-slate-400">
+          <p className="text-sm font-semibold">No se encontraron grupos con “{filtroGrupo}”.</p>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 items-start">
-        {equipos.map((grupo) => {
+        {equiposVisibles.map((grupo) => {
           const Icono = grupo.icon || Shield;
-          const miembros = personal.filter((p) => (p.categoria || 'escolta') === grupo.id);
+          const todosDelGrupo = personal.filter((p) => (p.categoria || 'escolta') === grupo.id);
+          const qGrupo = busquedaPorGrupo[grupo.id] || '';
+          const qGrupoNorm = normalizar(qGrupo.trim());
+          const miembros = qGrupoNorm
+            ? todosDelGrupo.filter((p) =>
+                [p.nombres, p.apellidos, p.codigo, p.cedula, p.cargo, p.direccion, gradosPorId[p.grado_id]].some((v) =>
+                  normalizar(v).includes(qGrupoNorm),
+                ),
+              )
+            : todosDelGrupo;
           const esActivo = categoriaActiva === grupo.id;
           const esDestino = destinoHover === grupo.id;
           const destinoTexto = nombreDestinoEquipo?.(grupo);
@@ -162,7 +220,7 @@ export default function MatrizEquipos({
                         : 'bg-slate-800 text-slate-200 border border-slate-700'
                     }`}
                   >
-                    {miembros.length}
+                    {qGrupoNorm ? `${miembros.length}/${todosDelGrupo.length}` : todosDelGrupo.length}
                   </span>
                   {esAdmin && (
                     <button
@@ -172,6 +230,30 @@ export default function MatrizEquipos({
                       className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white transition"
                     >
                       <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Buscador interno de la columna */}
+              <div className="px-2.5 pt-2.5">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+                  <input
+                    type="text"
+                    value={qGrupo}
+                    onChange={(e) => cambiarBusquedaGrupo(grupo.id, e.target.value.toLocaleUpperCase('es'))}
+                    placeholder={`Buscar en ${grupo.label}…`}
+                    className="w-full rounded-lg border border-slate-800 bg-[#0d1016] pl-8 pr-7 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#ff8a00] focus:outline-none"
+                  />
+                  {qGrupo && (
+                    <button
+                      type="button"
+                      onClick={() => cambiarBusquedaGrupo(grupo.id, '')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                      aria-label={`Limpiar búsqueda en ${grupo.label}`}
+                    >
+                      <X className="h-3.5 w-3.5" />
                     </button>
                   )}
                 </div>
@@ -194,8 +276,10 @@ export default function MatrizEquipos({
                     }`}
                   >
                     <UsersRound className="h-6 w-6 mb-1.5 opacity-50" />
-                    <p className="text-xs font-semibold">Sin integrantes</p>
-                    {puedeEditar && (
+                    <p className="text-xs font-semibold">
+                      {qGrupoNorm ? 'Sin coincidencias' : 'Sin integrantes'}
+                    </p>
+                    {!qGrupoNorm && puedeEditar && (
                       <p className="text-[11px] mt-0.5 opacity-80">Arrastra un escolta aquí</p>
                     )}
                   </div>
@@ -301,6 +385,7 @@ export default function MatrizEquipos({
           );
         })}
       </div>
+      )}
     </div>
   );
 }

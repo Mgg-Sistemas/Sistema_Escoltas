@@ -355,13 +355,14 @@ export default function Escoltas() {
 
   // Filtrado
   const filtradosMatriz = useMemo(() => {
-    const texto = busqueda.trim().toLowerCase();
+    const normalizar = (v) => String(v || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    const texto = normalizar(busqueda.trim());
     return personal.filter((p) => {
       const coincideEstado = filtroEstado === 'todos' || p.estado === filtroEstado;
       const coincideTexto =
         !texto ||
         [p.nombres, p.apellidos, p.codigo, p.cedula, p.telefono, p.cargo, p.area, p.direccion, gradosPorId[p.grado_id]].some((val) =>
-          String(val || '').toLowerCase().includes(texto),
+          normalizar(val).includes(texto),
         );
       return coincideEstado && coincideTexto;
     });
@@ -824,42 +825,12 @@ export default function Escoltas() {
           );
         })}
 
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          {/* Conmutador Listado / Matriz */}
-          <div className="inline-flex items-center rounded-xl border border-slate-700 bg-slate-900/90 p-0.5" role="group" aria-label="Modo de vista">
-            <button
-              type="button"
-              onClick={() => setVista('lista')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
-                vista === 'lista'
-                  ? 'bg-[#ff8a00] text-black shadow'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <List className="h-3.5 w-3.5" />
-              Listado
-            </button>
-            <button
-              type="button"
-              onClick={() => setVista('matriz')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
-                vista === 'matriz'
-                  ? 'bg-[#ff8a00] text-black shadow'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <LayoutGrid className="h-3.5 w-3.5" />
-              Matriz
-            </button>
-          </div>
-
-          {role === 'admin' && (
-            <Button size="sm" variant="outline" leftIcon={Pencil} onClick={() => {
-              const equipo = categorias.find(({ id }) => id === categoriaActiva && id !== 'todos') || categorias[1];
-              editarEquipo(equipo);
-            }}>Editar equipos</Button>
-          )}
-        </div>
+        {role === 'admin' && (
+          <Button size="sm" variant="outline" leftIcon={Pencil} onClick={() => {
+            const equipo = categorias.find(({ id }) => id === categoriaActiva && id !== 'todos') || categorias[1];
+            editarEquipo(equipo);
+          }}>Editar equipos</Button>
+        )}
       </div>
 
       {/* Tarjeta de Lista o Matriz de Equipos con Filtros */}
@@ -875,9 +846,32 @@ export default function Escoltas() {
             : `${filtrados.length} integrantes registrados en base de datos`
         }
         actions={
-          <HelpTip title="Gestión de Personal">
-            Selecciona una fila para abrir la ficha, emitir el carnet o imprimir el expediente.
-          </HelpTip>
+          <div className="inline-flex items-center rounded-xl border border-slate-700 bg-slate-900/90 p-0.5" role="group" aria-label="Modo de vista">
+            <button
+              type="button"
+              onClick={() => setVista('lista')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                vista === 'lista'
+                  ? 'bg-[#ff8a00] text-black shadow'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <List className="h-3.5 w-3.5" />
+              Listado
+            </button>
+            <button
+              type="button"
+              onClick={() => setVista('matriz')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                vista === 'matriz'
+                  ? 'bg-[#ff8a00] text-black shadow'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+              Matriz
+            </button>
+          </div>
         }
       >
         <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
