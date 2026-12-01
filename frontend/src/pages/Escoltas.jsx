@@ -579,12 +579,16 @@ export default function Escoltas() {
       if (editando) {
         await actualizar(TABLAS.escoltas, editando.id, valores);
         toast.success('Ficha actualizada');
+        cerrarFormulario();
       } else {
-        await crear(TABLAS.escoltas, valores);
+        const registrado = await crear(TABLAS.escoltas, valores);
+        const ficha = { ...formulario, ...registrado, foto_ci_url: fotoCiRef };
+        if (agregarPersonal.abierta) agregarPersonal.cerrar();
+        abrirEdicion(ficha);
+        setExpedienteDocumentos(ficha);
         toast.success('Personal registrado');
       }
 
-      cerrarFormulario();
       await cargar();
     } catch (error) {
       toast.error('Error al guardar en la base de datos', error.message);
@@ -1122,16 +1126,10 @@ export default function Escoltas() {
             {/* Componente de Carnet Digital Integrado (Frente y Reverso sin hueco central, QR Real) */}
             <CarnetPersonal escolta={perfilFicha} grado={perfilFicha.cargo} />
             {puedeEditar && (
-              <div className="flex flex-wrap gap-2">
-                <Button variant="outline" onClick={() => {
-                  setRenovacion({ ficha: perfilFicha, fecha: '' });
-                  setPerfilFicha(null);
-                }}>Renovar carnet</Button>
-                <Button variant="outline" onClick={() => {
-                  setExpedienteDocumentos(perfilFicha);
-                  setPerfilFicha(null);
-                }}>Documentos de identidad</Button>
-              </div>
+              <Button variant="outline" onClick={() => {
+                setRenovacion({ ficha: perfilFicha, fecha: '' });
+                setPerfilFicha(null);
+              }}>Renovar carnet</Button>
             )}
 
             {/* Datos detallados de expediente */}
@@ -1200,15 +1198,12 @@ export default function Escoltas() {
 
       {expedienteDocumentos && (
         <DocumentosIdentidad ficha={expedienteDocumentos} puedeCrearCategoria={role === 'admin'}
-          onClose={() => {
-            setPerfilFicha(expedienteDocumentos);
-            setExpedienteDocumentos(null);
-          }} />
+          onClose={() => setExpedienteDocumentos(null)} />
       )}
 
       {/* Modal Formulario Registro / Edición */}
       <Modal
-        open={modalAbierto}
+        open={modalAbierto && !expedienteDocumentos}
         onClose={() => { if (!guardando) cerrarFormulario(); }}
         onBack={agregarPersonal.abierta ? agregarPersonal.volver : undefined}
         backDisabled={guardando}
@@ -1227,6 +1222,11 @@ export default function Escoltas() {
         }
       >
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-700 p-3 sm:col-span-2">
+            {!editando && <p className="text-sm">Guarda al integrante para cargar sus documentos.</p>}
+            <Button variant="outline" size="sm" leftIcon={FileText} disabled={!editando || guardando}
+              onClick={() => setExpedienteDocumentos(editando)}>Documentos de identidad</Button>
+          </section>
           {/* Selector de Categoría Principal */}
           <div className="sm:col-span-2 rounded-xl border border-[#ff8a00]/30 bg-[#ff8a00]/10 p-3">
             <label className="block text-xs font-bold text-[#ff8a00] uppercase mb-1.5">
