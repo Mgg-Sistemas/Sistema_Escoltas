@@ -167,7 +167,7 @@ function normalizarEntrada(evento, transformar, maxLength) {
   }
 }
 
-export function Input({ label, help, error, required, className = '', containerClassName = '', id, type = 'text', alElegirFecha, autoComplete, conservarFormato = false, formato, maxLength, max, min, inputMode, pattern, onChange, ...props }) {
+export function Input({ label, help, error, required, className = '', containerClassName = '', id, type = 'text', alElegirFecha, mostrarAyer = true, autoComplete, conservarFormato = false, formato, maxLength, max, min, inputMode, pattern, onChange, ...props }) {
   const usarMayusculas = !conservarFormato && ['text', 'search'].includes(type)
     && !autoComplete?.split(' ').some((token) => ['current-password', 'new-password', 'email'].includes(token));
   const limite = maxLength ?? (formato === 'nombre' ? 120 : formato === 'cedula' ? 9
@@ -197,7 +197,7 @@ export function Input({ label, help, error, required, className = '', containerC
         className={`${campoBase} ${error ? 'border-rose-500' : ''} ${className}`} aria-invalid={Boolean(error)} {...props} />
       {hoy && (
         <div className="mt-2 flex flex-wrap gap-2">
-          {[['Hoy', hoy], ['Ayer', ayer]].map(([titulo, fecha]) => (
+          {[['Hoy', hoy], ...(mostrarAyer ? [['Ayer', ayer]] : [])].map(([titulo, fecha]) => (
             <button key={titulo} type="button" aria-pressed={props.value === fecha}
               disabled={props.disabled || props.readOnly || Boolean(min && fecha < min || max && fecha > max)}
               onClick={() => alElegirFecha(fecha)}
