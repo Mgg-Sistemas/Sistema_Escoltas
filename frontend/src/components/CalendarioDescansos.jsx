@@ -58,9 +58,22 @@ export default function CalendarioDescansos({ escoltas, permisos, rotacion, alEl
   useRealtimeRecarga(cargarTurnos, { tablas: ['asignaciones'] });
 
   const listado = consulta?.prefijo === prefijo ? consulta : null;
+  const permisosPorEscolta = new Map();
+  for (const permiso of permisos) {
+    if (!['pendiente', 'aprobado'].includes(permiso.estado)) continue;
+    const anteriores = permisosPorEscolta.get(permiso.escolta_id) || [];
+    anteriores.push(permiso);
+    permisosPorEscolta.set(permiso.escolta_id, anteriores);
+  }
+  const asignacionesPorEscolta = new Map();
+  for (const asignacion of listado?.filas || []) {
+    const anteriores = asignacionesPorEscolta.get(asignacion.escolta_id) || [];
+    anteriores.push(asignacion);
+    asignacionesPorEscolta.set(asignacion.escolta_id, anteriores);
+  }
   const filas = escoltas.map((escolta) => {
-    const descansos = permisos.filter((p) => p.escolta_id === escolta.id && p.estado === 'aprobado');
-    const asignaciones = (listado?.filas || []).filter((a) => a.escolta_id === escolta.id);
+    const descansos = (permisosPorEscolta.get(escolta.id) || []).filter((p) => p.estado === 'aprobado');
+    const asignaciones = asignacionesPorEscolta.get(escolta.id) || [];
     const estados = fechas.map((fecha) => {
       const libre = descansoProgramado(escolta.estado === 'activo' ? rotacion : null, escolta.id, fecha);
       if (libre === true || descansos.some((p) => cubre(p, fecha))) return 'libre';
@@ -95,7 +108,7 @@ export default function CalendarioDescansos({ escoltas, permisos, rotacion, alEl
           <span className="text-emerald-300">A · Activo</span>
           <span className="text-slate-400">— · Sin programación</span>
         </p>
-        {alElegir && <p className="text-xs text-slate-400">Selecciona un día para solicitar un permiso o consultar uno existente.</p>}
+        {alElegir && <p className="text-xs text-slate-400">Selecciona un día para abrir un permiso. P indica un permiso pendiente.</p>}
         {!listado && escoltas.length > 0 && <p role="status">Cargando asignaciones…</p>}
         {listado?.error && <p role="status">No se pudieron cargar las asignaciones.</p>}
         {filasVisibles.length ? (
@@ -129,8 +142,12 @@ export default function CalendarioDescansos({ escoltas, permisos, rotacion, alEl
                       : tramos).map(({ estado, inicio, dias, color }) => {
                       const detalle = `${nombre} · ${ESTADOS[estado]} · ${fechas[inicio]}${dias > 1 ? ' a ' + fechas[inicio + dias - 1] : ''}`;
                       const fecha = fechas[inicio];
-                      const movible = alMover && permisos.find((permiso) => permiso.escolta_id === id
-                        && permiso.fecha_inicio === fecha && ['pendiente', 'aprobado'].includes(permiso.estado));
+                      const permisoDelDia = permisosPorEscolta.get(id)?.find((permiso) =>
+                        permiso.fecha_inicio <= fecha && (permiso.fecha_fin || permiso.fecha_inicio) >= fecha);
+                      const movible = alMover && permisoDelDia?.fecha_inicio === fecha;
+                      const etiqueta = permisoDelDia
+                        ? detalle + (permisoDelDia.estado === 'pendiente' ? ' · Permiso pendiente' : ' · Permiso aprobado')
+                        : detalle;
                       const contenido = (
                         <>
                           {estado === 'libre' ? <span className="block truncate rounded-md px-1 py-1.5 font-bold text-[#141414]"
@@ -140,7 +157,7 @@ export default function CalendarioDescansos({ escoltas, permisos, rotacion, alEl
                         </>
                       );
                       return (
-                        <td key={inicio} colSpan={dias} title={detalle}
+                        <td key={inicio} colSpan={dias} title={movible ? etiqueta + ' · Arrastra para mover' : etiqueta}
                           onDragOver={alMover ? (evento) => {
                             if (evento.dataTransfer.types.includes(TIPO_ARRASTRE)) evento.preventDefault();
                           } : undefined}
@@ -152,11 +169,13 @@ export default function CalendarioDescansos({ escoltas, permisos, rotacion, alEl
                           } : undefined}
                           className={`border-b border-r border-[#333944] px-0.5 py-1 text-center ${fecha === hoy ? 'bg-[#30281f]' : 'bg-[#272c34]'}`}>
                           {alElegir ? (
-                            <button type="button" aria-label={detalle} draggable={Boolean(movible)}
-                              onDragStart={movible ? (evento) => evento.dataTransfer.setData(TIPO_ARRASTRE, movible.id) : undefined}
+                            <button type="button" aria-label={etiqueta} draggable={Boolean(movible)}
+                              onDragStart={movible ? (evento) => evento.dataTransfer.setData(TIPO_ARRASTRE, permisoDelDia.id) : undefined}
                               onClick={() => alElegir(id, fecha)}
-                              className="block min-h-8 w-full rounded-md hover:bg-slate-700">
-                              {contenido}
+                              className={`block min-h-8 w-full rounded-md hover:bg-slate-700 ${movible ? 'cursor-grab ring-1 ring-inset ring-amber-400/50' : ''}`}>
+                              {permisoDelDia?.estado === 'pendiente'
+                                ? <span className="font-semibold text-amber-300">P</span>
+                                : contenido}
                             </button>
                           ) : contenido}
                         </td>

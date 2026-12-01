@@ -377,6 +377,10 @@ export default function Nomina({ pestanaActiva }) {
     if (formPeriodo.fecha_fin && formPeriodo.fecha_inicio && formPeriodo.fecha_fin < formPeriodo.fecha_inicio) {
       err.fecha_fin = 'El fin no puede ser anterior al inicio.';
     }
+    if (!err.fecha_inicio && !err.fecha_fin && periodos.some((periodo) =>
+      periodo.fecha_inicio <= formPeriodo.fecha_fin && periodo.fecha_fin >= formPeriodo.fecha_inicio)) {
+      err.fecha_inicio = 'El rango coincide con un período de nómina existente.';
+    }
     if (Object.keys(err).length) {
       setErrores(err);
       return;

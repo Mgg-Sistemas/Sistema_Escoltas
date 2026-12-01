@@ -46,7 +46,7 @@ function rutasExtra(router) {
         .eq('fecha_fin', fecha_fin_anterior).select('*').maybeSingle();
       if (error) throw mapSupabaseError(error, 'No fue posible cambiar las fechas.');
       if (!data) throw new ApiError(409, 'El permiso cambió. Vuelve a abrir el calendario.');
-      await audit({ tabla: 'permisos', operacion: 'UPDATE', registro_id: id, usuario_id: req.user.id,
+      await audit({ tabla: 'permisos', operacion: 'actualizar', registro_id: id, usuario_id: req.user.id,
         cambios: { anterior: { fecha_inicio: fecha_inicio_anterior, fecha_fin: fecha_fin_anterior }, nuevo: { fecha_inicio, fecha_fin } } });
       return ok(res, data);
     })
