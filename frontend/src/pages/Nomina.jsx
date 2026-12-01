@@ -42,7 +42,7 @@ import {
   METODOS_PAGO_COMPLETOS,
   MONEDAS_PAGO,
 } from '../lib/pagoMeta.js';
-import { mensajeHistorialPagosWhatsApp } from '../lib/whatsappPagos.js';
+import { mensajeHistorialPagosWhatsApp, normalizarTelefonoWhatsApp } from '../lib/whatsappPagos.js';
 import DataTable from '../components/DataTable.jsx';
 import SelectorPeriodoNomina from '../components/SelectorPeriodoNomina.jsx';
 import {
@@ -2006,7 +2006,7 @@ export default function Nomina({ pestanaActiva }) {
                 leftIcon={MessageCircle}
                 disabled={!mensajeWs.texto.trim()}
                 onClick={() => {
-                  const tel = String(mensajeWs.telefono || '').replace(/\D/g, '');
+                  const tel = normalizarTelefonoWhatsApp(mensajeWs.telefono);
                   const base = tel ? `https://wa.me/${tel}?text=` : 'https://wa.me/?text=';
                   window.open(base + encodeURIComponent(mensajeWs.texto.trim()), '_blank', 'noopener,noreferrer');
                 }}
