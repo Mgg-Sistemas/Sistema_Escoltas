@@ -40,6 +40,7 @@ const router = Router();
 const PREFIJO_CATEGORIA = 'personal.categoria.';
 const CATEGORIAS_RESERVADAS = new Set([
   'todos', 'todos-los-equipos', 'escolta', 'escolta-vip', 'seguridad', 'seguridad-y-vigilancia', 'chofer', 'choferes-de-seguridad',
+  'lancero', 'kaibil', 'pachacute',
 ]);
 
 function leerCategoria(valor) {
@@ -71,9 +72,9 @@ router.get('/categorias', asyncHandler(async (req, res) => {
 }));
 
 const CATEGORIAS_BASE = new Map([
-  ['escolta', 'Escoltas VIP / Custodia'],
-  ['seguridad', 'Seguridad y Vigilancia'],
-  ['chofer', 'Choferes de Seguridad'],
+  ['escolta', 'LANCERO'],
+  ['seguridad', 'KAIBIL'],
+  ['chofer', 'PACHACUTE'],
 ]);
 
 function idCategoria(nombre) {

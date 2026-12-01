@@ -55,9 +55,9 @@ import { estadoLabel, estadoTone, OPCIONES_ESTADO_ESCOLTA } from '../lib/constan
 // Categorías oficiales dentro de Personal de Seguridad
 export const CATEGORIAS_PERSONAL = [
   { id: 'todos', label: 'Todos los Equipos', icon: UsersRound, countKey: 'todos' },
-  { id: 'escolta', label: 'Escoltas VIP / Custodia', icon: Shield, countKey: 'escolta' },
-  { id: 'seguridad', label: 'Seguridad y Vigilancia', icon: ShieldCheck, countKey: 'seguridad' },
-  { id: 'chofer', label: 'Choferes de Seguridad', icon: Car, countKey: 'chofer' },
+  { id: 'escolta', label: 'LANCERO', icon: Shield, countKey: 'escolta' },
+  { id: 'seguridad', label: 'KAIBIL', icon: ShieldCheck, countKey: 'seguridad' },
+  { id: 'chofer', label: 'PACHACUTE', icon: ShieldAlert, countKey: 'chofer' },
 ];
 
 const EMOJIS_EQUIPO = ['🛡️', '🚓', '🚗', '👮', '📍', '🔍', '⭐', '🎯'];
@@ -72,13 +72,14 @@ const FORM_VACIO = {
   fecha_ingreso: '',
   grado_id: '',
   estado: 'activo',
-  categoria: 'escolta', // 'escolta' | 'seguridad' | 'chofer'
-  cargo: 'Escolta VIP / Custodia',
-  area: 'Presidencia / Seguridad Operativa',
+  categoria: 'escolta', // 'escolta' (LANCERO) | 'seguridad' (KAIBIL) | 'chofer' (PACHACUTE)
+  cargo: 'Personal Profesional de LANCERO',
+  area: 'ALIANZA MGG / GOLDEN LION 1127',
   turno: 'Diurno (08:00 - 20:00)',
   vigencia_carnet: '',
   notas: '',
   foto_url: '',
+  foto_ci_url: '',
 };
 
 function AvatarPersonal({ ficha }) {
@@ -89,6 +90,62 @@ function AvatarPersonal({ ficha }) {
     <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-400 text-xs font-bold text-black">
       {iniciales}
     </span>
+  );
+}
+
+function FotoCedulaExpediente({ referencia, nombre }) {
+  const fotoCi = useFotoPersonal(referencia);
+  const [ampliada, setAmpliada] = useState(false);
+
+  if (!referencia) return null;
+
+  return (
+    <div className="border-t border-slate-800 pt-5">
+      <h4 className="text-xs font-bold uppercase tracking-wider text-[#ff8a00] mb-3 flex items-center gap-2">
+        <IdCard className="h-4 w-4" /> Cédula de Identidad (Foto CI)
+      </h4>
+      <div className="rounded-xl border border-slate-800 bg-[#14171c] p-3 flex flex-col sm:flex-row items-center gap-4">
+        {fotoCi ? (
+          <>
+            <button
+              type="button"
+              onClick={() => setAmpliada(true)}
+              className="group relative overflow-hidden rounded-lg border border-slate-700 bg-black/40 transition hover:border-[#ff8a00]"
+              title="Haz clic para ampliar la cédula"
+            >
+              <img
+                src={fotoCi}
+                alt={`Cédula de identidad de ${nombre}`}
+                className="max-h-44 w-auto object-contain"
+              />
+              <span className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 group-hover:opacity-100 transition text-xs font-bold text-white gap-1">
+                <Eye className="h-4 w-4" /> Ampliar
+              </span>
+            </button>
+            <div className="text-xs text-slate-400 space-y-1">
+              <p className="font-semibold text-slate-200">Documento de identidad cargado</p>
+              <p>Haz clic sobre la imagen para verla en tamaño completo.</p>
+            </div>
+          </>
+        ) : (
+          <p className="text-xs text-slate-400">Cargando imagen de cédula…</p>
+        )}
+      </div>
+      {ampliada && fotoCi && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4"
+          onClick={() => setAmpliada(false)}
+        >
+          <div className="relative max-w-2xl w-full rounded-2xl border border-slate-700 bg-[#14171c] p-3" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-2 px-1">
+              <span className="text-xs font-bold uppercase text-slate-200">Cédula de Identidad · {nombre}</span>
+              <Button size="sm" variant="outline" onClick={() => setAmpliada(false)}>Cerrar</Button>
+            </div>
+            <img src={fotoCi} alt={`Cédula de ${nombre}`} className="w-full max-h-[75vh] object-contain rounded-lg bg-black" />
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -192,6 +249,8 @@ export default function Escoltas() {
   const [formulario, setFormulario] = useState(FORM_VACIO);
   const [archivoFoto, setArchivoFoto] = useState(null);
   const fotoSubida = useRef(null);
+  const [archivoFotoCi, setArchivoFotoCi] = useState(null);
+  const fotoCiSubida = useRef(null);
   const [modalAbierto, setModalAbierto] = useState(false);
   const [editando, setEditando] = useState(null);
   const [perfilFicha, setPerfilFicha] = useState(null);
@@ -225,16 +284,18 @@ export default function Escoltas() {
         const areaTag = notasTexto.match(/\[AREA:([^\]]+)\]/)?.[1];
         const turnoTag = notasTexto.match(/\[TURNO:([^\]]+)\]/)?.[1];
         const vigencia = notasTexto.match(/\[VIGENCIA:(\d{4}-\d{2}-\d{2})\]/)?.[1] || '';
+        const fotoCiUrl = notasTexto.match(/\[FOTO_CI:([^\]]+)\]/)?.[1] || '';
 
         const cat = categoriaEquipo(item);
 
         return {
           ...item,
           categoria: cat,
-          cargo: cargoTag || (cat === 'seguridad' ? 'Seguridad y Vigilancia' : cat === 'chofer' ? 'Chofer de Seguridad' : 'Escolta VIP / Custodia'),
-          area: areaTag || 'Presidencia / Seguridad Operativa',
+          cargo: cargoTag || (cat === 'seguridad' ? 'Personal Profesional de KAIBIL' : cat === 'chofer' ? 'Personal Profesional de PACHACUTE' : 'Personal Profesional de LANCERO'),
+          area: areaTag || 'ALIANZA MGG / GOLDEN LION 1127',
           turno: turnoTag || 'Diurno',
           vigencia_carnet: vigencia,
+          foto_ci_url: fotoCiUrl,
         };
       });
 
@@ -294,7 +355,7 @@ export default function Escoltas() {
       const coincideEstado = filtroEstado === 'todos' || p.estado === filtroEstado;
       const coincideTexto =
         !texto ||
-        [p.nombres, p.apellidos, p.codigo, p.cedula, p.telefono, p.cargo, p.area].some((val) =>
+        [p.nombres, p.apellidos, p.codigo, p.cedula, p.telefono, p.cargo, p.area, p.direccion, gradosPorId[p.grado_id]].some((val) =>
           String(val || '').toLowerCase().includes(texto),
         );
       return coincideCat && coincideEstado && coincideTexto;
@@ -305,18 +366,20 @@ export default function Escoltas() {
     setPagina(1);
   }, [busqueda, categoriaActiva, filtroEstado]);
 
-  const porPagina = 8;
+  const porPagina = 12;
   const totalPaginas = Math.max(1, Math.ceil(filtrados.length / porPagina));
   const visibles = filtrados.slice((pagina - 1) * porPagina, pagina * porPagina);
 
   const abrirNuevo = () => {
     setArchivoFoto(null);
     fotoSubida.current = null;
+    setArchivoFotoCi(null);
+    fotoCiSubida.current = null;
     setEditando(null);
-    const prefijo = categoriaActiva === 'seguridad' ? 'SEG' : categoriaActiva === 'chofer' ? 'CHO' : 'ESC';
+    const prefijo = categoriaActiva === 'seguridad' ? 'KAI' : categoriaActiva === 'chofer' ? 'PAC' : 'LAN';
     setFormulario({
       ...FORM_VACIO,
-      codigo: `${prefijo}-${String(personal.length + 150).padStart(4, '0')}`,
+      codigo: `${prefijo}-${String(personal.length + 1).padStart(4, '0')}`,
       categoria: categoriaActiva === 'todos' ? 'escolta' : categoriaActiva,
     });
     setErrores({});
@@ -326,6 +389,8 @@ export default function Escoltas() {
   const abrirEdicion = (escolta) => {
     setArchivoFoto(null);
     fotoSubida.current = null;
+    setArchivoFotoCi(null);
+    fotoCiSubida.current = null;
     setEditando(escolta);
     setFormulario({
       codigo: escolta.codigo || '',
@@ -337,13 +402,14 @@ export default function Escoltas() {
       fecha_ingreso: escolta.fecha_ingreso || '',
       grado_id: escolta.grado_id || '',
       categoria: escolta.categoria || 'escolta',
-      cargo: escolta.cargo || 'Escolta Operativo',
-      area: escolta.area || 'Seguridad y Vigilancia',
+      cargo: escolta.cargo || 'Personal Profesional de LANCERO',
+      area: escolta.area || 'ALIANZA MGG / GOLDEN LION 1127',
       turno: escolta.turno || 'Diurno',
       vigencia_carnet: escolta.vigencia_carnet || '',
       estado: escolta.estado || 'activo',
-      notas: (escolta.notas || '').replace(/\[(CAT|CARGO|AREA|TURNO|VIGENCIA):[^\]]+\]/g, '').trim(),
+      notas: (escolta.notas || '').replace(/\[(CAT|CARGO|AREA|TURNO|VIGENCIA|FOTO_CI):[^\]]+\]/g, '').trim(),
       foto_url: escolta.foto_url || '',
+      foto_ci_url: escolta.foto_ci_url || '',
     });
     setErrores({});
     setModalAbierto(true);
@@ -361,7 +427,7 @@ export default function Escoltas() {
     if (formulario.vigencia_carnet && !/^\d{4}-\d{2}-\d{2}$/.test(formulario.vigencia_carnet)) {
       nuevosErrores.vigencia_carnet = 'Indica una fecha de vigencia válida.';
     }
-    if (!formulario.codigo.trim()) nuevosErrores.codigo = 'Asigna un código (ej. ESC-0147).';
+    if (!formulario.codigo.trim()) nuevosErrores.codigo = 'Asigna un código (ej. LAN-0001).';
 
     if (Object.keys(nuevosErrores).length) {
       setErrores(nuevosErrores);
@@ -369,9 +435,8 @@ export default function Escoltas() {
       return;
     }
 
-    const notasLimpias = (formulario.notas || '').replace(/\[(CAT|CARGO|AREA|TURNO|VIGENCIA):[^\]]+\]/g, '').trim();
+    const notasLimpias = (formulario.notas || '').replace(/\[(CAT|CARGO|AREA|TURNO|VIGENCIA|FOTO_CI):[^\]]+\]/g, '').trim();
     const vigencia = formulario.vigencia_carnet ? ' [VIGENCIA:' + formulario.vigencia_carnet + ']' : '';
-    const notasConMetadatos = `${notasLimpias} [CAT:${formulario.categoria}] [CARGO:${formulario.cargo}] [AREA:${formulario.area}] [TURNO:${formulario.turno}]${vigencia}`.trim();
 
     const valores = {
       codigo: formulario.codigo.trim(),
@@ -384,7 +449,7 @@ export default function Escoltas() {
       grado_id: formulario.grado_id || null,
       estado: formulario.estado || 'activo',
       foto_url: formulario.foto_url.trim() || null,
-      notas: notasConMetadatos,
+      notas: '',
     };
 
     try {
@@ -395,6 +460,16 @@ export default function Escoltas() {
         }
         valores.foto_url = fotoSubida.current.referencia;
       }
+      let fotoCiRef = formulario.foto_ci_url.trim();
+      if (archivoFotoCi) {
+        if (fotoCiSubida.current?.archivo !== archivoFotoCi) {
+          fotoCiSubida.current = { archivo: archivoFotoCi, referencia: await subirFotoPersonal(archivoFotoCi, user?.id) };
+        }
+        fotoCiRef = fotoCiSubida.current.referencia;
+      }
+      const fotoCiTag = fotoCiRef ? ' [FOTO_CI:' + fotoCiRef + ']' : '';
+      valores.notas = `${notasLimpias} [CAT:${formulario.categoria}] [CARGO:${formulario.cargo}] [AREA:${formulario.area}] [TURNO:${formulario.turno}]${vigencia}${fotoCiTag}`.trim();
+
       if (editando) {
         await actualizar(TABLAS.escoltas, editando.id, valores);
         toast.success('Ficha actualizada');
@@ -496,10 +571,15 @@ export default function Escoltas() {
           <AvatarPersonal ficha={fila} />
           <div className="min-w-0">
             <p className="truncate font-bold text-slate-100 flex items-center gap-2">
-              {nombreCompleto(fila)}
+              {fila.grado_id && gradosPorId[fila.grado_id] && (
+                <span className="shrink-0 rounded bg-[#ff8a00]/15 border border-[#ff8a00]/40 px-1.5 py-0.5 text-[10px] font-black text-[#ffd54a] font-mono">
+                  {gradosPorId[fila.grado_id]}
+                </span>
+              )}
+              <span className="truncate">{nombreCompleto(fila)}</span>
             </p>
             <p className="text-xs text-slate-400 font-mono">
-              {fila.codigo || 'S/C'} · {fila.cargo || 'Seguridad'}
+              {fila.codigo || 'S/C'} · {fila.cargo || 'Personal Profesional'}
             </p>
           </div>
         </div>
@@ -507,13 +587,13 @@ export default function Escoltas() {
     },
     {
       key: 'categoria',
-      label: 'Categoría',
+      label: 'Clasificación',
       render: (fila) => {
         const cat = fila.categoria || 'escolta';
         const config = {
-          escolta: { label: 'ESCOLTA VIP', tone: 'naranja' },
-          seguridad: { label: 'SEGURIDAD', tone: 'azul' },
-          chofer: { label: 'CHOFER', tone: 'verde' },
+          escolta: { label: 'LANCERO', tone: 'naranja' },
+          seguridad: { label: 'KAIBIL', tone: 'azul' },
+          chofer: { label: 'PACHACUTE', tone: 'verde' },
         }[cat] || { label: categorias.find(({ id }) => id === cat)?.label || cat, tone: 'gris' };
 
         const nombreGuardado = categoriasNuevas.find(({ id }) => id === cat)?.label;
@@ -521,15 +601,14 @@ export default function Escoltas() {
       },
     },
     { key: 'cedula', label: 'Cédula', render: (fila) => fila.cedula || '—' },
-    { key: 'telefono', label: 'Contacto', render: (fila) => fila.telefono || '—', mobile: false },
-    { key: 'turno', label: 'Turno', render: (fila) => fila.turno || 'Diurno', mobile: false },
+    { key: 'direccion', label: 'Dirección', render: (fila) => <span className="line-clamp-1 max-w-[220px] text-xs text-slate-300" title={fila.direccion || ''}>{fila.direccion || '—'}</span>, mobile: false },
     { key: 'estado', label: 'Estado', render: (fila) => <Badge tone={estadoTone(fila.estado)}>{estadoLabel(fila.estado)}</Badge> },
   ];
 
   return (
     <div className="space-y-6">
-      <ReporteModulo titulo="Personal" archivo="personal" columnas={["Código","Nombre","Categoría","Asignado a","Cargo","Estado"]}
-        filas={filtrados.map((r) => [r.codigo, nombreCompleto(r), categorias.find(({ id }) => id === r.categoria)?.label || r.categoria, nombreDestinoEquipo(categorias.find(({ id }) => id === r.categoria)), r.cargo, r.estado])} indicadores={[["Activos", filtrados.filter((r) => r.estado === "activo").length]]} deshabilitado={cargando} />
+      <ReporteModulo titulo="Personal" archivo="personal" columnas={["Código","Grado","Nombre","Clasificación","Cédula","Dirección","Estado"]}
+        filas={filtrados.map((r) => [r.codigo, gradosPorId[r.grado_id] || '—', nombreCompleto(r), categorias.find(({ id }) => id === r.categoria)?.label || r.categoria, r.cedula || '—', r.direccion || '—', r.estado])} indicadores={[["Activos", filtrados.filter((r) => r.estado === "activo").length]]} deshabilitado={cargando} />
       {/* Cabecera Principal con Identidad Corporativa */}
       <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-slate-800 pb-5">
         <div>
@@ -544,7 +623,7 @@ export default function Escoltas() {
                 Personal y Escoltas
               </h1>
               <p className="text-xs font-bold text-[#ff8a00] uppercase tracking-wider">
-                Custodia VIP · Seguridad y Vigilancia · Choferes
+                LANCERO · KAIBIL · PACHACUTE
               </p>
             </div>
           </div>
@@ -590,12 +669,15 @@ export default function Escoltas() {
           </div>
 
           <div className="flex items-center justify-between gap-2">
-            <div className="flex gap-2 text-xs">
+            <div className="flex flex-wrap gap-1.5 text-xs">
               <span className="px-2 py-1 rounded bg-slate-900 border border-slate-800 text-slate-300">
-                VIP: <strong className="text-white">{conteoPorCategoria.escolta || 0}</strong>
+                LANCERO: <strong className="text-white">{conteoPorCategoria.escolta || 0}</strong>
               </span>
               <span className="px-2 py-1 rounded bg-slate-900 border border-slate-800 text-slate-300">
-                Chofer: <strong className="text-white">{conteoPorCategoria.chofer || 0}</strong>
+                KAIBIL: <strong className="text-white">{conteoPorCategoria.seguridad || 0}</strong>
+              </span>
+              <span className="px-2 py-1 rounded bg-slate-900 border border-slate-800 text-slate-300">
+                PACHACUTE: <strong className="text-white">{conteoPorCategoria.chofer || 0}</strong>
               </span>
             </div>
             {puedeEditar && (
@@ -862,33 +944,40 @@ export default function Escoltas() {
               </h4>
               <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="rounded-xl border border-slate-800 bg-[#14171c] p-3">
+                  <dt className="text-[11px] font-bold text-slate-400 uppercase">Grado / Jerarquía</dt>
+                  <dd className="mt-1 text-sm font-semibold text-[#ffd54a]">
+                    {perfilFicha.grado_id ? (gradosPorId[perfilFicha.grado_id] || 'No registrado') : 'No registrado'}
+                  </dd>
+                </div>
+                <div className="rounded-xl border border-slate-800 bg-[#14171c] p-3">
                   <dt className="text-[11px] font-bold text-slate-400 uppercase">Cédula</dt>
                   <dd className="mt-1 text-sm font-semibold text-slate-100">{perfilFicha.cedula || 'No registrada'}</dd>
                 </div>
                 <div className="rounded-xl border border-slate-800 bg-[#14171c] p-3">
-                  <dt className="text-[11px] font-bold text-slate-400 uppercase">Teléfono de Contacto</dt>
-                  <dd className="mt-1 text-sm font-semibold text-slate-100">{perfilFicha.telefono || 'No registrado'}</dd>
-                </div>
-                <div className="rounded-xl border border-slate-800 bg-[#14171c] p-3">
-                  <dt className="text-[11px] font-bold text-slate-400 uppercase">Turno Asignado</dt>
-                  <dd className="mt-1 text-sm font-semibold text-slate-100">{perfilFicha.turno || 'Diurno'}</dd>
+                  <dt className="text-[11px] font-bold text-slate-400 uppercase">Clasificación / Unidad</dt>
+                  <dd className="mt-1 text-sm font-semibold text-slate-100">
+                    {categorias.find((c) => c.id === perfilFicha.categoria)?.label || perfilFicha.categoria}
+                  </dd>
                 </div>
                 <div className="rounded-xl border border-slate-800 bg-[#14171c] p-3 sm:col-span-2">
                   <dt className="text-[11px] font-bold text-slate-400 uppercase">Dirección de Residencia</dt>
                   <dd className="mt-1 text-sm font-semibold text-slate-100">{perfilFicha.direccion || 'No registrada'}</dd>
                 </div>
                 <div className="rounded-xl border border-slate-800 bg-[#14171c] p-3">
-                  <dt className="text-[11px] font-bold text-slate-400 uppercase">Fecha de Ingreso</dt>
-                  <dd className="mt-1 text-sm font-semibold text-slate-100">{formatearFecha(perfilFicha.fecha_ingreso)}</dd>
+                  <dt className="text-[11px] font-bold text-slate-400 uppercase">Teléfono de Contacto</dt>
+                  <dd className="mt-1 text-sm font-semibold text-slate-100">{perfilFicha.telefono || 'No registrado'}</dd>
                 </div>
               </dl>
-              {perfilFicha.notas && (
+              {((perfilFicha.notas || '').replace(/\[(CAT|CARGO|AREA|TURNO|VIGENCIA|FOTO_CI):[^\]]+\]/g, '').trim()) && (
                 <div className="mt-3 rounded-xl border border-slate-800 bg-[#14171c] p-3 text-xs text-slate-300">
                   <span className="font-bold text-[#ffd54a] block mb-1">Notas y Acreditaciones:</span>
-                  {(perfilFicha.notas || '').replace(/\[(CAT|CARGO|AREA|TURNO|VIGENCIA):[^\]]+\]/g, '').trim()}
+                  {(perfilFicha.notas || '').replace(/\[(CAT|CARGO|AREA|TURNO|VIGENCIA|FOTO_CI):[^\]]+\]/g, '').trim()}
                 </div>
               )}
             </div>
+
+            {/* Foto de Cédula de Identidad (CI) */}
+            <FotoCedulaExpediente referencia={perfilFicha.foto_ci_url} nombre={nombreCompleto(perfilFicha)} />
           </div>
         )}
       </Modal>
@@ -915,9 +1004,9 @@ export default function Escoltas() {
           {/* Selector de Categoría Principal */}
           <div className="sm:col-span-2 rounded-xl border border-[#ff8a00]/30 bg-[#ff8a00]/10 p-3">
             <label className="block text-xs font-bold text-[#ff8a00] uppercase mb-1.5">
-              Categoría / Especialidad de Servicio *
+              Clasificación / Equipo *
             </label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {categorias.filter(({ id }) => id !== 'todos').map((opt) => (
                 <button
                   type="button"
@@ -925,9 +1014,9 @@ export default function Escoltas() {
                   aria-pressed={formulario.categoria === opt.id}
                   onClick={() => {
                     cambiarCampo('categoria', opt.id);
-                    if (opt.id === 'escolta') cambiarCampo('cargo', 'Escolta VIP / Custodia Directa');
-                    if (opt.id === 'seguridad') cambiarCampo('cargo', 'Vigilante / Seguridad de Instalaciones');
-                    if (opt.id === 'chofer') cambiarCampo('cargo', 'Conductor de Seguridad Blindada');
+                    if (!editando) {
+                      cambiarCampo('cargo', `Personal Profesional de ${opt.label}`);
+                    }
                   }}
                   className={`py-2 px-3 rounded-xl text-xs font-black transition-all ${
                     formulario.categoria === opt.id
@@ -960,27 +1049,37 @@ export default function Escoltas() {
 
           <Input
             label="Nombres" formato="nombre" required value={formulario.nombres} error={errores.nombres}
-            onChange={(e) => cambiarCampo('nombres', e.target.value)} placeholder="Ej. Carlos Alberto"
+            onChange={(e) => cambiarCampo('nombres', e.target.value)} placeholder="Ej. SIMÓN JOSÉ"
           />
           <Input
             label="Apellidos" formato="nombre" required value={formulario.apellidos} error={errores.apellidos}
-            onChange={(e) => cambiarCampo('apellidos', e.target.value)} placeholder="Ej. Méndez García"
+            onChange={(e) => cambiarCampo('apellidos', e.target.value)} placeholder="Ej. BLANCO QUINTERO"
           />
           <Input
             label="Código Interno" maxLength={50} required value={formulario.codigo} error={errores.codigo}
-            onChange={(e) => cambiarCampo('codigo', e.target.value)} placeholder="Ej. ESC-0147"
+            onChange={(e) => cambiarCampo('codigo', e.target.value)} placeholder="Ej. LAN-0001"
           />
           <Input
             label="Cédula de Identidad" formato="cedula" required value={formulario.cedula} error={errores.cedula}
-            onChange={(e) => cambiarCampo('cedula', e.target.value)} placeholder="Ej. V-20.458.763"
+            onChange={(e) => cambiarCampo('cedula', e.target.value)} placeholder="Ej. 20162798"
           />
+          <Select
+            label="Grado / Jerarquía"
+            value={formulario.grado_id}
+            onChange={(e) => cambiarCampo('grado_id', e.target.value)}
+          >
+            <option value="">Sin grado asignado</option>
+            {grados.map((g) => (
+              <option key={g.id} value={g.id}>{g.nombre}</option>
+            ))}
+          </Select>
           <Input
             label="Cargo / Función Específica" maxLength={120} value={formulario.cargo}
-            onChange={(e) => cambiarCampo('cargo', e.target.value)} placeholder="Ej. Escolta VIP / Presidencia"
+            onChange={(e) => cambiarCampo('cargo', e.target.value)} placeholder="Ej. MY · LANCERO"
           />
           <Input
             label="Área / Sede Asignada" maxLength={120} value={formulario.area}
-            onChange={(e) => cambiarCampo('area', e.target.value)} placeholder="Ej. Presidencia / Sede Principal"
+            onChange={(e) => cambiarCampo('area', e.target.value)} placeholder="Ej. ALIANZA MGG / GOLDEN LION 1127"
           />
           <Input
             label="Teléfono Móvil" type="tel" value={formulario.telefono}
@@ -1003,8 +1102,15 @@ export default function Escoltas() {
             error={errores.vigencia_carnet} onChange={(e) => cambiarCampo('vigencia_carnet', e.target.value)}
             help="Fecha de vencimiento que se verá en el carnet." />
           <SelectorFotoPersonal
+            label="Foto del personal"
             referencia={formulario.foto_url} archivo={archivoFoto} disabled={guardando}
             onSeleccionar={setArchivoFoto} onError={(mensaje) => toast.error(mensaje)}
+          />
+          <SelectorFotoPersonal
+            label="Foto de Cédula (CI)"
+            previewClassName="h-24 w-36 rounded-xl object-contain bg-slate-950 border border-slate-700"
+            referencia={formulario.foto_ci_url} archivo={archivoFotoCi} disabled={guardando}
+            onSeleccionar={setArchivoFotoCi} onError={(mensaje) => toast.error(mensaje)}
           />
           <Input
             label="Dirección de Residencia" value={formulario.direccion} containerClassName="sm:col-span-2"
