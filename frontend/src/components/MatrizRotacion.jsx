@@ -18,7 +18,7 @@ import { apiFetch } from '../lib/api.js';
 import { categoriaEquipo, listar, nombreCompleto, TABLAS } from '../lib/data.js';
 import { useFotoPersonal } from '../lib/fotosPersonal.js';
 import { supabase } from '../lib/supabase.js';
-import { calcularRotacion, CLAVE_ROTACION, leerRotacion, MAX_CICLO } from '../lib/rotacion.js';
+import { calcularRotacion, CLAVE_ROTACION, fechaRotacion, leerRotacion, MAX_CICLO } from '../lib/rotacion.js';
 import { Button, Input, Select, useToast } from './ui.jsx';
 
 const fechaLocal = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Caracas' }).format(new Date());
@@ -178,7 +178,7 @@ function EditorRotacion({ alGuardar, onCerrar }) {
   const [grados, setGrados] = useState([]);
   const [equiposPersonal, setEquiposPersonal] = useState([]);
   const [turnos, setTurnos] = useState([]);
-  const [permisos, setPermisos] = useState([]);
+  const [consultaPermisos, setConsultaPermisos] = useState(null);
   const [estado, setEstado] = useState('cargando');
 
   // Estados interactivos de la Matriz (estilo Personal)
@@ -195,10 +195,9 @@ function EditorRotacion({ alGuardar, onCerrar }) {
       listar('ajustes_sistema', { select: 'id,valor,updated_at', filtros: { clave: CLAVE_ROTACION } }),
       listar(TABLAS.escoltas, { select: 'id,codigo,nombres,apellidos,cedula,grado_id,estado,foto_url,notas', ordenarPor: 'nombres' }),
       listar(TABLAS.turnos, { select: 'id,nombre', ordenarPor: 'nombre' }),
-      listar(TABLAS.permisos, { select: 'escolta_id,fecha_inicio,fecha_fin,estado', filtros: { estado: 'aprobado' }, ordenarPor: 'fecha_inicio', ascendente: false }),
       listar(TABLAS.grados, { select: 'id,nombre', ordenarPor: 'nombre' }),
       apiFetch('/escoltas/categorias'),
-    ]).then(([resPlan, resPers, resTurnos, resPermisos, resGrados, resCats]) => {
+    ]).then(([resPlan, resPers, resTurnos, resGrados, resCats]) => {
       if (!vigente) return;
       if (resPers.status === 'rejected' || resTurnos.status === 'rejected') {
         setEstado('error');
@@ -227,13 +226,49 @@ function EditorRotacion({ alGuardar, onCerrar }) {
 
       setPersonal(personasLimpias);
       setTurnos(turnosLista);
-      setPermisos(resPermisos.status === 'fulfilled' ? (resPermisos.value || []) : []);
       setGrados(resGrados.status === 'fulfilled' ? (resGrados.value || []) : []);
       setEquiposPersonal(catsLista);
       setEstado('listo');
     }).catch(() => { if (vigente) setEstado('error'); });
     return () => { vigente = false; };
   }, []);
+
+  const inicio = plan.inicio;
+  const longitud = Number(plan.trabajo) + Number(plan.descanso);
+  const rangoValido = /^\d{4}-\d{2}-\d{2}$/.test(inicio) && Number.isFinite(Date.parse(inicio))
+    && [plan.trabajo, plan.descanso].every((valor) => Number.isInteger(Number(valor)) && Number(valor) > 0)
+    && longitud <= MAX_CICLO;
+  const fin = rangoValido ? fechaRotacion(inicio, longitud - 1) : null;
+  const rango = fin ? inicio + '/' + fin : null;
+  const [reintentoPermisos, setReintentoPermisos] = useState(0);
+
+  useEffect(() => {
+    if (estado === 'cargando' || estado === 'error' || !rango || estado === 'guardando') return;
+    const consulta = new AbortController();
+    const cargarPermisos = async () => {
+      const filas = [];
+      const tamano = 500;
+      try {
+        for (let desde = 0; ; desde += tamano) {
+          const { data, error } = await supabase.from(TABLAS.permisos)
+            .select('escolta_id,fecha_inicio,fecha_fin,estado').eq('estado', 'aprobado')
+            .lte('fecha_inicio', fin).gte('fecha_fin', inicio).order('id').range(desde, desde + tamano - 1)
+            .abortSignal(consulta.signal);
+          if (consulta.signal.aborted) return;
+          if (error) throw error;
+          filas.push(...data);
+          if (data.length < tamano) break;
+        }
+        setConsultaPermisos({ rango, filas });
+      } catch {
+        if (!consulta.signal.aborted) setConsultaPermisos({ rango, error: true });
+      }
+    };
+    const temporizador = setTimeout(cargarPermisos, 180);
+    return () => { clearTimeout(temporizador); consulta.abort(); };
+  }, [estado, fin, inicio, rango, reintentoPermisos]);
+  const permisosDelRango = consultaPermisos?.rango === rango ? consultaPermisos : null;
+  const permisosListos = Boolean(permisosDelRango?.filas);
 
   const gradosPorId = useMemo(
     () => Object.fromEntries(grados.map((g) => [g.id, g.nombre])),
@@ -250,7 +285,7 @@ function EditorRotacion({ alGuardar, onCerrar }) {
     ...Object.fromEntries(plan.grupos.filter((g) => g.turno && g.miembros.length).map((g) => [g.turno, 1])),
     ...plan.minimos,
   }), [plan.grupos, plan.minimos]);
-  const dias = useMemo(() => calcularRotacion({ ...plan, minimos }, personal, permisos), [plan, minimos, personal, permisos]);
+  const dias = useMemo(() => calcularRotacion({ ...plan, minimos }, personal, permisosDelRango?.filas || []), [plan, minimos, personal, permisosDelRango]);
   const diasConFaltantes = dias.filter(({ turnos: cobertura }) => cobertura.some((t) => t.presentes < t.minimo));
   const turnoValido = grupos.every((g) => !g.miembros.length || turnos.some((t) => t.id === g.turno));
   const minimosValidos = turnos.every(({ id }) => Number.isInteger(Number(minimos[id] ?? 0))
@@ -258,7 +293,8 @@ function EditorRotacion({ alGuardar, onCerrar }) {
   const desfasesValidos = grupos.every((g) => Number.isInteger(Number(g.desfase)) && Number(g.desfase) >= 0 && Number(g.desfase) < dias.length);
   const turnosSinMinimo = turnos.filter(({ id }) => grupos.some((g) => g.turno === id && g.miembros.length)
     && !(Number(minimos[id]) > 0));
-  const aviso = !dias.length ? `Indica una fecha y duración válida. El ciclo admite hasta ${MAX_CICLO} días.`
+  const aviso = rango && !permisosListos ? (permisosDelRango?.error ? 'No se pudo consultar los permisos del ciclo.' : 'Consultando permisos del ciclo…')
+    : !dias.length ? `Indica una fecha y duración válida. El ciclo admite hasta ${MAX_CICLO} días.`
     : !grupos.some((g) => g.miembros.some((id) => activos.some((p) => p.id === id))) ? 'Agrega un grupo y asígnale personal activo.'
     : !turnoValido ? 'Selecciona el turno de cada grupo con integrantes.'
     : !desfasesValidos ? 'El inicio de descanso debe estar dentro del ciclo.'
@@ -734,7 +770,13 @@ function EditorRotacion({ alGuardar, onCerrar }) {
         </div>
 
         {/* Matriz de cobertura diaria */}
-        {dias.length > 0 && grupos.length > 0 && (
+        {permisosDelRango?.error && (
+          <Button variant="outline" onClick={() => {
+            setConsultaPermisos(null);
+            setReintentoPermisos((valor) => valor + 1);
+          }}>Reintentar permisos</Button>
+        )}
+        {permisosListos && dias.length > 0 && grupos.length > 0 && (
           <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-[#12151c]" tabIndex={0} aria-label="Matriz de cobertura diaria">
             <table className="w-full text-center text-xs">
               <thead className="bg-[#161a23] text-slate-300 uppercase">
