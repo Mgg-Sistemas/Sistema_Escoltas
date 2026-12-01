@@ -1,5 +1,4 @@
 import { useAccionRapida } from '../hooks/useAccionRapida.js';
-import { useOutletContext } from 'react-router-dom';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import {
@@ -39,8 +38,7 @@ const FORM_VACIO = {
 
 const nombreTipo = (tipo) => tipo?.nombre || tipo?.descripcion || 'Tipo sin nombre';
 
-export default function Permisos({ alCambiarReporte, rotacion }) {
-  const telefono = useOutletContext()?.telefono === true;
+export default function Permisos({ alCambiarReporte, rotacion, mostrarSolicitudes }) {
   const { role, user } = useAuth();
   const toast = useToast();
   const puedeRevisar = ['admin', 'supervisor'].includes(role);
@@ -57,7 +55,6 @@ export default function Permisos({ alCambiarReporte, rotacion }) {
   const [formulario, setFormulario] = useState(FORM_VACIO);
   const [errores, setErrores] = useState({});
   const [guardando, setGuardando] = useState(false);
-  const [mostrarHistorialMobile, setMostrarHistorialMobile] = useState(false);
   const [revision, setRevision] = useState(null);
   const [notasRevision, setNotasRevision] = useState('');
 
@@ -270,55 +267,14 @@ export default function Permisos({ alCambiarReporte, rotacion }) {
 
   return (
     <div className="space-y-6">
-      {/* Vista resumida de acción rápida para teléfonos */}
-      <div className={telefono ? 'space-y-3' : 'space-y-3 md:hidden'}>
-        <div className="rounded-2xl border border-slate-800 bg-[#161a22] p-4 shadow-md space-y-3">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-            <div className="flex items-center gap-2">
-              <CalendarClock className="h-4 w-4 text-[#ff8a00]" />
-              <span className="text-xs font-black uppercase text-slate-200">Resumen de Permisos</span>
-            </div>
-            <span className="text-xs font-bold text-slate-400">{pendientes} pendientes</span>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <div className="min-w-0 pr-2">
-              <span className="text-[10px] text-slate-400 font-bold uppercase block">Última Petición</span>
-              <strong className="text-xs font-black text-white truncate block">
-                {filtrados[0] ? `${nombreTipo(mapas.tipos[filtrados[0].tipo_id])} (${estadoLabel(filtrados[0].estado)})` : 'Sin solicitudes'}
-              </strong>
-            </div>
-            {puedeSolicitar && (
-              <Button size="sm" variant="primary" leftIcon={Plus} onClick={abrirSolicitud}>
-                Nueva Solicitud
-              </Button>
-            )}
-          </div>
-        </div>
-
-        {/* Botón para desplegar historial bajo demanda */}
-        <button
-          type="button"
-          onClick={() => setMostrarHistorialMobile((prev) => !prev)}
-          className="w-full flex items-center justify-between p-3.5 rounded-xl border border-slate-800 bg-[#14171c] hover:bg-slate-800/80 text-xs font-bold text-slate-200 shadow-sm transition-all"
-        >
-          <span className="flex items-center gap-2">
-            <CalendarClock className="h-4 w-4 text-[#ff8a00]" />
-            {mostrarHistorialMobile ? 'Ocultar historial de permisos' : `Ver historial de solicitudes (${filtrados.length})`}
-          </span>
-          <span className="text-slate-400 font-mono text-xs">{mostrarHistorialMobile ? '▲ Ocultar' : '▼ Expandir'}</span>
-        </button>
-      </div>
-
       {proximosDescansos.abierta ? (
         <Modal open title="Próximos descansos" size="xl"
           onClose={proximosDescansos.cerrar} onBack={proximosDescansos.volver}>
           {calendario || <p role="status">Cargando calendario…</p>}
         </Modal>
-      ) : calendario}
+      ) : !mostrarSolicitudes && calendario}
 
-      {/* Contenedor completo: visible en desktop (md:block) o bajo demanda en móvil */}
-      <div className={mostrarHistorialMobile ? 'space-y-6 block' : (telefono ? 'hidden' : 'hidden md:block') + ' space-y-6'}>
+      {mostrarSolicitudes && <div className="space-y-6">
         <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-end">
           {puedeSolicitar && (
             <Button size="lg" leftIcon={Plus} onClick={abrirSolicitud} className="self-start">
@@ -403,7 +359,7 @@ export default function Permisos({ alCambiarReporte, rotacion }) {
             </div>
           )}
         </Card>
-      </div>
+      </div>}
 
       <Modal open={Boolean(permisoCalendario)} title={puedeRevisar ? 'Cambiar fechas del permiso' : 'Detalle del permiso'}
         onClose={() => { if (!guardando) setPermisoCalendario(null); }}

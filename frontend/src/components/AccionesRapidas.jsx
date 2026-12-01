@@ -21,7 +21,7 @@ export default function AccionesRapidas({ accesoPersonal, seccionesDescansos = [
     { id: 'crear-grupo', titulo: 'Crear grupo', to: '/escoltas', icono: FolderPlus,
       descripcion: 'Crear un equipo de personal', color: 'border-violet-400/20 bg-violet-400/10 text-violet-300', borde: 'hover:border-violet-400/60',
       disponible: accesoPersonal && role === 'admin' },
-    { id: 'solicitar-permiso', titulo: 'Solicitar permiso', to: '/permisos', icono: ListPlus,
+    { id: 'solicitar-permiso', titulo: 'Solicitar permiso', to: '/permisos?vista=solicitudes', icono: ListPlus,
       descripcion: 'Enviar una solicitud de permiso', color: 'border-amber-400/20 bg-amber-400/10 text-amber-300', borde: 'hover:border-amber-400/60',
       disponible: verPermisos && ['admin', 'supervisor', 'escolta'].includes(role) },
   ].filter(({ disponible }) => disponible);

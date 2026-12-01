@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Navigate, useLocation, useOutletContext } from 'react-router-dom';
+import { Link, Navigate, useLocation, useOutletContext, useSearchParams } from 'react-router-dom';
 import BotonRestablecerModulo from '../components/BotonRestablecerModulo.jsx';
 import MatrizRotacion from '../components/MatrizRotacion.jsx';
 import ReporteModulo from '../components/ReporteModulo.jsx';
@@ -21,6 +21,7 @@ export function RedirigirOperacion({ vista }) {
 export default function DescansosYPermisos() {
   const { seccionesDescansos = [] } = useOutletContext() || {};
   const { role } = useAuth();
+  const [parametros] = useSearchParams();
   const [permisos, setReportePermisos] = useState(CARGANDO);
   const [rotacion, setRotacion] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -38,6 +39,7 @@ export default function DescansosYPermisos() {
 
   if (!verPermisos && !verTurnos) return <p role="alert">Tu rol no tiene acceso a Descansos y Permisos.</p>;
 
+  const mostrarSolicitudes = verPermisos && parametros.get('vista') === 'solicitudes';
   const planActivo = role === 'admin' ? rotacion : null;
 
   return (
@@ -53,13 +55,32 @@ export default function DescansosYPermisos() {
           }}
         />
       </div>
-      <MatrizRotacion key={`rot-${refreshKey}`} alGuardar={setRotacion} acciones={verPermisos && (
+      {verPermisos && (
+        <nav aria-label="Vistas de Descansos y Permisos"
+          className="flex flex-wrap gap-2 rounded-2xl border border-slate-800 bg-[#0e1217] p-1.5">
+          {[['descansos', 'Descansos'], ['solicitudes', 'Solicitudes']].map(([vista, titulo]) => {
+            const activa = (vista === 'solicitudes') === mostrarSolicitudes;
+            const destino = new URLSearchParams(parametros);
+            destino.set('vista', vista);
+            return (
+              <Link key={vista} to={`?${destino}`} aria-current={activa ? 'page' : undefined}
+                className={`flex min-h-10 items-center rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${activa
+                  ? 'bg-[#ff8a00] text-black'
+                  : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'}`}>
+                {titulo}
+              </Link>
+            );
+          })}
+        </nav>
+      )}
+      {!mostrarSolicitudes && <MatrizRotacion key={`rot-${refreshKey}`} alGuardar={setRotacion} acciones={verPermisos && (
         <ReporteModulo titulo="Descansos y permisos" archivo="descansos-y-permisos"
           columnas={['Registro', 'Personal', 'Tipo / Asignado a', 'Turno', 'Inicio', 'Fin', 'Estado']}
           filas={permisos.filas}
           deshabilitado={permisos.cargando} />
-      )} />
-      {verPermisos && <Permisos key={`perm-${refreshKey}`} alCambiarReporte={setReportePermisos} rotacion={planActivo} />}
+      )} />}
+      {verPermisos && <Permisos key={`perm-${refreshKey}`} mostrarSolicitudes={mostrarSolicitudes}
+        alCambiarReporte={setReportePermisos} rotacion={planActivo} />}
     </section>
   );
 }
