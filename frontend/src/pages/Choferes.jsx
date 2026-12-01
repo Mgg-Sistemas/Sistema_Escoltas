@@ -212,14 +212,15 @@ export default function Choferes() {
 
   return (
     <div className="space-y-6">
-      <ReporteModulo archivo="choferes" cargarAmbitos={reporteChoferes} deshabilitado={cargando} />
       {/* Encabezado */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-100">Choferes y Flota Vehicular</h1>
         </div>
 
-        {pestanaActiva === 'conductores' && (
+        <div className="flex flex-wrap items-center gap-2">
+          <ReporteModulo archivo="choferes" cargarAmbitos={reporteChoferes} deshabilitado={cargando} />
+          {pestanaActiva === 'conductores' && (
           <Button variant="primary" leftIcon={Plus} onClick={() => setModalConductorAbierto(true)}>
             Nuevo Expediente
           </Button>
@@ -239,6 +240,7 @@ export default function Choferes() {
             Nueva Unidad
           </Button>
         )}
+        </div>
       </div>
 
       {/* Navegación por pestañas */}

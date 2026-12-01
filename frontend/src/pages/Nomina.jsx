@@ -672,20 +672,17 @@ export default function Nomina({ pestanaActiva }) {
         comprobante_url: comprobanteMeta,
         estado: formPago.estado,
       };
-      const previo = pagosRegistrados.find(
-        (p) => p.periodo_id === formPago.periodo_id && p.escolta_id === formPago.escolta_id,
-      );
-      if (previo) {
-        const { periodo_id: _p, escolta_id: _e, ...cambiosPago } = payloadPago;
-        await actualizar(TABLAS.pagos, previo.id, cambiosPago);
-      } else {
-        await crear(TABLAS.pagos, payloadPago);
-      }
+      const yaPagado = pagosRegistrados
+        .filter((p) => p.periodo_id === formPago.periodo_id && p.escolta_id === formPago.escolta_id && p.estado !== 'anulado')
+        .reduce((acc, p) => acc + (Number(p.monto) || 0), 0);
+
+      await crear(TABLAS.pagos, payloadPago);
 
       const detallePeriodo = detalles.find(
         (d) => d.periodo_id === formPago.periodo_id && d.escolta_id === formPago.escolta_id,
       );
-      if (detallePeriodo && detallePeriodo.estado !== 'pagado' && formPago.estado !== 'anulado' && montoUsd >= totalNomina(detallePeriodo) - 0.01) {
+      const totalAcumulado = yaPagado + montoUsd;
+      if (detallePeriodo && detallePeriodo.estado !== 'pagado' && formPago.estado !== 'anulado' && totalAcumulado >= totalNomina(detallePeriodo) - 0.01) {
         await actualizar(TABLAS.detallesNomina, detallePeriodo.id, {
           estado: 'pagado',
           pagado_at: new Date().toISOString(),
@@ -693,7 +690,7 @@ export default function Nomina({ pestanaActiva }) {
         }).catch(() => {});
       }
 
-      toast.success(previo ? 'Pago actualizado correctamente' : 'Pago registrado correctamente');
+      toast.success('Pago registrado correctamente', `Monto: ${esBs ? `${montoBsNum.toFixed(2)} Bs.` : `$${montoUsd.toFixed(2)} USD`}`);
       setModalPago(false);
       await cargarDatos();
     } catch (e) {
@@ -912,11 +909,10 @@ export default function Nomina({ pestanaActiva }) {
       {importacion && <ImportarNominaModal periodo={importacion}
         detalles={detalles.filter((d) => d.periodo_id === importacion.id && d.estado !== 'pagado')}
         personas={escoltasPorId} recargar={cargarDatos} cerrar={() => setImportacion(null)} />}
-      <ReporteModulo key={pestanaActiva} archivo="nomina" cargarAmbitos={cargarReporte} />
       {errorPagos && <p role="alert" className="rounded-xl border border-amber-500/40 p-3 text-sm text-amber-300">No se pudieron consultar los pagos. {errorPagos}</p>}
       {/* Cabecera Principal */}
       <header className="space-y-4 border-b border-slate-800 pb-5">
-        <div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#ff8a00] to-[#ffd54a] p-0.5 shadow-md">
               <div className="flex h-full w-full items-center justify-center rounded-[10px] bg-[#14171c]">
@@ -932,6 +928,7 @@ export default function Nomina({ pestanaActiva }) {
               </p>
             </div>
           </div>
+          <ReporteModulo key={pestanaActiva} archivo="nomina" cargarAmbitos={cargarReporte} />
         </div>
 
         {((puedeEditar && pestanaActiva === 'nomina') || role === 'admin') && (
@@ -961,6 +958,11 @@ export default function Nomina({ pestanaActiva }) {
                     Pagar período en lote
                   </Button>
                 )}
+                <Button variant="outline" leftIcon={Printer}
+                  disabled={preparandoPdf || !detallesVisibles.length}
+                  onClick={() => verPdfRecibos(detallesVisibles, `recibos-lote-${periodoActivo?.nombre || 'nomina'}.pdf`)}>
+                  Imprimir recibos en lote ({detallesVisibles.length})
+                </Button>
               </>
             )}
             {role === 'admin' && (
@@ -1815,7 +1817,32 @@ export default function Nomina({ pestanaActiva }) {
             onChange={(e) => setFormDetalle((d) => ({ ...d, estado: e.target.value }))}
           />
         </div>
-        <div className="mt-5 flex items-center justify-between rounded-xl border border-brand-500/30 bg-brand-950/40 p-4">
+        <div className="mt-4 space-y-3 rounded-xl border border-slate-700/80 bg-slate-900/60 p-3.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-bold text-[#ffd07a]">Guía rápida de nómina (Moneda activa: $ USD)</span>
+            {tasaBcv > 0 && (
+              <span className="text-slate-400">
+                Apoyo informativo: ≈ {(totalNomina({ ...formDetalle, bonos: sumarBonos(formDetalle) }) * tasaBcv).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs.
+              </span>
+            )}
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
+              <p className="font-semibold text-slate-200">¿Se pagarán horas extras?</p>
+              <p className="mt-0.5 text-slate-400">Si corresponde, ingresa el monto en «Horas Extras (Monto $)» o déjalo en 0.</p>
+            </div>
+            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
+              <p className="font-semibold text-slate-200">¿Añadir un bono? ¿Cómo se llama y de cuánto es?</p>
+              <p className="mt-0.5 text-slate-400">Usa «Bonos puntuales ($)» para bonos únicos del período o «Bono permanente ($)» para mantenerlo fijo.</p>
+            </div>
+          </div>
+          <div className="grid gap-2 border-t border-slate-800 pt-2 sm:grid-cols-3 text-[11px] text-slate-400">
+            <p><strong className="text-slate-200">Pendiente:</strong> En edición; puedes ajustar montos antes de cerrar.</p>
+            <p><strong className="text-sky-300">Aprobado:</strong> Validado y listo para ejecutar el pago.</p>
+            <p><strong className="text-emerald-300">Pagado:</strong> 100% cubierto; habilita recibo oficial MGG.</p>
+          </div>
+        </div>
+        <div className="mt-4 flex items-center justify-between rounded-xl border border-brand-500/30 bg-brand-950/40 p-4">
           <div>
             <p className="text-sm font-semibold text-brand-100">Total Neto Calculado</p>
             <p className="text-xs text-brand-300">Base + bonos + extras − deducciones ($)</p>
@@ -1848,7 +1875,21 @@ export default function Nomina({ pestanaActiva }) {
               required
               value={formPago.escolta_id}
               error={errores.escolta_id}
-              onChange={(e) => setFormPago((p) => ({ ...p, escolta_id: e.target.value }))}
+              onChange={(e) => {
+                const escId = e.target.value;
+                const det = detalles.find((d) => d.escolta_id === escId && d.periodo_id === formPago.periodo_id);
+                const yaPag = pagosRegistrados
+                  .filter((p) => p.escolta_id === escId && p.periodo_id === formPago.periodo_id && p.estado !== 'anulado')
+                  .reduce((acc, p) => acc + (Number(p.monto) || 0), 0);
+                const pendienteUsd = det ? Math.max(0, Math.round((totalNomina(det) - yaPag) * 100) / 100) : 0;
+                const t = Number(formPago.tasa) || tasaBcv || 0;
+                setFormPago((p) => ({
+                  ...p,
+                  escolta_id: escId,
+                  monto: pendienteUsd > 0 ? String(pendienteUsd) : p.monto,
+                  monto_bs: p.moneda === 'BS' && pendienteUsd > 0 && t > 0 ? String(Math.round(pendienteUsd * t * 100) / 100) : p.monto_bs,
+                }));
+              }}
             >
               <option value="">Selecciona un trabajador...</option>
               {escoltas.map((esc) => (
@@ -1945,16 +1986,23 @@ export default function Nomina({ pestanaActiva }) {
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Input
-                label="Monto ($ USD)"
-                type="number"
-                min="0"
-                step="0.01"
-                required
-                value={formPago.monto}
-                error={errores.monto}
-                onChange={(e) => setFormPago((p) => ({ ...p, monto: e.target.value }))}
-              />
+              <div>
+                <Input
+                  label="Monto a pagar ($ USD) — Moneda activa"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  required
+                  value={formPago.monto}
+                  error={errores.monto}
+                  onChange={(e) => setFormPago((p) => ({ ...p, monto: e.target.value }))}
+                />
+                {tasaBcv > 0 && Number(formPago.monto) > 0 && (
+                  <p className="mt-1 text-xs text-slate-400">
+                    Apoyo informativo: ≈ {(Number(formPago.monto) * tasaBcv).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs. (BCV)
+                  </p>
+                )}
+              </div>
               <Input
                 label="Fecha de Pago"
                 type="date"

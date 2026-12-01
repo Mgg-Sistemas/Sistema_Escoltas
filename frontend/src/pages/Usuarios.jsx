@@ -454,6 +454,13 @@ export default function Usuarios() {
       render: (fila) => {
         const estaActivo = fila.active !== false;
         const bloqueadoTemporal = Boolean(fila.bloqueado_hasta && new Date(fila.bloqueado_hasta) > new Date());
+        const esAdminInmutable = fila.role === 'admin';
+
+        if (esAdminInmutable) {
+          return (
+            <Badge tone="naranja">Administrador inmutable</Badge>
+          );
+        }
 
         return (
           <div className="flex flex-wrap items-center gap-2">
@@ -479,14 +486,15 @@ export default function Usuarios() {
 
   return (
     <div className="space-y-6">
-      <ReporteModulo archivo="usuarios" cargarAmbitos={reporteUsuarios} />
       {/* Encabezado */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-100">Usuarios y Seguridad</h1>
         </div>
 
-        {vista === 'usuarios' && (
+        <div className="flex flex-wrap items-center gap-2">
+          <ReporteModulo archivo="usuarios" cargarAmbitos={reporteUsuarios} />
+          {vista === 'usuarios' && (
           <Button variant="primary" leftIcon={UserPlus} onClick={() => setCreando(true)}>
             Nuevo Usuario
           </Button>
@@ -496,6 +504,7 @@ export default function Usuarios() {
             Nueva Autorización
           </Button>
         )}
+        </div>
       </div>
 
       {/* Selector de subvista estilo GT */}

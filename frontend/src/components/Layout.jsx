@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import AccionesRapidas from './AccionesRapidas.jsx';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
+  Bell,
   CircleHelp,
   ClipboardCheck,
   CreditCard,
@@ -33,6 +34,7 @@ import { iniciales } from '../lib/data.js';
 import { api, apiFetch } from '../lib/api.js';
 import { hoyVE, infoDiaBancario } from '../lib/calendarioBancario.js';
 import HistorialTasasModal from './HistorialTasasModal.jsx';
+import NotificacionesAgrupadasModal from './NotificacionesAgrupadasModal.jsx';
 import VistaTelefono from './VistaTelefono.jsx';
 import { resolverVistasTelefono } from '../lib/vistasTelefono.js';
 import { emitirWebPush } from '../lib/webpush.js';
@@ -134,6 +136,7 @@ export default function Layout() {
   const [tasas, setTasas] = useState(null);
   const [modalTasasAbierto, setModalTasasAbierto] = useState(false);
   const [vistaMovilAbierta, setVistaMovilAbierta] = useState(false);
+  const [notificacionesAbiertas, setNotificacionesAbiertas] = useState(false);
   useEffect(() => {
     if (!vistaMovilAbierta) return;
     const overflow = document.body.style.overflow;
@@ -440,6 +443,16 @@ export default function Layout() {
               </NavLink>
             )}
 
+            <button
+              type="button"
+              onClick={() => setNotificacionesAbiertas(true)}
+              aria-label="Notificaciones agrupadas"
+              title="Notificaciones agrupadas y Push"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-[#9aa6b5] transition-colors hover:bg-[#2b3038] hover:text-[#ff8a00]"
+            >
+              <Bell className="h-4.5 w-4.5" aria-hidden="true" />
+            </button>
+
             <NavLink
               to="/ayuda"
               aria-label="Ir a la ayuda"
@@ -649,6 +662,11 @@ export default function Layout() {
         tasasActivas={tasas}
         onTasasActualizadas={setTasas}
         onClose={() => setModalTasasAbierto(false)}
+      />
+
+      <NotificacionesAgrupadasModal
+        open={notificacionesAbiertas}
+        onClose={() => setNotificacionesAbiertas(false)}
       />
 
       {vistaMovilAbierta && createPortal(

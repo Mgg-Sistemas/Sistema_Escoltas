@@ -41,6 +41,7 @@ import CarnetPersonal from '../components/CarnetPersonal.jsx';
 import MatrizEquipos from '../components/MatrizEquipos.jsx';
 import ModalMotivoCambio from '../components/ModalMotivoCambio.jsx';
 import HistorialRotacionModal from '../components/HistorialRotacionModal.jsx';
+import SelectorConCreacion from '../components/SelectorConCreacion.jsx';
 import SelectorFotoPersonal from '../components/SelectorFotoPersonal.jsx';
 import { subirFotoPersonal, useEstadoFotoPersonal } from '../lib/fotosPersonal.js';
 import PapeleraModal from '../components/PapeleraModal.jsx';
@@ -163,6 +164,12 @@ export default function Escoltas() {
   const [guardandoCategoria, setGuardandoCategoria] = useState(false);
   const [cambioPendiente, setCambioPendiente] = useState(null);
   const [historialRotacionAbierto, setHistorialRotacionAbierto] = useState(false);
+  const [filtroGrado, setFiltroGrado] = useState('todos');
+  const [filtroArea, setFiltroArea] = useState('todas');
+  const [filtroVigencia, setFiltroVigencia] = useState('todas');
+  const [cargosExtra, setCargosExtra] = useState([]);
+  const [areasExtra, setAreasExtra] = useState([]);
+  const [turnosExtra, setTurnosExtra] = useState([]);
   const categorias = useMemo(() => catalogoEquipos(categoriasNuevas), [categoriasNuevas]);
 
   const nombreDestinoEquipo = (equipo) => destinos.find(({ id }) => id === equipo?.destino?.id)?.nombre;
@@ -357,19 +364,45 @@ export default function Escoltas() {
   }, [personal]);
 
   // Filtrado
+  const opcionesCargos = useMemo(() => {
+    const base = ['Escolta de Seguridad', 'Oficial de Seguridad', 'Chofer de Seguridad', 'Supervisor de Turno', 'Jefe de Grupo'];
+    const dinamicos = personal.map((p) => p.cargo).filter(Boolean);
+    return [...new Set([...base, ...dinamicos, ...cargosExtra])].sort((a, b) => a.localeCompare(b, 'es'));
+  }, [personal, cargosExtra]);
+
+  const opcionesAreas = useMemo(() => {
+    const base = ['ALIANZA MGG / GOLDEN LION 1127', 'Sede Principal', 'Operaciones', 'Seguridad Ejecutiva'];
+    const dinamicos = [...personal.map((p) => p.area), ...destinos.map((d) => d.nombre)].filter(Boolean);
+    return [...new Set([...base, ...dinamicos, ...areasExtra])].sort((a, b) => a.localeCompare(b, 'es'));
+  }, [personal, destinos, areasExtra]);
+
+  const opcionesTurnos = useMemo(() => {
+    const base = ['Diurno (08:00 - 20:00)', 'Nocturno (20:00 - 08:00)', '24x24', '21x7', 'Administrativo'];
+    const dinamicos = personal.map((p) => p.turno).filter(Boolean);
+    return [...new Set([...base, ...dinamicos, ...turnosExtra])].sort((a, b) => a.localeCompare(b, 'es'));
+  }, [personal, turnosExtra]);
+
   const filtradosMatriz = useMemo(() => {
     const normalizar = (v) => String(v || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
     const texto = normalizar(busqueda.trim());
+    const hoy = hoyISO();
     return personal.filter((p) => {
       const coincideEstado = filtroEstado === 'todos' || p.estado === filtroEstado;
+      const coincideGrado = filtroGrado === 'todos' || String(p.grado_id || '') === String(filtroGrado);
+      const coincideArea = filtroArea === 'todas' || (p.area || '') === filtroArea;
+      const vig = p.notas?.match(/\[VIGENCIA:(\d{4}-\d{2}-\d{2})\]/)?.[1] || '';
+      const coincideVigencia = filtroVigencia === 'todas'
+        || (filtroVigencia === 'vigente' && Boolean(vig) && vig >= hoy)
+        || (filtroVigencia === 'vencido' && Boolean(vig) && vig < hoy)
+        || (filtroVigencia === 'sin_vigencia' && !vig);
       const coincideTexto =
         !texto ||
         [p.nombres, p.apellidos, p.codigo, p.cedula, p.telefono, p.cargo, p.area, p.direccion, gradosPorId[p.grado_id]].some((val) =>
           normalizar(val).includes(texto),
         );
-      return coincideEstado && coincideTexto;
+      return coincideEstado && coincideGrado && coincideArea && coincideVigencia && coincideTexto;
     });
-  }, [personal, filtroEstado, busqueda, gradosPorId]);
+  }, [personal, filtroEstado, filtroGrado, filtroArea, filtroVigencia, busqueda, gradosPorId]);
 
   const filtrados = useMemo(() => {
     return filtradosMatriz.filter((p) => categoriaActiva === 'todos' || (p.categoria || 'escolta') === categoriaActiva);
@@ -767,12 +800,6 @@ export default function Escoltas() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-2">
-        <ReporteModulo archivo="personal" cargarAmbitos={reportePersonal} />
-        <Button type="button" size="sm" variant="outline" leftIcon={History} onClick={() => setHistorialRotacionAbierto(true)}>
-          Histórico de rotación
-        </Button>
-      </div>
       {/* Cabecera Principal con Identidad Corporativa */}
       <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-slate-800 pb-5">
         <div>
@@ -794,6 +821,10 @@ export default function Escoltas() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-center">
+          <ReporteModulo archivo="personal" cargarAmbitos={reportePersonal} />
+          <Button type="button" size="sm" variant="outline" leftIcon={History} onClick={() => setHistorialRotacionAbierto(true)}>
+            Histórico de rotación
+          </Button>
           <BotonRestablecerModulo
             modulo="personal"
             size="md"
@@ -978,30 +1009,57 @@ export default function Escoltas() {
           </div>
         }
       >
-        <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="relative">
+        <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="relative sm:col-span-2 lg:col-span-1">
             <Search className="pointer-events-none absolute left-3 top-3 h-5 w-5 text-slate-400" aria-hidden="true" />
             <input
               type="search"
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value.toLocaleUpperCase("es"))}
-              placeholder="Buscar por nombre, grado, código, cédula o dirección…"
+              placeholder="Buscar nombre, grado, cédula…"
               className="block min-h-11 w-full rounded-xl border border-slate-700 bg-slate-900/80 pl-10 pr-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-[#ff8a00] focus:outline-none focus:ring-2 focus:ring-[#ff8a00]/20"
             />
           </div>
-          <div className="relative">
-            <Filter className="pointer-events-none absolute left-3 top-3 h-5 w-5 text-slate-400" aria-hidden="true" />
-            <SelectorBuscable nombre="estados operativos"
-              value={filtroEstado}
-              onChange={(e) => setFiltroEstado(e.target.value)}
-              className="block min-h-11 w-full appearance-none rounded-xl border border-slate-700 bg-slate-900/80 pl-10 pr-3 text-sm text-slate-100 focus:border-[#ff8a00] focus:outline-none focus:ring-2 focus:ring-[#ff8a00]/20"
-            >
-              <option value="todos">Todos los estados operativos</option>
-              {OPCIONES_ESTADO_ESCOLTA.map((opcion) => (
-                <option key={opcion.value} value={opcion.value}>{opcion.label}</option>
-              ))}
-            </SelectorBuscable>
-          </div>
+          <SelectorBuscable nombre="estados operativos"
+            value={filtroEstado}
+            onChange={(e) => setFiltroEstado(e.target.value)}
+            className="block min-h-11 w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3 text-sm text-slate-100 focus:border-[#ff8a00] focus:outline-none"
+          >
+            <option value="todos">Todos los estados</option>
+            {OPCIONES_ESTADO_ESCOLTA.map((opcion) => (
+              <option key={opcion.value} value={opcion.value}>{opcion.label}</option>
+            ))}
+          </SelectorBuscable>
+          <SelectorBuscable nombre="grados"
+            value={filtroGrado}
+            onChange={(e) => setFiltroGrado(e.target.value)}
+            className="block min-h-11 w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3 text-sm text-slate-100 focus:border-[#ff8a00] focus:outline-none"
+          >
+            <option value="todos">Todos los grados</option>
+            {grados.map((g) => (
+              <option key={g.id} value={g.id}>{g.nombre}</option>
+            ))}
+          </SelectorBuscable>
+          <SelectorBuscable nombre="áreas o sedes"
+            value={filtroArea}
+            onChange={(e) => setFiltroArea(e.target.value)}
+            className="block min-h-11 w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3 text-sm text-slate-100 focus:border-[#ff8a00] focus:outline-none"
+          >
+            <option value="todas">Todas las áreas / sedes</option>
+            {opcionesAreas.map((a) => (
+              <option key={a} value={a}>{a}</option>
+            ))}
+          </SelectorBuscable>
+          <SelectorBuscable nombre="vigencia de carnet"
+            value={filtroVigencia}
+            onChange={(e) => setFiltroVigencia(e.target.value)}
+            className="block min-h-11 w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3 text-sm text-slate-100 focus:border-[#ff8a00] focus:outline-none"
+          >
+            <option value="todas">Vigencia: Todas</option>
+            <option value="vigente">Carnet vigente</option>
+            <option value="vencido">Carnet vencido</option>
+            <option value="sin_vigencia">Sin vigencia registrada</option>
+          </SelectorBuscable>
         </div>
 
         {vista === 'matriz' ? (
@@ -1346,31 +1404,60 @@ export default function Escoltas() {
           <fieldset hidden={!modoAvanzado} className="sm:col-span-2">
             <legend className="mb-3 text-sm font-semibold">Datos operativos y de contacto</legend>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Select
+              <SelectorConCreacion
                 label="Grado / Jerarquía"
                 value={formulario.grado_id}
+                placeholder="Sin grado asignado"
+                nuevoPlaceholder="Ej. SM/1ERA"
+                options={grados.map((g) => ({ value: g.id, label: g.nombre }))}
                 onChange={(e) => cambiarCampo('grado_id', e.target.value)}
-              >
-                <option value="">Sin grado asignado</option>
-                {grados.map((g) => (
-                  <option key={g.id} value={g.id}>{g.nombre}</option>
-                ))}
-              </Select>
-              <Input
-                label="Cargo / Función Específica" maxLength={120} value={formulario.cargo}
-                onChange={(e) => cambiarCampo('cargo', e.target.value)} placeholder="Ej. MY · LANCERO"
+                onCrear={async (nombreGrado) => {
+                  const creado = await crear(TABLAS.grados, { nombre: nombreGrado.toLocaleUpperCase('es') });
+                  setGrados((prev) => [...prev, creado]);
+                  return creado.id;
+                }}
               />
-              <Input
-                label="Área / Sede Asignada" maxLength={120} value={formulario.area}
-                onChange={(e) => cambiarCampo('area', e.target.value)} placeholder="Ej. ALIANZA MGG / GOLDEN LION 1127"
+              <SelectorConCreacion
+                label="Cargo / Función Específica"
+                value={formulario.cargo}
+                placeholder="Selecciona un cargo"
+                nuevoPlaceholder="Ej. MY · LANCERO"
+                options={opcionesCargos.map((c) => ({ value: c, label: c }))}
+                onChange={(e) => cambiarCampo('cargo', e.target.value)}
+                onCrear={(nuevo) => {
+                  const limpio = nuevo.toLocaleUpperCase('es');
+                  setCargosExtra((prev) => [...new Set([...prev, limpio])]);
+                  return limpio;
+                }}
+              />
+              <SelectorConCreacion
+                label="Área / Sede Asignada"
+                value={formulario.area}
+                placeholder="Selecciona un área o sede"
+                nuevoPlaceholder="Ej. ALIANZA MGG / GOLDEN LION 1127"
+                options={opcionesAreas.map((a) => ({ value: a, label: a }))}
+                onChange={(e) => cambiarCampo('area', e.target.value)}
+                onCrear={(nuevo) => {
+                  const limpio = nuevo.toLocaleUpperCase('es');
+                  setAreasExtra((prev) => [...new Set([...prev, limpio])]);
+                  return limpio;
+                }}
               />
               <Input
                 label="Teléfono Móvil" type="tel" value={formulario.telefono}
                 onChange={(e) => cambiarCampo('telefono', e.target.value)} placeholder="Ej. 0414-1234567"
               />
-              <Input
-                label="Turno Habitual" maxLength={80} value={formulario.turno}
-                onChange={(e) => cambiarCampo('turno', e.target.value)} placeholder="Ej. Diurno (08:00 - 20:00)"
+              <SelectorConCreacion
+                label="Turno Habitual"
+                value={formulario.turno}
+                placeholder="Selecciona un turno"
+                nuevoPlaceholder="Ej. Diurno (08:00 - 20:00)"
+                options={opcionesTurnos.map((t) => ({ value: t, label: t }))}
+                onChange={(e) => cambiarCampo('turno', e.target.value)}
+                onCrear={(nuevo) => {
+                  setTurnosExtra((prev) => [...new Set([...prev, nuevo])]);
+                  return nuevo;
+                }}
               />
               <Input
                 label="Fecha de Ingreso" type="date" alElegirFecha={(fecha) => cambiarCampo('fecha_ingreso', fecha)} value={formulario.fecha_ingreso}

@@ -154,16 +154,18 @@ export default function Ajustes() {
       {!cargando && role === "admin" && ['empresa_nombre', 'empresa_rif'].some((clave) => !ajustesEditables.has(clave)) && (
         <p className="text-sm text-slate-400">Los campos deshabilitados aún requieren configuración en el sistema.</p>
       )}
-      <ReporteModulo archivo="configuracion" cargarAmbitos={reporteAjustes} />
       {/* Encabezado */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-100">Ajustes y Configuración</h1>
         </div>
 
-        <Button variant="primary" leftIcon={Save} onClick={handleGuardar} disabled={cargando || guardando || !cambios.length}>
-          {guardando ? 'Guardando...' : 'Guardar Ajustes'}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <ReporteModulo archivo="configuracion" cargarAmbitos={reporteAjustes} />
+          <Button variant="primary" leftIcon={Save} onClick={handleGuardar} disabled={cargando || guardando || !cambios.length}>
+            {guardando ? 'Guardando...' : 'Guardar Ajustes'}
+          </Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

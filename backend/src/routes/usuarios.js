@@ -140,6 +140,17 @@ router.patch(
       throw new ApiError(400, 'No puedes cambiar tu propio rol o estado desde esta pantalla.', 'PROHIBIDO');
     }
 
+    const { data: objetivo, error: errorObjetivo } = await supabase
+      .from('profiles')
+      .select('id, role, usuario')
+      .eq('id', id)
+      .maybeSingle();
+    if (errorObjetivo) throw mapSupabaseError(errorObjetivo, 'No fue posible consultar el usuario.');
+    if (!objetivo) throw new ApiError(404, 'No se encontró el usuario indicado.', 'NO_ENCONTRADO');
+    if (objetivo.role === 'admin') {
+      throw new ApiError(403, 'El usuario administrador es inmutable y no puede ser modificado.', 'ADMIN_INMUTABLE');
+    }
+
     const { escolta_id: escoltaId, ...cambios } = req.body;
     const metadata = {};
     if (cambios.role) {
@@ -186,11 +197,14 @@ router.post(
   asyncHandler(async (req, res) => {
     const { data: perfil, error } = await supabase
       .from('profiles')
-      .select('email')
+      .select('email, role')
       .eq('id', req.params.id)
       .maybeSingle();
     if (error) throw mapSupabaseError(error, 'No fue posible consultar el usuario.');
     if (!perfil) throw new ApiError(404, 'No se encontró el usuario indicado.', 'NO_ENCONTRADO');
+    if (perfil.role === 'admin' && req.params.id !== req.user.id) {
+      throw new ApiError(403, 'El usuario administrador es inmutable y no puede modificarse desde esta gestión.', 'ADMIN_INMUTABLE');
+    }
 
     const redirectTo = `${config.appUrl}/restablecer-clave?origen=recuperacion`;
     const { error: envioError } = await supabaseAnon.auth.resetPasswordForEmail(perfil.email, {

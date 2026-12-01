@@ -323,15 +323,16 @@ export default function Rrhh({ soloPersonal = false }) {
   return (
     <div className="space-y-6">
       <VistaPreviaPdf documento={documentoPdf} onClose={() => setDocumentoPdf(null)} />
-      <ReporteModulo archivo={soloPersonal ? 'fichas-administrativas' : 'anticipos-prestamos'}
-        cargarAmbitos={cargarReporte} />
       {/* Encabezado */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           {soloPersonal ? <h1 className="text-2xl font-bold">Fichas administrativas</h1> : <h2 className="text-xl font-bold">Préstamos y anticipos</h2>}
         </div>
 
-        {soloPersonal && (
+        <div className="flex flex-wrap items-center gap-2">
+          <ReporteModulo archivo={soloPersonal ? 'fichas-administrativas' : 'anticipos-prestamos'}
+            cargarAmbitos={cargarReporte} />
+          {soloPersonal && (
           <Button
             variant="primary"
             leftIcon={UserPlus}
@@ -354,6 +355,7 @@ export default function Rrhh({ soloPersonal = false }) {
             Registrar préstamo o anticipo
           </Button>
         )}
+        </div>
       </div>
       {!soloPersonal && !cargando && (errorDestinatarios || !personalOperativo.length) && (
         <p className="rounded-xl border border-slate-700 p-3 text-sm text-slate-300">
@@ -649,19 +651,30 @@ export default function Rrhh({ soloPersonal = false }) {
               onChange={(e) => setFormAnticipo({ ...formAnticipo, monto_total: e.target.value })}
             />
           </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input
+              label="Número de Cuotas" max={120} step="1"
+              type="number"
+              min="1"
+              required
+              value={formAnticipo.cuotas}
+              onChange={(e) => setFormAnticipo({ ...formAnticipo, cuotas: e.target.value })}
+            />
+            <div className="flex flex-col justify-center rounded-xl border border-slate-700/80 bg-slate-900/60 px-3.5 py-2 text-xs">
+              <span className="text-slate-400">Cuota estimada ($ USD)</span>
+              <strong className="mt-0.5 font-mono text-base text-emerald-400">
+                ${((Number(formAnticipo.monto_total) || 0) / Math.max(1, Number(formAnticipo.cuotas) || 1)).toFixed(2)} USD / cuota
+              </strong>
+            </div>
+          </div>
           <Input
-            label="Número de Cuotas" max={120} step="1"
-            type="number"
-            min="1"
-            value={formAnticipo.cuotas}
-            onChange={(e) => setFormAnticipo({ ...formAnticipo, cuotas: e.target.value })}
+            label="Motivo del préstamo o anticipo"
+            maxLength={500}
+            required
+            placeholder="Ej. Emergencia médica, adelanto de quincena, gastos familiares…"
+            value={formAnticipo.motivo}
+            onChange={(e) => setFormAnticipo({ ...formAnticipo, motivo: e.target.value })}
           />
-          <details className="rounded-xl border border-slate-700 p-3">
-            <summary className="cursor-pointer text-sm font-semibold">Opciones avanzadas</summary>
-            <Input label="Motivo / Observación" maxLength={500} containerClassName="mt-3"
-              value={formAnticipo.motivo}
-              onChange={(e) => setFormAnticipo({ ...formAnticipo, motivo: e.target.value })} />
-          </details>
           <div className="flex justify-end gap-2 pt-4">
             <Button variant="outline" type="button" disabled={guardandoAnticipo} onClick={() => setModalAnticipoAbierto(false)}>
               Cancelar

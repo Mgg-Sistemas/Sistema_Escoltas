@@ -461,16 +461,35 @@ export default function HistorialTasasModal({ open, onClose, tasasActivas, onTas
 
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-4 items-end">
                 <div>
-                  <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Buscar fecha exacta</label>
+                  <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Fecha exacta</label>
                   <div className="relative">
                     <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-500" />
                     <input
                       type="date"
                       value={filtros.fecha}
-                      onChange={(e) => setFiltros((f) => ({ ...f, fecha: e.target.value, desde: '', hasta: '' }))}
+                      onChange={(e) => setFiltros((f) => ({ ...f, fecha: e.target.value, fechaAprox: '', desde: '', hasta: '' }))}
                       className="w-full rounded-xl border border-slate-700 bg-slate-900 pl-8 pr-2 py-1.5 text-xs text-slate-100 focus:border-[#ff8a00] focus:outline-none"
                     />
                   </div>
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Fecha aproximada (±3 días)</label>
+                  <input
+                    type="date"
+                    value={filtros.fechaAprox || ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (!val) {
+                        setFiltros((f) => ({ ...f, fechaAprox: '', desde: '', hasta: '' }));
+                        return;
+                      }
+                      const base = new Date(`${val}T12:00:00Z`);
+                      const d = new Date(base.getTime() - 3 * 86_400_000).toISOString().slice(0, 10);
+                      const h = new Date(base.getTime() + 3 * 86_400_000).toISOString().slice(0, 10);
+                      setFiltros((f) => ({ ...f, fecha: '', fechaAprox: val, desde: d, hasta: h }));
+                    }}
+                    className="w-full rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 focus:border-[#ff8a00] focus:outline-none"
+                  />
                 </div>
                 <div>
                   <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Desde</label>
@@ -504,10 +523,10 @@ export default function HistorialTasasModal({ open, onClose, tasasActivas, onTas
                       <option value="USDT">USDT (Binance)</option>
                     </SelectorBuscable>
                   </div>
-                  {(filtros.fecha || filtros.desde || filtros.hasta || filtros.moneda) && (
+                  {(filtros.fecha || filtros.fechaAprox || filtros.desde || filtros.hasta || filtros.moneda) && (
                     <button
                       type="button"
-                      onClick={() => setFiltros({ fecha: '', desde: '', hasta: '', moneda: '' })}
+                      onClick={() => setFiltros({ fecha: '', fechaAprox: '', desde: '', hasta: '', moneda: '' })}
                       title="Limpiar filtros"
                       className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-700 bg-slate-900 text-slate-300 hover:border-[#ff8a00] hover:text-white"
                     >
@@ -544,30 +563,44 @@ export default function HistorialTasasModal({ open, onClose, tasasActivas, onTas
                       </td>
                     </tr>
                   ) : (
-                    filas.map((fila) => {
-                      const esManual = fila.fuente === 'manual';
-                      return (
-                        <tr key={fila.id || `${fila.fecha}-${fila.moneda}`} className="border-t border-slate-800/80 hover:bg-slate-800/30">
-                          <td className="p-2.5 font-mono text-slate-200 whitespace-nowrap">
-                            <div className="flex items-center gap-1.5">
-                              <span>{fmtFecha(fila.fecha)}</span>
-                              {fila.esBancario && (
-                                <span
-                                  title={fila.motivoBancario || 'Día bancario SUDEBAN'}
-                                  className="rounded bg-amber-500/20 border border-amber-500/40 px-1.5 py-0.5 text-[9px] font-bold text-amber-300"
-                                >
-                                  🏛 Bancario
-                                </span>
-                              )}
-                            </div>
+                    Object.entries(
+                      filas.reduce((acc, fila) => {
+                        const dia = String(fila.fecha || '').slice(0, 10);
+                        if (!acc[dia]) acc[dia] = [];
+                        acc[dia].push(fila);
+                        return acc;
+                      }, {}),
+                    ).map(([dia, grupoDia]) => (
+                      <React.Fragment key={dia}>
+                        <tr className="border-t border-slate-700/80 bg-[#1a202c]">
+                          <td colSpan={puedeEditar ? 5 : 4} className="px-2.5 py-1.5 text-[11px] font-bold text-[#ffd07a]">
+                            📅 {fmtFecha(dia)} · {grupoDia.length} {grupoDia.length === 1 ? 'tasa' : 'tasas'}
                           </td>
-                          <td className="p-2.5 font-bold text-white whitespace-nowrap">{etiquetaMoneda(fila.moneda)}</td>
-                          <td className="p-2.5 text-right font-mono font-bold text-emerald-400 whitespace-nowrap">
-                            {fmtBs(fila.tasa)}
-                          </td>
-                          <td className="p-2.5 whitespace-nowrap">
-                            <span className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
-                              esManual
+                        </tr>
+                        {grupoDia.map((fila) => {
+                          const esManual = fila.fuente === 'manual';
+                          return (
+                            <tr key={fila.id || `${fila.fecha}-${fila.moneda}`} className="border-t border-slate-800/80 hover:bg-slate-800/30">
+                              <td className="p-2.5 font-mono text-slate-200 whitespace-nowrap">
+                                <div className="flex items-center gap-1.5">
+                                  <span>{fmtFecha(fila.fecha)}</span>
+                                  {fila.esBancario && (
+                                    <span
+                                      title={fila.motivoBancario || 'Día bancario SUDEBAN'}
+                                      className="rounded bg-amber-500/20 border border-amber-500/40 px-1.5 py-0.5 text-[9px] font-bold text-amber-300"
+                                    >
+                                      🏛 Bancario
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="p-2.5 font-bold text-white whitespace-nowrap">{etiquetaMoneda(fila.moneda)}</td>
+                              <td className="p-2.5 text-right font-mono font-bold text-emerald-400 whitespace-nowrap">
+                                {fmtBs(fila.tasa)}
+                              </td>
+                              <td className="p-2.5 whitespace-nowrap">
+                                <span className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
+                                  esManual
                                 ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
                                 : 'bg-slate-800 text-slate-300 border border-slate-700'
                             }`}>
@@ -603,7 +636,9 @@ export default function HistorialTasasModal({ open, onClose, tasasActivas, onTas
                           )}
                         </tr>
                       );
-                    })
+                    })}
+                      </React.Fragment>
+                    ))
                   )}
                 </tbody>
               </table>

@@ -241,8 +241,13 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
       primary: true,
       render: (fila) => (
         <div className="min-w-0">
-          <p className="truncate font-bold text-slate-900">{nombreCompleto(mapas.escoltas[fila.escolta_id])}</p>
-          <p className="text-xs text-slate-500">{nombreTipo(mapas.tipos[fila.tipo_id])}</p>
+          <p className="truncate font-bold text-slate-100">{nombreCompleto(mapas.escoltas[fila.escolta_id])}</p>
+          <p className="text-xs text-slate-400">{nombreTipo(mapas.tipos[fila.tipo_id])}</p>
+          {fila.motivo && (
+            <p className="mt-1 line-clamp-2 text-xs text-amber-200/90 md:hidden">
+              <strong className="text-slate-300">Motivo:</strong> {fila.motivo}
+            </p>
+          )}
         </div>
       ),
     },
@@ -256,7 +261,20 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
         </span>
       ),
     },
-    { key: 'motivo', label: 'Motivo', render: (fila) => <span className="block max-w-xs truncate">{fila.motivo || '—'}</span>, mobile: false },
+    {
+      key: 'motivo',
+      label: 'Motivo y revisión',
+      render: (fila) => (
+        <div className="max-w-xs space-y-0.5 text-xs">
+          <p className="text-slate-200">{fila.motivo || 'Sin motivo registrado'}</p>
+          {fila.notas_revision && (
+            <p className="text-slate-400">
+              <strong className="text-slate-300">Revisión:</strong> {fila.notas_revision}
+            </p>
+          )}
+        </div>
+      ),
+    },
     { key: 'estado', label: 'Estado', render: (fila) => <Badge tone={estadoTone(fila.estado)}>{estadoLabel(fila.estado)}</Badge> },
   ];
 
@@ -367,7 +385,17 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
         )}>
         {permisoCalendario && (
           <div className="space-y-3">
-            <p>{nombreTipo(mapas.tipos[permisoCalendario.permiso.tipo_id])} · {estadoLabel(permisoCalendario.permiso.estado)}</p>
+            <div className="rounded-xl border border-slate-800 bg-[#0e1217] p-3 text-sm text-slate-200">
+              <p className="font-semibold">{nombreTipo(mapas.tipos[permisoCalendario.permiso.tipo_id])} · {estadoLabel(permisoCalendario.permiso.estado)}</p>
+              <p className="mt-1 text-xs text-slate-300">
+                <strong className="text-slate-100">Motivo:</strong> {permisoCalendario.permiso.motivo || 'Sin motivo registrado'}
+              </p>
+              {permisoCalendario.permiso.notas_revision && (
+                <p className="mt-1 text-xs text-slate-400">
+                  <strong className="text-slate-300">Notas de revisión:</strong> {permisoCalendario.permiso.notas_revision}
+                </p>
+              )}
+            </div>
             <Input label="Fecha de inicio" type="date" required value={permisoCalendario.inicio} disabled={guardando || !puedeRevisar}
               onChange={(e) => setPermisoCalendario((prev) => ({ ...prev, inicio: e.target.value }))} />
             <Input label="Fecha de fin" type="date" value={permisoCalendario.fin} min={permisoCalendario.inicio} disabled={guardando || !puedeRevisar}

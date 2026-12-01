@@ -1,4 +1,4 @@
-import { supabase } from '../lib/supabase.js';
+import { decodificarMetaPago } from '../lib/pagoMeta.js';
 import { apiFetch } from '../lib/api.js';
 import { categoriaEquipo, nombreCompleto, TABLAS, totalNomina } from '../lib/data.js';
 import { estadoLabel, ROLES_LABELS } from '../lib/constants.js';
@@ -103,7 +103,7 @@ export function reporteNomina(recibos) {
   return async (senal) => {
     const [detalles, pagos] = await Promise.all([
       leer(TABLAS.detallesNomina, 'id,escolta_id,periodo_id,estado,sueldo_base,bonos,horas_extras,descuentos,pagado_at,escoltas(nombres,apellidos),periodos_nomina(nombre,fecha_inicio)', senal),
-      leer(TABLAS.pagos, 'id,fecha_pago,metodo,estado,monto,escoltas(nombres,apellidos),periodos_nomina(nombre)', senal),
+      leer(TABLAS.pagos, 'id,fecha_pago,metodo,estado,monto,comprobante_url,escoltas(nombres,apellidos),periodos_nomina(nombre)', senal),
     ]);
     const porPeriodo = (r) => r.periodos_nomina?.nombre;
     const nomina = definirAmbito('nomina', 'Nómina',
@@ -114,8 +114,21 @@ export function reporteNomina(recibos) {
       ['Personal', 'Período', 'Fecha de pago', 'Estado', 'Neto USD'],
       detalles.filter((r) => r.estado === 'pagado').map((r) => [nombre(r.escoltas), porPeriodo(r), r.pagado_at, etiqueta(r), totalNomina(r)]));
     const desembolsos = definirAmbito('pagos', 'Pagos registrados',
-      ['Personal', 'Período', 'Fecha de pago', 'Método', 'Estado', 'Moneda', 'Monto'],
-      pagos.map((r) => [nombre(r.escoltas), porPeriodo(r), r.fecha_pago, r.metodo, etiqueta(r), 'USD', cantidad(r.monto)]));
+      ['Personal', 'Período', 'Fecha de pago', 'Método', 'Estado', 'Moneda', 'Monto', 'Equivalente USD'],
+      pagos.map((r) => {
+        const meta = decodificarMetaPago(r);
+        const esBs = meta.moneda === 'BS' && meta.montoBs != null;
+        return [
+          nombre(r.escoltas),
+          porPeriodo(r),
+          r.fecha_pago,
+          meta.tipoLabel || r.metodo,
+          etiqueta(r),
+          esBs ? 'Bs.' : 'USD',
+          esBs ? cantidad(meta.montoBs) : cantidad(meta.montoUsd),
+          cantidad(meta.montoUsd),
+        ];
+      }));
     return recibos ? [comprobantes, desembolsos, nomina] : [nomina, comprobantes, desembolsos];
   };
 }
