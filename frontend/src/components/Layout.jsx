@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import AccionesRapidas from './AccionesRapidas.jsx';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   CircleHelp,
@@ -162,6 +163,11 @@ export default function Layout() {
       && configuracion?.permisos?.[modulo]?.lectura === true)
     : puede(modulo), [puede, rolPersonalizado, configuracion]);
   const seccionesDescansos = ['permisos', 'distribucion'].filter(accesoModulo);
+  const accesosDashboard = {
+    accesoPersonal: accesoModulo('escoltas'),
+    seccionesDescansos,
+    seccionesNomina: ['nomina', 'rrhh'].filter(accesoModulo),
+  };
   const seccionesFiltradas = useMemo(() => SECCIONES_NAVEGACION.map((sec) => ({
     ...sec,
     items: sec.items.flatMap((item) => {
@@ -179,6 +185,11 @@ export default function Layout() {
   );
 
   const accesosTelefono = resolverVistasTelefono(todosLosItems, configuracion, role);
+  const accesosDashboardTelefono = {
+    accesoPersonal: accesosTelefono.some(({ to }) => to === '/escoltas'),
+    seccionesDescansos: accesosTelefono.find(({ to }) => to === '/permisos')?.secciones || [],
+    seccionesNomina: accesosTelefono.find(({ to }) => to === '/nomina')?.secciones || [],
+  };
   const soloTelefono = configuracion?.solo_telefono === true;
   const solicitaTelefono = new URLSearchParams(location.search).get('telefono') === '1';
   const esInicio = location.pathname === '/';
@@ -230,7 +241,12 @@ export default function Layout() {
           )}
           <button type="button" className="ml-auto p-2 text-slate-300" onClick={cerrarSesion} disabled={cerrandoSesion}>Cerrar sesión</button>
         </div>
-        {esInicio ? <VistaTelefono accesos={accesosTelefono} /> : <Outlet context={{ telefono: true, seccionesDescansos: accesosTelefono.find(({ to }) => to === '/permisos')?.secciones || [], seccionesNomina: accesosTelefono.find(({ to }) => to === '/nomina')?.secciones || [] }} />}
+        {esInicio ? (
+          <div className="space-y-4">
+            <VistaTelefono accesos={accesosTelefono} />
+            <AccionesRapidas {...accesosDashboardTelefono} telefono />
+          </div>
+        ) : <Outlet context={{ ...accesosDashboardTelefono, telefono: true }} />}
       </main>
     );
   }
@@ -462,6 +478,9 @@ export default function Layout() {
         {esInicio && (
           <div className="md:hidden">
             <VistaTelefono accesos={accesosTelefono} alAbrirMenu={() => setDrawerAbierto(true)} />
+            <div className="mt-4">
+              <AccionesRapidas {...accesosDashboard} />
+            </div>
           </div>
         )}
         <div className={esInicio ? "hidden md:block" : undefined}>
@@ -478,7 +497,7 @@ export default function Layout() {
               </React.Fragment>
             ))}
           </nav>
-          <Outlet context={{ seccionesDescansos, seccionesNomina: ['nomina', 'rrhh'].filter(accesoModulo) }} />
+          <Outlet context={accesosDashboard} />
         </div>
       </main>
 

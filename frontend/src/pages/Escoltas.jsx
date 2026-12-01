@@ -1,4 +1,5 @@
 import ReporteModulo from "../components/ReporteModulo.jsx";
+import { useAccionRapida } from '../hooks/useAccionRapida.js';
 import { useOutletContext } from 'react-router-dom';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
@@ -233,13 +234,14 @@ export default function Escoltas() {
     }
   };
 
-  const guardarCategoria = async () => {
+  const guardarCategoria = async ({ desdeAccion = false } = {}) => {
     if (!nombreCategoria.trim() || guardandoCategoria) return;
     setGuardandoCategoria(true);
     try {
       const creada = await apiFetch('/escoltas/categorias', { method: 'POST', body: { nombre: nombreCategoria } });
       setCategoriasNuevas((prev) => prev.some(({ id }) => id === creada.id) ? prev : [...prev, creada]);
-      setFormulario((prev) => ({ ...prev, categoria: creada.id }));
+      if (desdeAccion) crearGrupo.cerrar();
+      else setFormulario((prev) => ({ ...prev, categoria: creada.id }));
       setNombreCategoria('');
       setAgregandoCategoria(false);
       toast.success('Categoría añadida.');
@@ -453,6 +455,18 @@ export default function Escoltas() {
     setModalAbierto(true);
   };
 
+  const agregarPersonal = useAccionRapida('agregar-personal', puedeEditar, cargando ? undefined : abrirNuevo);
+  const crearGrupo = useAccionRapida('crear-grupo', role === 'admin', () => setNombreCategoria(''));
+  const cerrarFormulario = () => {
+    setModalAbierto(false);
+    if (agregarPersonal.abierta) agregarPersonal.cerrar();
+  };
+  const cerrarGrupo = () => {
+    if (guardandoCategoria) return;
+    setNombreCategoria('');
+    crearGrupo.cerrar();
+  };
+
   const abrirEdicion = (escolta) => {
     setArchivoFoto(null);
     fotoSubida.current = null;
@@ -545,7 +559,7 @@ export default function Escoltas() {
         toast.success('Personal registrado');
       }
 
-      setModalAbierto(false);
+      cerrarFormulario();
       await cargar();
     } catch (error) {
       toast.error('Error al guardar en la base de datos', error.message);
@@ -1128,10 +1142,20 @@ export default function Escoltas() {
         )}
       </Modal>
 
+      <Modal open={crearGrupo.abierta} title="Crear grupo" onClose={cerrarGrupo}
+        onBack={crearGrupo.volver} backDisabled={guardandoCategoria}
+        footer={<Button onClick={() => guardarCategoria({ desdeAccion: true })} loading={guardandoCategoria}
+          disabled={!nombreCategoria.trim()}>Crear grupo</Button>}>
+        <Input label="Nombre del grupo" required value={nombreCategoria} maxLength={60}
+          disabled={guardandoCategoria} onChange={(evento) => setNombreCategoria(evento.target.value)} />
+      </Modal>
+
       {/* Modal Formulario Registro / Edición */}
       <Modal
         open={modalAbierto}
-        onClose={() => { if (!guardando) setModalAbierto(false); }}
+        onClose={() => { if (!guardando) cerrarFormulario(); }}
+        onBack={agregarPersonal.abierta ? agregarPersonal.volver : undefined}
+        backDisabled={guardando}
         title={editando ? 'Editar Ficha de Personal' : 'Registrar Nuevo Integrante'}
         description="Completa la información del personal."
         size="lg"
@@ -1140,7 +1164,7 @@ export default function Escoltas() {
             <Button onClick={guardar} loading={guardando} fullWidth className="sm:w-auto">
               {editando ? 'Guardar Cambios' : 'Registrar Personal'}
             </Button>
-            <Button variant="outline" onClick={() => setModalAbierto(false)} disabled={guardando} fullWidth className="sm:w-auto">
+            <Button variant="outline" onClick={cerrarFormulario} disabled={guardando} fullWidth className="sm:w-auto">
               Cancelar
             </Button>
           </div>

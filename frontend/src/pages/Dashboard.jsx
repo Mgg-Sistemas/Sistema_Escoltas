@@ -1,7 +1,8 @@
 import { asignacionEnFecha, permisoEnFecha } from '../lib/rotacion.js';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import AccionesRapidas from '../components/AccionesRapidas.jsx';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useOutletContext } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
@@ -58,6 +59,7 @@ export default function Dashboard() {
   const { role, roleLabel, user, profile, puede } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
+  const accesos = useOutletContext();
 
   const [cargando, setCargando] = useState(true);
   const [resumen, setResumen] = useState(null);
@@ -360,6 +362,8 @@ export default function Dashboard() {
           </Button>
         </div>
       </div>
+
+      <AccionesRapidas {...accesos} />
 
       {/* FILA 1: 4 INDICADORES CLAVE (KPIs EXACTOS DE LA MAQUETA) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

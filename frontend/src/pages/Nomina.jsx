@@ -2,6 +2,7 @@ import { api } from '../lib/api.js';
 import VistaPreviaPdf from "../components/VistaPreviaPdf.jsx";
 import BotonRestablecerModulo from "../components/BotonRestablecerModulo.jsx";
 import ReporteModulo from "../components/ReporteModulo.jsx";
+import { useAccionRapida } from '../hooks/useAccionRapida.js';
 import { useOutletContext } from 'react-router-dom';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
@@ -142,6 +143,8 @@ export default function Nomina({ pestanaActiva }) {
   const { role } = useAuth();
   const toast = useToast();
   const puedeEditar = ['admin', 'contador'].includes(role);
+  const pagarNomina = useAccionRapida('pagar-nomina', puedeEditar && pestanaActiva === 'nomina');
+  const [periodoPagoId, setPeriodoPagoId] = useState('');
 
 
   // Estados de Nómina
@@ -483,13 +486,24 @@ export default function Nomina({ pestanaActiva }) {
     }
   };
 
-  const abrirPagoLote = async () => {
-    if (!puedeEditar || consultaLote || guardando || periodoActivo?.estado !== 'cerrado') return;
+  const periodosPagables = pagarNomina.abierta ? periodos.filter((periodo) =>
+    periodo.estado === 'cerrado' && detalles.some((detalle) => detalle.periodo_id === periodo.id && detalle.estado !== 'pagado')
+  ) : [];
+  const periodoPago = periodosPagables.find(({ id }) => id === periodoPagoId) || periodosPagables[0];
+  const cerrarPagoLote = () => {
+    if (guardando || consultaLote) return;
+    setLotePago(null);
+    setPeriodoPagoId('');
+    if (pagarNomina.abierta) pagarNomina.cerrar();
+  };
+
+  const abrirPagoLote = async (periodo) => {
+    if (!puedeEditar || consultaLote || guardando || periodo?.estado !== 'cerrado') return;
     setConsultaLote(true);
     try {
-      const resumen = await api.consultarPagoPeriodo(periodoActivo.id);
+      const resumen = await api.consultarPagoPeriodo(periodo.id);
       setLotePago({
-        ...resumen, id: periodoActivo.id, nombre: periodoActivo.nombre,
+        ...resumen, id: periodo.id, nombre: periodo.nombre,
         fecha_pago: hoyISO(), metodo: 'transferencia', referencia: '',
       });
     } catch (error) {
@@ -511,6 +525,8 @@ export default function Nomina({ pestanaActiva }) {
         referencia: lotePago.referencia.trim(),
       });
       setLotePago(null);
+      setPeriodoPagoId('');
+      if (pagarNomina.abierta) pagarNomina.cerrar();
       toast.success('Lote de nómina registrado',
         `${resultado.pagos_creados} nuevos · ${formatearMoneda(resultado.total_pagado)} · ${resultado.pagos_conciliados} ya registrados`);
       await cargarDatos();
@@ -633,7 +649,7 @@ export default function Nomina({ pestanaActiva }) {
                     Agregar Individual
                   </Button>
                   {periodoActivo?.estado === 'cerrado' && (
-                    <Button variant="success" leftIcon={Banknote} onClick={abrirPagoLote}
+                    <Button variant="success" leftIcon={Banknote} onClick={() => abrirPagoLote(periodoActivo)}
                       loading={consultaLote} disabled={cargando || guardando || !detallesDelPeriodo.some((d) => d.estado !== 'pagado')}>
                       Pagar en lote
                     </Button>
@@ -877,17 +893,30 @@ export default function Nomina({ pestanaActiva }) {
       )}
       </div>
 
-      <Modal open={Boolean(lotePago)} title="Registrar pago en lote"
-        onClose={() => { if (!guardando) setLotePago(null); }}
+      <Modal open={Boolean(lotePago) || pagarNomina.abierta} title="Registrar pago en lote"
+        onClose={cerrarPagoLote}
+        onBack={pagarNomina.abierta ? pagarNomina.volver : undefined}
+        backDisabled={guardando || consultaLote}
         footer={lotePago && (
           <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="outline" disabled={guardando} onClick={() => setLotePago(null)}>Cancelar</Button>
+            <Button variant="outline" disabled={guardando} onClick={cerrarPagoLote}>Cancelar</Button>
             <Button variant="success" leftIcon={Banknote} loading={guardando}
               disabled={!lotePago.fecha_pago || lotePago.fecha_pago > hoyISO()} onClick={registrarPagoLote}>
               Confirmar pagos registrados
             </Button>
           </div>
         )}>
+        {pagarNomina.abierta && !lotePago && (
+          cargando ? <p role="status">Cargando períodos…</p> : periodoPago ? (
+            <div className="space-y-4">
+              <Select label="Período de nómina" value={periodoPago.id} disabled={consultaLote}
+                onChange={(e) => setPeriodoPagoId(e.target.value)}>
+                {periodosPagables.map(({ id, nombre }) => <option key={id} value={id}>{nombre}</option>)}
+              </Select>
+              <Button onClick={() => abrirPagoLote(periodoPago)} loading={consultaLote}>Revisar pagos</Button>
+            </div>
+          ) : <p>No hay períodos cerrados con pagos pendientes.</p>
+        )}
         {lotePago && (
           <div className="space-y-4">
             <p className="font-semibold">{lotePago.nombre}</p>

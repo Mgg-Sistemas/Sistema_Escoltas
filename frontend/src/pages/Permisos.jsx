@@ -1,3 +1,4 @@
+import { useAccionRapida } from '../hooks/useAccionRapida.js';
 import { useOutletContext } from 'react-router-dom';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
@@ -111,6 +112,7 @@ export default function Permisos({ alCambiarReporte, rotacion }) {
   const abrirSolicitud = () => {
     const propio = escoltas.find((escolta) => escolta.user_id === user?.id);
     if (role === 'escolta' && !propio) {
+      if (solicitarPermiso.abierta) solicitarPermiso.cerrar();
       toast.warning('No encontramos tu ficha de escolta', 'Pide al administrador que relacione tu usuario con tu ficha.');
       return;
     }
@@ -118,6 +120,16 @@ export default function Permisos({ alCambiarReporte, rotacion }) {
     setErrores({});
     setModalSolicitud(true);
   };
+
+  const proximosDescansos = useAccionRapida('proximos-descansos', true);
+  const solicitarPermiso = useAccionRapida('solicitar-permiso', puedeSolicitar, cargando ? undefined : abrirSolicitud);
+  const cerrarSolicitud = () => {
+    setModalSolicitud(false);
+    if (solicitarPermiso.abierta) solicitarPermiso.cerrar();
+  };
+  const calendario = (!cargando || escoltas.length > 0)
+    ? <CalendarioDescansos escoltas={escoltas} permisos={permisos} rotacion={rotacion} />
+    : null;
 
   const cambiar = (campo, valor) => setFormulario((actual) => ({ ...actual, [campo]: valor }));
 
@@ -151,7 +163,7 @@ export default function Permisos({ alCambiarReporte, rotacion }) {
       setGuardando(true);
       await crear(TABLAS.permisos, valores);
       toast.success('Solicitud enviada', 'Quedó pendiente de revisión por supervisor o administración.');
-      setModalSolicitud(false);
+      cerrarSolicitud();
       await cargar();
     } catch (error) {
       toast.error('No se pudo registrar la solicitud', error.message);
@@ -261,7 +273,12 @@ export default function Permisos({ alCambiarReporte, rotacion }) {
         </button>
       </div>
 
-      {!cargando || escoltas.length > 0 ? <CalendarioDescansos escoltas={escoltas} permisos={permisos} rotacion={rotacion} /> : null}
+      {proximosDescansos.abierta ? (
+        <Modal open title="Próximos descansos" size="xl"
+          onClose={proximosDescansos.cerrar} onBack={proximosDescansos.volver}>
+          {calendario || <p role="status">Cargando calendario…</p>}
+        </Modal>
+      ) : calendario}
 
       {/* Contenedor completo: visible en desktop (md:block) o bajo demanda en móvil */}
       <div className={mostrarHistorialMobile ? 'space-y-6 block' : (telefono ? 'hidden' : 'hidden md:block') + ' space-y-6'}>
@@ -353,14 +370,16 @@ export default function Permisos({ alCambiarReporte, rotacion }) {
 
       <Modal
         open={modalSolicitud}
-        onClose={() => setModalSolicitud(false)}
+        onClose={() => { if (!guardando) cerrarSolicitud(); }}
+        onBack={solicitarPermiso.abierta ? solicitarPermiso.volver : undefined}
+        backDisabled={guardando}
         title="Nueva solicitud de permiso"
         description="Cuéntanos qué permiso necesitas y las fechas. El supervisor revisará la solicitud."
         size="lg"
         footer={
           <div className="flex flex-col gap-2 sm:flex-row-reverse">
             <Button onClick={guardarSolicitud} loading={guardando} fullWidth className="sm:w-auto">Enviar solicitud</Button>
-            <Button variant="outline" onClick={() => setModalSolicitud(false)} disabled={guardando} fullWidth className="sm:w-auto">Cancelar</Button>
+            <Button variant="outline" onClick={cerrarSolicitud} disabled={guardando} fullWidth className="sm:w-auto">Cancelar</Button>
           </div>
         }
       >

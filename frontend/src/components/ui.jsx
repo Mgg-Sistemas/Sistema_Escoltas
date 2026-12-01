@@ -233,6 +233,8 @@ const TAMANOS_MODAL = { sm: 'sm:max-w-md', md: 'sm:max-w-lg', lg: 'sm:max-w-2xl'
 export function Modal({
   open,
   onClose,
+  onBack,
+  backDisabled,
   title,
   description,
   children,
@@ -270,6 +272,11 @@ export function Modal({
       <div className={`relative flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-[#333944] bg-[#23272e] text-[#e7ecf3] shadow-2xl animate-fade-in sm:rounded-2xl ${TAMANOS_MODAL[size] || TAMANOS_MODAL.md}`}>
         <header className="flex shrink-0 items-start justify-between gap-4 border-b border-[#333944] px-5 py-4 sm:px-6">
           <div className="min-w-0">
+            {onBack && (
+              <Button size="sm" variant="ghost" leftIcon={ChevronLeft} onClick={onBack} disabled={backDisabled} className="mb-1">
+                Volver al dashboard
+              </Button>
+            )}
             <h2 className="text-lg font-bold text-[#e7ecf3]">{tituloModal}</h2>
             {descripcionModal && <p className="mt-1 text-sm leading-relaxed text-[#9aa6b5]">{descripcionModal}</p>}
           </div>
