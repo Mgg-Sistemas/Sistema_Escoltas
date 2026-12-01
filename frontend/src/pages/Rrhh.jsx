@@ -568,7 +568,7 @@ export default function Rrhh({ soloPersonal = false }) {
       >
         <form onSubmit={handleGuardarAnticipo} className="space-y-4 text-slate-200">
           <Select
-            label="Personal solicitante"
+            label="Personal solicitante" buscable
             disabled={cargando || guardandoAnticipo || !personal.length}
             help={!cargando && !personal.length ? 'No hay fichas de personal disponibles para seleccionar.' : undefined}
             required

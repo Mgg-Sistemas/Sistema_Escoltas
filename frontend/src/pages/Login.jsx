@@ -62,32 +62,9 @@ export default function Login() {
         </div>
 
         <div className="relative max-w-xl">
-          <div className="inline-flex items-center gap-2 rounded-full badge-cromo px-3 py-1 text-xs font-semibold text-slate-200 mb-4">
-            <span className="h-2 w-2 rounded-full bg-[#ff8a00]" />
-            Control de Personal · Servicios · Nómina
-          </div>
           <h1 className="text-4xl font-extrabold leading-tight text-emblem-gray xl:text-5xl text-metalico">
-            Control integral de escoltas y seguridad
+            Sistema de Escoltas
           </h1>
-          <p className="mt-5 text-base leading-relaxed text-slate-300">
-            Centraliza el control de personal, expedientes digitales, turnos, descansos reglamentarios,
-            servicios de vigilancia y nómina en bolívares y dólares con total trazabilidad.
-          </p>
-          <ul className="mt-9 space-y-4 text-sm text-slate-200">
-            {[
-              'Expediente individual y distribución en tiempo real',
-              'Gestión de descansos acumulados y rotaciones',
-              'Cálculo automático de nómina en Bs y USD (Tasa BCV)',
-              'Acceso administrativo PC y portal ágil móvil',
-            ].map((texto) => (
-              <li key={texto} className="flex items-center gap-3">
-                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#ff8a00] text-xs font-bold text-white shadow">
-                  ✓
-                </span>
-                {texto}
-              </li>
-            ))}
-          </ul>
         </div>
 
         <p className="relative text-xs text-slate-400">
@@ -107,16 +84,7 @@ export default function Login() {
           </div>
 
           <div className="rounded-2xl border border-slate-700/60 bg-[#161b22] p-6 shadow-panel sm:p-8">
-            <div className="mb-6 flex items-center gap-2 lg:hidden">
-              <span className="h-1 w-10 rounded-full bg-brand-500" aria-hidden="true" />
-              <p className="text-xs font-bold uppercase tracking-widest text-brand-400">Bienvenido</p>
-            </div>
-
             <h2 className="text-2xl font-bold text-slate-100">Inicia sesión</h2>
-            <p className="mt-2 text-sm leading-relaxed text-slate-400">
-              Ingresa con el usuario que te dio el administrador, sin correo. Si es tu primera vez,
-              te pediremos cambiar la contraseña temporal.
-            </p>
 
             {!supabaseConfigurado && (
               <div className="mt-5 flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-950/40 p-3 text-sm text-amber-200">

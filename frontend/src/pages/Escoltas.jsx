@@ -260,6 +260,7 @@ export default function Escoltas() {
   const fotoSubida = useRef(null);
   const [archivoFotoCi, setArchivoFotoCi] = useState(null);
   const fotoCiSubida = useRef(null);
+  const [modoAvanzado, setModoAvanzado] = useState(false);
   const [modalAbierto, setModalAbierto] = useState(false);
   const [editando, setEditando] = useState(null);
   const [perfilFicha, setPerfilFicha] = useState(null);
@@ -452,6 +453,7 @@ export default function Escoltas() {
       categoria: categoriaActiva === 'todos' ? 'escolta' : categoriaActiva,
     });
     setErrores({});
+    setModoAvanzado(false);
     setModalAbierto(true);
   };
 
@@ -493,6 +495,7 @@ export default function Escoltas() {
       foto_ci_url: escolta.foto_ci_url || '',
     });
     setErrores({});
+    setModoAvanzado(false);
     setModalAbierto(true);
   };
 
@@ -506,6 +509,7 @@ export default function Escoltas() {
     if (!/^[0-9]{1,9}$/.test(formulario.cedula.trim())) nuevosErrores.cedula = 'Escribe hasta nueve dígitos.';
 
     if (formulario.vigencia_carnet && !/^\d{4}-\d{2}-\d{2}$/.test(formulario.vigencia_carnet)) {
+      setModoAvanzado(true);
       nuevosErrores.vigencia_carnet = 'Indica una fecha de vigencia válida.';
     }
     if (!formulario.codigo.trim()) nuevosErrores.codigo = 'Asigna un código (ej. LAN-0001).';
@@ -1234,63 +1238,74 @@ export default function Escoltas() {
             onChange={(e) => cambiarCampo('cedula', e.target.value)} placeholder="Ej. 20162798"
           />
           <Select
-            label="Grado / Jerarquía"
-            value={formulario.grado_id}
-            onChange={(e) => cambiarCampo('grado_id', e.target.value)}
-          >
-            <option value="">Sin grado asignado</option>
-            {grados.map((g) => (
-              <option key={g.id} value={g.id}>{g.nombre}</option>
-            ))}
-          </Select>
-          <Input
-            label="Cargo / Función Específica" maxLength={120} value={formulario.cargo}
-            onChange={(e) => cambiarCampo('cargo', e.target.value)} placeholder="Ej. MY · LANCERO"
-          />
-          <Input
-            label="Área / Sede Asignada" maxLength={120} value={formulario.area}
-            onChange={(e) => cambiarCampo('area', e.target.value)} placeholder="Ej. ALIANZA MGG / GOLDEN LION 1127"
-          />
-          <Input
-            label="Teléfono Móvil" type="tel" value={formulario.telefono}
-            onChange={(e) => cambiarCampo('telefono', e.target.value)} placeholder="Ej. 0414-1234567"
-          />
-          <Input
-            label="Turno Habitual" maxLength={80} value={formulario.turno}
-            onChange={(e) => cambiarCampo('turno', e.target.value)} placeholder="Ej. Diurno (08:00 - 20:00)"
-          />
-          <Input
-            label="Fecha de Ingreso" type="date" value={formulario.fecha_ingreso}
-            onChange={(e) => cambiarCampo('fecha_ingreso', e.target.value)}
-          />
-          <Select
             label="Estado Operativo" value={formulario.estado}
             onChange={(e) => cambiarCampo('estado', e.target.value)}
             options={OPCIONES_ESTADO_ESCOLTA}
           />
-          <Input label="Vigencia del carnet" type="date" value={formulario.vigencia_carnet}
-            error={errores.vigencia_carnet} onChange={(e) => cambiarCampo('vigencia_carnet', e.target.value)}
-            help="Fecha de vencimiento que se verá en el carnet." />
-          <SelectorFotoPersonal
-            label="Foto del personal"
-            referencia={formulario.foto_url} archivo={archivoFoto} disabled={guardando}
-            onSeleccionar={setArchivoFoto} onError={(mensaje) => toast.error(mensaje)}
-          />
-          <SelectorFotoPersonal
-            label="Foto de Cédula (CI)"
-            previewClassName="h-24 w-36 rounded-xl object-contain bg-slate-950 border border-slate-700"
-            referencia={formulario.foto_ci_url} archivo={archivoFotoCi} disabled={guardando}
-            onSeleccionar={setArchivoFotoCi} onError={(mensaje) => toast.error(mensaje)}
-          />
-          <Input
-            label="Dirección de Residencia" value={formulario.direccion} containerClassName="sm:col-span-2"
-            onChange={(e) => cambiarCampo('direccion', e.target.value)} placeholder="Ciudad, Urbanización o Sector"
-          />
-          <Textarea
-            label="Notas Internas y Acreditaciones" maxLength={520} value={formulario.notas} containerClassName="sm:col-span-2"
-            onChange={(e) => cambiarCampo('notas', e.target.value)}
-            placeholder="Cursos tácticos, manejo defensivo, porte de arma, etc."
-          />
+          <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+            <Button size="sm" variant={modoAvanzado ? 'outline' : 'primary'} aria-pressed={!modoAvanzado}
+              onClick={() => setModoAvanzado(false)}>Simple</Button>
+            <Button size="sm" variant={modoAvanzado ? 'primary' : 'outline'} aria-pressed={modoAvanzado}
+              onClick={() => setModoAvanzado(true)}>Avanzado</Button>
+          </div>
+          <fieldset hidden={!modoAvanzado} className="sm:col-span-2">
+            <legend className="mb-3 text-sm font-semibold">Datos operativos y documentos</legend>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Select
+                label="Grado / Jerarquía"
+                value={formulario.grado_id}
+                onChange={(e) => cambiarCampo('grado_id', e.target.value)}
+              >
+                <option value="">Sin grado asignado</option>
+                {grados.map((g) => (
+                  <option key={g.id} value={g.id}>{g.nombre}</option>
+                ))}
+              </Select>
+              <Input
+                label="Cargo / Función Específica" maxLength={120} value={formulario.cargo}
+                onChange={(e) => cambiarCampo('cargo', e.target.value)} placeholder="Ej. MY · LANCERO"
+              />
+              <Input
+                label="Área / Sede Asignada" maxLength={120} value={formulario.area}
+                onChange={(e) => cambiarCampo('area', e.target.value)} placeholder="Ej. ALIANZA MGG / GOLDEN LION 1127"
+              />
+              <Input
+                label="Teléfono Móvil" type="tel" value={formulario.telefono}
+                onChange={(e) => cambiarCampo('telefono', e.target.value)} placeholder="Ej. 0414-1234567"
+              />
+              <Input
+                label="Turno Habitual" maxLength={80} value={formulario.turno}
+                onChange={(e) => cambiarCampo('turno', e.target.value)} placeholder="Ej. Diurno (08:00 - 20:00)"
+              />
+              <Input
+                label="Fecha de Ingreso" type="date" alElegirFecha={(fecha) => cambiarCampo('fecha_ingreso', fecha)} value={formulario.fecha_ingreso}
+                onChange={(e) => cambiarCampo('fecha_ingreso', e.target.value)}
+              />
+              <Input label="Vigencia del carnet" type="date" value={formulario.vigencia_carnet}
+                error={errores.vigencia_carnet} onChange={(e) => cambiarCampo('vigencia_carnet', e.target.value)}
+                help="Fecha de vencimiento que se verá en el carnet." />
+              <SelectorFotoPersonal
+                label="Foto del personal"
+                referencia={formulario.foto_url} archivo={archivoFoto} disabled={guardando}
+                onSeleccionar={setArchivoFoto} onError={(mensaje) => toast.error(mensaje)}
+              />
+              <SelectorFotoPersonal
+                label="Foto de Cédula (CI)"
+                previewClassName="h-24 w-36 rounded-xl object-contain bg-slate-950 border border-slate-700"
+                referencia={formulario.foto_ci_url} archivo={archivoFotoCi} disabled={guardando}
+                onSeleccionar={setArchivoFotoCi} onError={(mensaje) => toast.error(mensaje)}
+              />
+              <Input
+                label="Dirección de Residencia" value={formulario.direccion} containerClassName="sm:col-span-2"
+                onChange={(e) => cambiarCampo('direccion', e.target.value)} placeholder="Ciudad, Urbanización o Sector"
+              />
+              <Textarea
+                label="Notas Internas y Acreditaciones" maxLength={520} value={formulario.notas} containerClassName="sm:col-span-2"
+                onChange={(e) => cambiarCampo('notas', e.target.value)}
+                placeholder="Cursos tácticos, manejo defensivo, porte de arma, etc."
+              />
+            </div>
+          </fieldset>
         </div>
       </Modal>
 

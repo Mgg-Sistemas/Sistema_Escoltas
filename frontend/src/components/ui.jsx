@@ -167,7 +167,7 @@ function normalizarEntrada(evento, transformar, maxLength) {
   }
 }
 
-export function Input({ label, help, error, required, className = '', containerClassName = '', id, type = 'text', autoComplete, conservarFormato = false, formato, maxLength, max, min, inputMode, pattern, onChange, ...props }) {
+export function Input({ label, help, error, required, className = '', containerClassName = '', id, type = 'text', alElegirFecha, autoComplete, conservarFormato = false, formato, maxLength, max, min, inputMode, pattern, onChange, ...props }) {
   const usarMayusculas = !conservarFormato && ['text', 'search'].includes(type)
     && !autoComplete?.split(' ').some((token) => ['current-password', 'new-password', 'email'].includes(token));
   const limite = maxLength ?? (formato === 'nombre' ? 120 : formato === 'cedula' ? 9
@@ -181,6 +181,8 @@ export function Input({ label, help, error, required, className = '', containerC
   };
   const generado = useId();
   const inputId = id || generado;
+  const hoy = alElegirFecha && new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Caracas' }).format(new Date());
+  const ayer = hoy && new Date(Date.parse(hoy) - 86_400_000).toISOString().slice(0, 10);
   return (
     <Field label={label} htmlFor={inputId} help={help} error={error} required={required} className={containerClassName}>
       <input id={inputId} type={type} autoComplete={autoComplete}
@@ -193,18 +195,47 @@ export function Input({ label, help, error, required, className = '', containerC
           onChange?.(evento);
         }}
         className={`${campoBase} ${error ? 'border-rose-500' : ''} ${className}`} aria-invalid={Boolean(error)} {...props} />
+      {hoy && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {[['Hoy', hoy], ['Ayer', ayer]].map(([titulo, fecha]) => (
+            <button key={titulo} type="button" aria-pressed={props.value === fecha}
+              disabled={props.disabled || props.readOnly || Boolean(min && fecha < min || max && fecha > max)}
+              onClick={() => alElegirFecha(fecha)}
+              className="rounded-full border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-800 aria-pressed:border-orange-500 disabled:opacity-50">
+              {titulo}
+            </button>
+          ))}
+        </div>
+      )}
     </Field>
   );
 }
 
-export function Select({ label, help, error, required, options = [], children, className = '', containerClassName = '', id, ...props }) {
+export function Select({ label, help, error, required, options = [], children, buscable, className = '', containerClassName = '', id, ...props }) {
   const generado = useId();
   const selectId = id || generado;
+  const [busqueda, setBusqueda] = useState('');
+  const normalizar = (texto) => String(texto).normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('es');
+  const hijos = React.Children.toArray(children);
+  const filtraHijos = hijos.every((hijo) => hijo.type === 'option');
+  const mostrarBusqueda = buscable ?? (props.value !== undefined && options.length + (filtraHijos ? hijos.length : 0) >= 8);
+  const termino = mostrarBusqueda ? normalizar(busqueda.trim()) : '';
+  const coincide = (valor, texto) =>
+    valor === '' || String(valor) === String(props.value) || normalizar(texto).includes(termino);
+  const hijosVisibles = termino && filtraHijos
+    ? hijos.filter(({ props: opcion }) => coincide(opcion.value ?? opcion.children, opcion.children))
+    : children;
+  const opciones = termino ? options.filter(({ value, label: texto }) => coincide(value, texto)) : options;
   return (
     <Field label={label} htmlFor={selectId} help={help} error={error} required={required} className={containerClassName}>
+      {mostrarBusqueda && !props.disabled && (
+        <input type="search" aria-label={`Buscar en ${label || 'opciones'}`} aria-controls={selectId}
+          value={busqueda} onChange={(evento) => setBusqueda(evento.target.value)}
+          placeholder="Buscar opciones…" className={`${campoBase} mb-2`} />
+      )}
       <select id={selectId} className={`${campoBase} ${error ? 'border-rose-500' : ''} ${className}`} aria-invalid={Boolean(error)} {...props}>
-        {children}
-        {options.map((opcion) => (
+        {hijosVisibles}
+        {opciones.map((opcion) => (
           <option key={opcion.value} value={opcion.value} className="bg-slate-900 text-slate-100">
             {opcion.label}
           </option>

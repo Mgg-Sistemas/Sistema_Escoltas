@@ -17,18 +17,28 @@ export default function SelectorFotoPersonal({
   const galeria = useRef(null);
   const camara = useRef(null);
   const preview = useFotoPersonal(referencia, archivo);
-  const seleccionar = (evento) => {
-    const campo = evento.currentTarget;
-    const elegida = campo.files?.[0];
-    campo.value = '';
+  const aceptar = (elegida) => {
     if (!elegida) return;
     const error = validarFoto(elegida);
     if (error) return onError(error);
     onSeleccionar(elegida);
   };
 
+  const seleccionar = (evento) => {
+    aceptar(evento.currentTarget.files?.[0]);
+    evento.currentTarget.value = '';
+  };
+
   return (
-    <fieldset className="space-y-3 rounded-xl border border-slate-700 p-3 sm:col-span-2" disabled={disabled}>
+    <fieldset className="space-y-3 rounded-xl border border-slate-700 p-3 sm:col-span-2" disabled={disabled}
+      onDragOver={(evento) => {
+        if (evento.dataTransfer.types.includes('Files')) evento.preventDefault();
+      }}
+      onDrop={(evento) => {
+        if (!evento.dataTransfer.types.includes('Files')) return;
+        evento.preventDefault();
+        if (!disabled) aceptar(evento.dataTransfer.files?.[0]);
+      }}>
       <legend className="px-2 text-sm font-semibold">{label}</legend>
       {preview && <img src={preview} alt={`Vista previa de ${label}`} className={previewClassName} />}
       <input ref={galeria} type="file" accept={FORMATOS} hidden onChange={seleccionar} />
@@ -38,7 +48,7 @@ export default function SelectorFotoPersonal({
         <Button type="button" size="sm" variant="outline" leftIcon={Camera} onClick={() => camara.current?.click()}>Tomar foto</Button>
         {archivo && <Button type="button" size="sm" variant="ghost" onClick={() => onSeleccionar(null)}>Descartar selección</Button>}
       </div>
-      <p className="text-xs text-slate-400">Opcional. JPG, PNG, WebP o AVIF, hasta 5 MB.</p>
+      <p className="text-xs text-slate-400">Arrastra una imagen aquí o elígela con los botones. JPG, PNG, WebP o AVIF, hasta 5 MB.</p>
     </fieldset>
   );
 }

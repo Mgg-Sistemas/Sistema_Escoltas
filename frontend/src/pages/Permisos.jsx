@@ -406,11 +406,11 @@ export default function Permisos({ alCambiarReporte, rotacion }) {
             ))}
           </Select>
           <Input
-            label="Fecha de inicio" type="date" required value={formulario.fecha_inicio} error={errores.fecha_inicio}
+            label="Fecha de inicio" type="date" alElegirFecha={(fecha) => cambiar('fecha_inicio', fecha)} required value={formulario.fecha_inicio} error={errores.fecha_inicio}
             onChange={(evento) => cambiar('fecha_inicio', evento.target.value)}
           />
           <Input
-            label="Fecha de fin" type="date" value={formulario.fecha_fin} error={errores.fecha_fin}
+            label="Fecha de fin" type="date" alElegirFecha={(fecha) => cambiar('fecha_fin', fecha)} value={formulario.fecha_fin} error={errores.fecha_fin}
             onChange={(evento) => cambiar('fecha_fin', evento.target.value)}
             help="Para un solo día puedes dejarla igual o vacía."
           />
