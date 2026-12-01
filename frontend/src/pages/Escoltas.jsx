@@ -241,6 +241,7 @@ export default function Escoltas() {
   const [pagina, setPagina] = useState(1);
 
   // Modales
+  const [fechasVacaciones, setFechasVacaciones] = useState({ fecha_inicio: '', fecha_fin: '' });
   const [formulario, setFormulario] = useState(FORM_VACIO);
   const [archivoFoto, setArchivoFoto] = useState(null);
   const fotoSubida = useRef(null);
@@ -262,11 +263,21 @@ export default function Escoltas() {
   const cargar = useCallback(async () => {
     setCargando(true);
     try {
-      const [resultadoEscoltas, resultadoGrados, resultadoCategorias, resultadoDestinos] = await Promise.allSettled([
+      const hoy = hoyISO();
+      const [resultadoEscoltas, resultadoGrados, resultadoCategorias, resultadoDestinos, resultadoPermisos] = await Promise.allSettled([
         listar(TABLAS.escoltas, { ordenarPor: 'nombres', ascendente: true }),
         listar(TABLAS.grados, { ordenarPor: 'nombre', ascendente: true }),
         apiFetch('/escoltas/categorias'),
         listar(TABLAS.clientes, { select: 'id,nombre', ordenarPor: 'nombre' }),
+        listar(TABLAS.permisos, {
+          select: 'escolta_id,tipos_permiso!inner(nombre)',
+          filtros: [
+            { column: 'estado', value: 'aprobado' },
+            { column: 'tipos_permiso.nombre', value: 'Vacaciones' },
+            { column: 'fecha_inicio', op: 'lte', value: hoy },
+            { column: 'fecha_fin', op: 'gte', value: hoy },
+          ],
+        }),
       ]);
 
       if (resultadoEscoltas.status === 'rejected') {
@@ -274,6 +285,7 @@ export default function Escoltas() {
       }
 
       const datos = resultadoEscoltas.value || [];
+      const deVacaciones = new Set((resultadoPermisos.value || []).map(({ escolta_id }) => escolta_id));
 
       // Procesar y parsear metadatos operativos guardados en Supabase
       const procesados = datos.map((item) => {
@@ -288,6 +300,9 @@ export default function Escoltas() {
 
         return {
           ...item,
+          estadoBase: item.estado,
+          vacacionesVigentes: deVacaciones.has(item.id),
+          estado: item.estado === 'activo' && deVacaciones.has(item.id) ? 'vacaciones' : item.estado,
           categoria: cat,
           cargo: cargoTag || (cat === 'seguridad' ? 'Personal Profesional de KAIBIL' : cat === 'chofer' ? 'Personal Profesional de PACHACUTE' : 'Personal Profesional de LANCERO'),
           area: areaTag || 'ALIANZA MGG / GOLDEN LION 1127',
@@ -328,7 +343,23 @@ export default function Escoltas() {
     cargar();
   }, [cargar]);
 
-  useRealtimeRecarga(cargar, { tablas: ['escoltas', 'grados', 'profiles', 'clientes', 'ajustes_sistema'] });
+  useEffect(() => {
+    let dia = hoyISO();
+    const actualizarAlCambiarDia = () => {
+      const actual = hoyISO();
+      if (actual === dia) return;
+      dia = actual;
+      cargar();
+    };
+    const reloj = window.setInterval(actualizarAlCambiarDia, 60_000);
+    document.addEventListener('visibilitychange', actualizarAlCambiarDia);
+    return () => {
+      window.clearInterval(reloj);
+      document.removeEventListener('visibilitychange', actualizarAlCambiarDia);
+    };
+  }, [cargar]);
+
+  useRealtimeRecarga(cargar, { tablas: ['escoltas', 'grados', 'profiles', 'clientes', 'ajustes_sistema', 'permisos', 'tipos_permiso'] });
 
   const gradosPorId = useMemo(
     () => Object.fromEntries(grados.map((g) => [g.id, g.nombre || g.descripcion || 'Sin grado'])),
@@ -438,6 +469,7 @@ export default function Escoltas() {
     });
     setErrores({});
     setModoAvanzado(false);
+    setFechasVacaciones({ fecha_inicio: '', fecha_fin: '' });
     setModalAbierto(true);
   };
 
@@ -498,17 +530,33 @@ export default function Escoltas() {
     });
     setErrores({});
     setModoAvanzado(false);
+    setFechasVacaciones({ fecha_inicio: '', fecha_fin: '' });
     setModalAbierto(true);
   };
 
   const cambiarCampo = (campo, valor) => setFormulario((prev) => ({ ...prev, [campo]: valor }));
 
+  const registrarVacaciones = formulario.estado === 'vacaciones' && !editando?.vacacionesVigentes;
   const guardar = async () => {
+    if (guardando) return;
     const nuevosErrores = {};
     const nombreValido = /^[\p{L}\p{M} ]*\p{L}[\p{L}\p{M} ]*$/u;
     if (!nombreValido.test(formulario.nombres) || formulario.nombres.length > 120) nuevosErrores.nombres = 'Escribe hasta 120 letras y espacios.';
     if (!nombreValido.test(formulario.apellidos) || formulario.apellidos.length > 120) nuevosErrores.apellidos = 'Escribe hasta 120 letras y espacios.';
     if (!/^[0-9]{1,9}$/.test(formulario.cedula.trim())) nuevosErrores.cedula = 'Escribe hasta nueve dígitos.';
+
+    const normalizarCedula = (cedula) => cedula?.trim().replace(/^0+(?=\d)/, '');
+    const cedula = normalizarCedula(formulario.cedula);
+    if ([...personal, ...papelera].some((ficha) =>
+      ficha.id !== editando?.id && normalizarCedula(ficha.cedula) === cedula)) {
+      nuevosErrores.cedula = 'Ya existe un integrante con esta cédula.';
+    }
+    if (registrarVacaciones) {
+      if (!fechasVacaciones.fecha_inicio) nuevosErrores.vacacionesInicio = 'Indica el inicio de las vacaciones.';
+      if (!fechasVacaciones.fecha_fin || fechasVacaciones.fecha_fin < fechasVacaciones.fecha_inicio) {
+        nuevosErrores.vacacionesFin = 'Indica un fin igual o posterior al inicio.';
+      }
+    }
 
     if (formulario.vigencia_carnet && !/^\d{4}-\d{2}-\d{2}$/.test(formulario.vigencia_carnet)) {
       setModoAvanzado(true);
@@ -529,12 +577,12 @@ export default function Escoltas() {
       codigo: formulario.codigo.trim(),
       nombres: formulario.nombres.trim(),
       apellidos: formulario.apellidos.trim(),
-      cedula: formulario.cedula.trim(),
+      cedula,
       telefono: formulario.telefono.trim() || null,
       direccion: formulario.direccion.trim() || null,
       fecha_ingreso: formulario.fecha_ingreso || null,
       grado_id: formulario.grado_id || null,
-      estado: formulario.estado || 'activo',
+      estado: formulario.estado === 'vacaciones' ? 'activo' : formulario.estado || 'activo',
       foto_url: formulario.foto_url.trim() || null,
       notas: '',
     };
@@ -557,17 +605,33 @@ export default function Escoltas() {
       const fotoCiTag = fotoCiRef ? ' [FOTO_CI:' + fotoCiRef + ']' : '';
       valores.notas = `${notasLimpias} [CAT:${formulario.categoria}] [CARGO:${formulario.cargo}] [AREA:${formulario.area}] [TURNO:${formulario.turno}]${vigencia}${fotoCiTag}`.trim();
 
-      if (editando) {
-        await actualizar(TABLAS.escoltas, editando.id, valores);
-        toast.success('Ficha actualizada');
-        cerrarFormulario();
-      } else {
-        const registrado = await crear(TABLAS.escoltas, valores);
-        const ficha = { ...formulario, ...registrado, foto_ci_url: fotoCiRef };
+      const esNuevo = !editando;
+      const guardado = editando
+        ? await actualizar(TABLAS.escoltas, editando.id, valores)
+        : await crear(TABLAS.escoltas, valores);
+      const ficha = { ...formulario, ...guardado, foto_ci_url: fotoCiRef };
+      if (registrarVacaciones) {
+        try {
+          await apiFetch(`/escoltas/${ficha.id}/vacaciones`, { method: 'POST', body: fechasVacaciones });
+        } catch (error) {
+          abrirEdicion(ficha);
+          setFormulario((prev) => ({ ...prev, estado: 'vacaciones' }));
+          setFechasVacaciones(fechasVacaciones);
+          if (agregarPersonal.abierta) agregarPersonal.cerrar();
+          toast.error('La ficha se guardó. Falta registrar las vacaciones.', error.message);
+          await cargar();
+          return;
+        }
+      }
+
+      if (esNuevo) {
         if (agregarPersonal.abierta) agregarPersonal.cerrar();
         abrirEdicion(ficha);
         setExpedienteDocumentos(ficha);
         toast.success('Personal registrado');
+      } else {
+        cerrarFormulario();
+        toast.success('Ficha actualizada');
       }
 
       await cargar();
@@ -1256,6 +1320,19 @@ export default function Escoltas() {
             onChange={(e) => cambiarCampo('estado', e.target.value)}
             options={OPCIONES_ESTADO_ESCOLTA}
           />
+          {editando?.vacacionesVigentes && (
+            <p className="self-center text-sm">Vacaciones vigentes en Descansos y Permisos.</p>
+          )}
+          {registrarVacaciones && (
+            <fieldset className="grid gap-3 rounded-xl border border-slate-700 p-3 sm:col-span-2 sm:grid-cols-2">
+              <legend className="px-1 text-sm font-semibold">Período de vacaciones</legend>
+              <Input label="Inicio de vacaciones" type="date" required value={fechasVacaciones.fecha_inicio}
+                error={errores.vacacionesInicio} onChange={(e) => setFechasVacaciones((prev) => ({ ...prev, fecha_inicio: e.target.value }))} />
+              <Input label="Fin de vacaciones" type="date" required value={fechasVacaciones.fecha_fin}
+                min={fechasVacaciones.fecha_inicio || undefined} error={errores.vacacionesFin}
+                onChange={(e) => setFechasVacaciones((prev) => ({ ...prev, fecha_fin: e.target.value }))} />
+            </fieldset>
+          )}
           <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
             <Button size="sm" variant={modoAvanzado ? 'outline' : 'primary'} aria-pressed={!modoAvanzado}
               onClick={() => setModoAvanzado(false)}>Simple</Button>

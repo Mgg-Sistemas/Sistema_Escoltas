@@ -3,11 +3,13 @@ import documentosIdentidad from './documentosIdentidad.js';
 import { supabase } from '../lib/supabase.js';
 import { audit } from '../lib/audit.js';
 import { ApiError, mapSupabaseError } from '../lib/errors.js';
-import { asyncHandler, ok } from '../lib/http.js';
+import { asyncHandler, creado, ok, parsear } from '../lib/http.js';
 import { requireRole } from '../middleware/auth.js';
 import { crearRouterCrud } from '../lib/crud.js';
 import {
   esquemaEscoltaCrear,
+  esquemaId,
+  esquemaPermisoCrear,
   esquemaEscoltaActualizar,
 } from '../schemas.js';
 
@@ -258,6 +260,34 @@ router.post(
     });
   }),
 );
+
+router.post('/:id/vacaciones', requireRole('admin', 'supervisor'), asyncHandler(async (req, res) => {
+  const { id } = parsear(esquemaId, req.params);
+  const { data: tipo, error: errorTipo } = await supabase.from('tipos_permiso')
+    .select('id').eq('nombre', 'Vacaciones').eq('activo', true).maybeSingle();
+  if (errorTipo) throw mapSupabaseError(errorTipo, 'No se pudo consultar el tipo de permiso.');
+  if (!tipo) throw new ApiError(409, 'Activa el tipo de permiso Vacaciones antes de registrar el período.');
+
+  const datos = parsear(esquemaPermisoCrear, {
+    escolta_id: id, tipo_id: tipo.id, fecha_inicio: req.body?.fecha_inicio, fecha_fin: req.body?.fecha_fin,
+    motivo: 'Vacaciones registradas desde Personal', estado: 'aprobado',
+  });
+  const { data: cruces, error: errorCruces } = await supabase.from('permisos')
+    .select('id,tipo_id,fecha_inicio,fecha_fin,estado').eq('escolta_id', id).in('estado', ['aprobado', 'pendiente'])
+    .lte('fecha_inicio', datos.fecha_fin).gte('fecha_fin', datos.fecha_inicio);
+  if (errorCruces) throw mapSupabaseError(errorCruces, 'No se pudieron validar las vacaciones.');
+  const existente = cruces.find((fila) => fila.tipo_id === tipo.id && fila.estado === 'aprobado'
+    && fila.fecha_inicio === datos.fecha_inicio && fila.fecha_fin === datos.fecha_fin);
+  if (existente) return ok(res, existente);
+  if (cruces.length) throw new ApiError(409, 'El rango coincide con otro permiso del integrante.');
+
+  const { data, error } = await supabase.from('permisos').insert({
+    ...datos, solicitado_por: req.user.id, aprobado_por: req.user.id, aprobado_at: new Date().toISOString(),
+  }).select('id,fecha_inicio,fecha_fin,estado').single();
+  if (error) throw mapSupabaseError(error, 'No se pudieron registrar las vacaciones.');
+  await audit({ tabla: 'permisos', operacion: 'crear', registro_id: data.id, cambios: { nuevo: datos }, usuario_id: req.user.id });
+  return creado(res, data);
+}));
 
 // Montar router CRUD
 router.use('/', routerCrud);
