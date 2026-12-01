@@ -527,8 +527,12 @@ export default function Nomina({ pestanaActiva }) {
   };
 
   const guardarDetalle = async () => {
-    if (periodoActivo?.estado !== 'abierto' || editandoDetalle?.periodo_id && editandoDetalle.periodo_id !== periodoActivo.id) {
-      toast.warning('Selecciona un periodo abierto para agregar personal.');
+    const puedeGuardar = editandoDetalle
+      ? editandoDetalle.periodo_id === periodoActivo?.id && editandoDetalle.estado !== 'pagado'
+        && ['abierto', 'cerrado'].includes(periodoActivo.estado)
+      : periodoActivo?.estado === 'abierto';
+    if (!puedeGuardar) {
+      toast.warning(editandoDetalle ? 'Solo se pueden corregir recibos sin liquidar.' : 'Selecciona un período abierto para agregar personal.');
       return;
     }
     if (!formDetalle.escolta_id) {
@@ -546,19 +550,21 @@ export default function Nomina({ pestanaActiva }) {
       const permanente = Number(formDetalle.bono_permanente) || 0;
       const notas = (editandoDetalle?.notas || '').replace(MARCA_BONO_PERMANENTE, '');
       const datos = {
-        periodo_id: periodoId,
-        escolta_id: formDetalle.escolta_id,
+        periodo_id: editandoDetalle?.periodo_id ?? periodoId,
+        escolta_id: periodoActivo.estado === 'cerrado' ? editandoDetalle.escolta_id : formDetalle.escolta_id,
         sueldo_base: Number(formDetalle.sueldo_base) || 0,
         bonos: sumarBonos(formDetalle),
         notas: (permanente > 0 ? `[BONO_PERMANENTE:${permanente.toFixed(2)}] ` + notas : notas) || null,
         descuentos: Number(formDetalle.descuentos) || 0,
         horas_extras: Number(formDetalle.horas_extras) || 0,
         dias_trabajados: Number(formDetalle.dias_trabajados) || 0,
-        estado: formDetalle.estado,
+        estado: periodoActivo.estado === 'cerrado' ? editandoDetalle.estado : formDetalle.estado,
       };
 
       if (editandoDetalle) {
-        await actualizar(TABLAS.detallesNomina, editandoDetalle.id, datos);
+        await actualizar(TABLAS.detallesNomina, editandoDetalle.id, datos, [
+          { column: 'estado', op: 'neq', value: 'pagado' },
+        ]);
         toast.success('Detalle actualizado');
       } else {
         await crear(TABLAS.detallesNomina, datos);
@@ -637,6 +643,11 @@ export default function Nomina({ pestanaActiva }) {
 
   const abrirPagoLote = async (periodo) => {
     if (!puedeEditar || consultaLote || guardando || periodo?.estado !== 'cerrado') return;
+    const sinNeto = detalles.filter((d) => d.periodo_id === periodo.id && d.estado !== 'pagado' && totalNomina(d) <= 0).length;
+    if (sinNeto) {
+      toast.warning('El lote requiere revisión', `${sinNeto} recibos pendientes tienen neto cero o negativo. Corrige sus conceptos en Nómina.`);
+      return;
+    }
     setConsultaLote(true);
     try {
       const resumen = await api.consultarPagoPeriodo(periodo.id);
@@ -953,7 +964,7 @@ export default function Nomina({ pestanaActiva }) {
                   >
                     Recibo
                   </Button>
-                  {puedeEditar && periodoActivo?.estado === 'abierto' && (
+                  {puedeEditar && fila.estado !== 'pagado' && ['abierto', 'cerrado'].includes(periodoActivo?.estado) && (
                     <Button
                       size="sm"
                       variant="outline"
@@ -1307,6 +1318,7 @@ export default function Nomina({ pestanaActiva }) {
             label="Personal / Escolta"
             required
             value={formDetalle.escolta_id}
+            disabled={periodoActivo?.estado === 'cerrado'}
             error={errores.escolta_id}
             help={!opcionesEscoltaDetalle.length
               ? escoltas.length ? 'Todo el personal disponible ya está incluido en este periodo.' : 'No hay personal disponible. Revisa el módulo Personal.'
@@ -1388,6 +1400,7 @@ export default function Nomina({ pestanaActiva }) {
           <Select
             label="Estado"
             value={formDetalle.estado}
+            disabled={periodoActivo?.estado === 'cerrado'}
             options={OPCIONES_ESTADO_DETALLE}
             onChange={(e) => setFormDetalle((d) => ({ ...d, estado: e.target.value }))}
           />

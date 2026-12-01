@@ -106,8 +106,9 @@ export async function crearVarios(tabla, registros) {
   if (error) throw new Error(mensajeError(error));
 }
 
-export async function actualizar(tabla, id, cambios) {
-  const { data, error } = await supabase.from(tabla).update(cambios).eq('id', id).select().single();
+export async function actualizar(tabla, id, cambios, filtros) {
+  const consulta = aplicarFiltros(supabase.from(tabla).update(cambios).eq('id', id), filtros);
+  const { data, error } = await consulta.select().single();
   if (error) throw new Error(mensajeError(error));
   return data;
 }
