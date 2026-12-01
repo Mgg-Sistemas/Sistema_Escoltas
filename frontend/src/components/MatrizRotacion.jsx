@@ -98,8 +98,13 @@ export default function MatrizRotacion({ acciones, alGuardar }) {
     const alTecla = (e) => {
       if (e.key === 'Escape') setAbierto(false);
     };
+    const overflowAnterior = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', alTecla);
-    return () => window.removeEventListener('keydown', alTecla);
+    return () => {
+      document.body.style.overflow = overflowAnterior;
+      window.removeEventListener('keydown', alTecla);
+    };
   }, [abierto]);
 
   if (role !== 'admin') return acciones;
@@ -118,11 +123,11 @@ export default function MatrizRotacion({ acciones, alGuardar }) {
           role="dialog"
           aria-modal="true"
           aria-label="Matriz de rotación"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-2 sm:p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 sm:p-4"
           onClick={() => setAbierto(false)}
         >
           <div
-            className="flex flex-col w-full max-w-[96vw] xl:max-w-[1440px] max-h-[92vh] rounded-2xl border border-slate-700/80 bg-[#14171f] shadow-2xl overflow-hidden"
+            className="flex flex-col w-full max-w-[96vw] xl:max-w-[1440px] max-h-[92dvh] rounded-2xl border border-slate-700/80 bg-[#14171f] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Cabecera del Modal con Volver atrás y X */}
@@ -159,7 +164,8 @@ export default function MatrizRotacion({ acciones, alGuardar }) {
             </div>
 
             {/* Contenido desplazable */}
-            <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+            <div tabIndex={0} role="region" aria-label="Editor de rotación"
+              className="scrollbar-thin min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
               <EditorRotacion alGuardar={alGuardar} onCerrar={() => setAbierto(false)} />
             </div>
           </div>
@@ -679,7 +685,7 @@ function EditorRotacion({ alGuardar, onCerrar }) {
                 </div>
 
                 {/* Integrantes */}
-                <div className="p-2.5 space-y-2 min-h-[140px] max-h-[520px] overflow-y-auto">
+                <div className="p-2.5 space-y-2 min-h-[140px]">
                   {esDestino && (
                     <div className="rounded-xl border border-dashed border-[#ff8a00] bg-[#ff8a00]/15 px-3 py-2 text-center text-[11px] font-bold text-[#ffd54a]">
                       Soltar aquí para mover a {grupo.nombre || 'este grupo'}
@@ -777,7 +783,7 @@ function EditorRotacion({ alGuardar, onCerrar }) {
           }}>Reintentar permisos</Button>
         )}
         {permisosListos && dias.length > 0 && grupos.length > 0 && (
-          <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-[#12151c]" tabIndex={0} aria-label="Matriz de cobertura diaria">
+          <div className="scrollbar-thin overflow-x-auto overscroll-x-contain rounded-2xl border border-slate-800 bg-[#12151c]" tabIndex={0} aria-label="Matriz de cobertura diaria">
             <table className="w-full text-center text-xs">
               <thead className="bg-[#161a23] text-slate-300 uppercase">
                 <tr>
