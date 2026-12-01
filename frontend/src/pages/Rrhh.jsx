@@ -66,6 +66,7 @@ export default function Rrhh({ soloPersonal = false }) {
   const [sueldoTarget, setSueldoTarget] = useState(null);
   const [formSueldo, setFormSueldo] = useState({ nuevo_sueldo: '', motivo: '' });
 
+  const [guardandoAnticipo, setGuardandoAnticipo] = useState(false);
   const [modalAnticipoAbierto, setModalAnticipoAbierto] = useState(false);
   const [formAnticipo, setFormAnticipo] = useState({
     personal_id: '',
@@ -159,8 +160,11 @@ export default function Rrhh({ soloPersonal = false }) {
     }
   };
 
+  const destinatarioValido = personal.some(({ id }) => id === formAnticipo.personal_id);
   const handleGuardarAnticipo = async (e) => {
     e.preventDefault();
+    if (cargando || guardandoAnticipo || !destinatarioValido) return;
+    setGuardandoAnticipo(true);
     try {
       await api.crearAnticipo(formAnticipo);
       toast.success('Anticipo/Préstamo registrado');
@@ -169,6 +173,8 @@ export default function Rrhh({ soloPersonal = false }) {
       cargarDatos();
     } catch (err) {
       toast.error(err.message || 'Error al registrar anticipo');
+    } finally {
+      setGuardandoAnticipo(false);
     }
   };
 
@@ -557,12 +563,14 @@ export default function Rrhh({ soloPersonal = false }) {
       {/* MODAL ANTICIPO */}
       <Modal
         abierto={modalAnticipoAbierto}
-        alCerrar={() => setModalAnticipoAbierto(false)}
-        titulo="Registrar préstamo o anticipo o Préstamo"
+        alCerrar={() => { if (!guardandoAnticipo) setModalAnticipoAbierto(false); }}
+        titulo="Registrar préstamo o anticipo"
       >
         <form onSubmit={handleGuardarAnticipo} className="space-y-4 text-slate-200">
           <Select
-            label="Personal Solicitante"
+            label="Personal solicitante"
+            disabled={cargando || guardandoAnticipo || !personal.length}
+            help={!cargando && !personal.length ? 'No hay fichas de personal disponibles para seleccionar.' : undefined}
             required
             value={formAnticipo.personal_id}
             onChange={(e) => setFormAnticipo({ ...formAnticipo, personal_id: e.target.value })}
@@ -606,11 +614,11 @@ export default function Rrhh({ soloPersonal = false }) {
             onChange={(e) => setFormAnticipo({ ...formAnticipo, motivo: e.target.value })}
           />
           <div className="flex justify-end gap-2 pt-4">
-            <Button variant="outline" type="button" onClick={() => setModalAnticipoAbierto(false)}>
+            <Button variant="outline" type="button" disabled={guardandoAnticipo} onClick={() => setModalAnticipoAbierto(false)}>
               Cancelar
             </Button>
-            <Button variant="primary" type="submit">
-              Guardar Anticipo
+            <Button variant="primary" type="submit" loading={guardandoAnticipo} disabled={cargando || !destinatarioValido}>
+              Guardar
             </Button>
           </div>
         </form>
