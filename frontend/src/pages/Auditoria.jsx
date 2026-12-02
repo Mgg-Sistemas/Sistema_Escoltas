@@ -4,6 +4,7 @@ import BotonRestablecerModulo from "../components/BotonRestablecerModulo.jsx";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  FileText,
   Filter,
   History,
   RefreshCw,
@@ -14,6 +15,9 @@ import { apiFetch } from '../lib/api.js';
 import { formatearFecha } from '../lib/data.js';
 import { fechaRotacion } from '../lib/rotacion.js';
 import { definirAmbito } from '../reportes/catalogoReportes';
+import { moldearReporte, preferenciasSeguras } from '../reportes/reporteModuloMoldeable';
+import { exportarPDF } from '../reportes/exportarModulo';
+import VistaPreviaPdf from '../components/VistaPreviaPdf.jsx';
 
 const zona = 'America/Caracas';
 const nombreActor = (fila) => fila.usuario_nombre || (fila.usuario_id ? 'Usuario sin perfil' : 'Sistema');
@@ -49,30 +53,39 @@ function accionesPorDia(filas) {
 }
 
 function Indicadores({ datos }) {
-  return <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-    {datos.map(([etiqueta, valor]) => <div key={etiqueta} className="rounded-xl border border-slate-700 p-3">
-      <dt className="text-sm text-slate-400">{etiqueta}</dt><dd className="mt-1 text-xl font-bold">{valor}</dd>
+  return <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    {datos.map(([etiqueta, valor, nota, destaque]) => <div key={etiqueta}
+      className={`rounded-2xl border bg-[#23272e] px-4 py-4 sm:px-5 ${destaque ? 'border-emerald-500/50' : 'border-slate-700'}`}>
+      <dt className="text-xs font-bold uppercase tracking-wide text-slate-400">{etiqueta}</dt>
+      <dd className={`mt-2 font-mono text-2xl font-bold sm:text-3xl ${destaque ? 'text-emerald-300' : 'text-slate-100'}`}>{valor}</dd>
+      {nota && <dd className="mt-2 text-xs text-slate-400">{nota}</dd>}
     </div>)}
   </dl>;
 }
 
-function ResumenBarras({ titulo, filas, formato = (n) => n, alSeleccionar }) {
+function ResumenBarras({ titulo, filas, formato = (n) => n, alSeleccionar, verde = false }) {
   const maximo = Math.max(1, ...filas.map((fila) => fila.total));
   return (
     <Card title={titulo}>
       {!filas.length && <p className="text-sm text-slate-400">Sin actividad en el período.</p>}
-      <ul className="max-h-56 space-y-2 overflow-y-auto">
-        {filas.map(({ id, titulo: nombre, total }) => (
-          <li key={id}>
-            {alSeleccionar ? (
-              <button type="button" className="flex w-full justify-between gap-3 text-left text-sm hover:text-orange-400"
-                onClick={() => alSeleccionar(id)}><span>{nombre}</span><strong>{formato(total)}</strong></button>
-            ) : <div className="flex justify-between gap-3 text-sm"><span>{nombre}</span><strong>{formato(total)}</strong></div>}
-            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-700" aria-hidden="true">
-              <div className="h-full bg-[#ff8a00]" style={{ width: `${total / maximo * 100}%` }} />
-            </div>
-          </li>
-        ))}
+      <ul className="max-h-64 space-y-2 overflow-y-auto">
+        {filas.map(({ id, titulo: nombre, total }) => {
+          const contenido = <>
+            <span className="truncate" title={nombre}>{nombre}</span>
+            <span className="h-2.5 overflow-hidden rounded-full bg-slate-700" aria-hidden="true">
+              <span className={`block h-full rounded-full ${verde ? 'bg-emerald-400' : 'bg-orange-400'}`} style={{ width: `${total / maximo * 100}%` }} />
+            </span>
+            <strong className="text-right font-mono">{formato(total)}</strong>
+          </>;
+          const clases = 'grid w-full grid-cols-[minmax(0,1.2fr)_minmax(1rem,2fr)_5rem] items-center gap-3 text-left text-xs sm:text-sm';
+          return (
+            <li key={id}>
+              {alSeleccionar
+                ? <button type="button" className={clases + ' hover:text-orange-300'} onClick={() => alSeleccionar(id)}>{contenido}</button>
+                : <div className={clases}>{contenido}</div>}
+            </li>
+          );
+        })}
       </ul>
     </Card>
   );
@@ -115,6 +128,9 @@ export default function Auditoria() {
   const hoy = claveDia.format(new Date());
   const [desde, setDesde] = useState(() => fechaRotacion(hoy, -6));
   const [hasta, setHasta] = useState(hoy);
+  const [atajo, setAtajo] = useState('semana');
+  const [pdf, setPdf] = useState(null);
+  const [generandoPdf, setGenerandoPdf] = useState(false);
   const [presencia, setPresencia] = useState([]);
   const [cargandoPresencia, setCargandoPresencia] = useState(true);
   const [ahora, setAhora] = useState(Date.now);
@@ -292,6 +308,22 @@ export default function Auditoria() {
       diasActividad.map((r) => [r.fecha, duracion(r.segundos), Number(r.sesiones), fechaHora(r.ultimo_latido)])));
   }
 
+  async function previsualizarPdf() {
+    const ambito = ambitos.find(({ filas }) => filas.length) ?? ambitos[0];
+    const preferencias = preferenciasSeguras(ambito);
+    const modelo = moldearReporte(ambito, { desde: '', hasta: '', valores: {} }, preferencias);
+    const periodo = atajo === 'todo' ? 'Todo el historial' : `${formatearFecha(desde)} al ${formatearFecha(hasta)}`;
+    setGenerandoPdf(true);
+    try {
+      const titulo = enDetalle ? `Auditoría · ${usuarioDetalle?.nombre || 'Usuario'}` : 'Auditoría de usuarios';
+      setPdf({ pdf: await exportarPDF(titulo, { ...modelo, periodo }, preferencias), archivo: `auditoria-${hasta}.pdf` });
+    } catch (error) {
+      toast.error('No se pudo generar el PDF de auditoría', error.message);
+    } finally {
+      setGenerandoPdf(false);
+    }
+  }
+
   const toneOperacion = (op) => {
     switch (op.toUpperCase()) {
       case 'INSERT':
@@ -307,27 +339,25 @@ export default function Auditoria() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-800 pb-5">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2.5">
-            <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#ff8a00] to-[#ffd54a] p-0.5 shadow-md">
-              <div className="flex h-full w-full items-center justify-center rounded-[10px] bg-[#14171c]">
-                <History className="h-5 w-5 text-[#ff8a00]" />
-              </div>
-            </div>
             <div>
               {enDetalle && <Button size="sm" variant="ghost" leftIcon={ArrowLeft} onClick={() => seleccionarActor('todos')}>Volver a la auditoría</Button>}
               <h1 className="text-2xl font-black tracking-tight text-white sm:text-3xl">
-                {enDetalle ? usuarioDetalle?.nombre || 'Actividad del usuario' : 'Bitácora de Auditoría'}
+                {enDetalle ? usuarioDetalle?.nombre || 'Actividad del usuario' : 'Auditoría de usuarios'}
               </h1>
-              <p className="text-xs font-bold text-[#ff8a00] uppercase tracking-wider">
-                {enDetalle ? vivoIds.has(filtroActor) ? 'Conectado' : 'Actividad del usuario' : 'Control y trazabilidad operativa'}
+              <p className="mt-1 max-w-lg text-sm text-slate-400">
+                {enDetalle ? vivoIds.has(filtroActor) ? 'Conectado' : 'Actividad del usuario' : 'Consulta las conexiones y acciones. Selecciona un usuario para ver su historial.'}
               </p>
             </div>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" size="sm" variant="outline" leftIcon={FileText}
+            loading={generandoPdf} disabled={cargando || !periodoValido || !ambitos.some(({ filas }) => filas.length)}
+            onClick={previsualizarPdf}>Vista previa PDF</Button>
           <ReporteModulo archivo={`auditoria-${desde}-${hasta}`} ambitos={ambitos} deshabilitado={cargando || !periodoValido} />
           <BotonRestablecerModulo
             modulo="auditoria"
@@ -344,21 +374,69 @@ export default function Auditoria() {
         </div>
       </header>
 
-      {!enDetalle && <Card title="Usuarios conectados" subtitle={cargandoPresencia || errorPresencia
-        ? undefined : `${conectados.length} en línea`}>
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span id="periodo-auditoria" className="text-xs font-bold uppercase tracking-wide text-slate-400">Período</span>
+          <div role="group" aria-labelledby="periodo-auditoria" className="flex flex-wrap gap-1 rounded-xl border border-slate-700 p-1">
+            {[
+              ['hoy', 'Hoy', hoy],
+              ['semana', 'Últimos 7 días', fechaRotacion(hoy, -6)],
+              ['mes', 'Este mes', hoy.slice(0, 7) + '-01'],
+              ['todo', 'Todo', '0001-01-01'],
+              ['rango', 'Rango…', null],
+            ].map(([id, etiqueta, inicio]) => (
+              <button key={id} type="button" aria-pressed={atajo === id}
+                className={`min-h-8 rounded-lg px-3 text-xs font-semibold ${atajo === id ? 'bg-orange-400 text-slate-950' : 'text-slate-300 hover:bg-slate-800'}`}
+                onClick={() => {
+                  setAtajo(id);
+                  if (inicio) cambiarPeriodo(inicio, hoy);
+                  else if (atajo === 'todo') cambiarPeriodo(fechaRotacion(hoy, -6), hoy);
+                }}>{etiqueta}</button>
+            ))}
+          </div>
+        </div>
+        {atajo === 'rango' && <div className="flex flex-wrap gap-3">
+          <Input label="Desde" type="date" value={desde} max={hasta || undefined}
+            onChange={(e) => cambiarPeriodo(e.target.value, hasta)} />
+          <Input label="Hasta" type="date" value={hasta} min={desde || undefined}
+            onChange={(e) => cambiarPeriodo(desde, e.target.value)} />
+        </div>}
+        {!periodoValido && <p role="alert" className="text-sm text-amber-300">Selecciona un período válido.</p>}
+      </div>
+
+      {periodoValido && <Indicadores datos={enDetalle ? [
+        ['Tiempo activo', actividadDiaria?.filas ? duracion(diasActividad.reduce((total, r) => total + Number(r.segundos), 0)) : '—'],
+        ['Acciones registradas', cargando ? '…' : usuarioDetalle?.acciones ?? 0],
+        ['Días con actividad', new Set([
+          ...diasActividad.map((r) => r.fecha),
+          ...registros.filter((r) => (r.usuario_id ?? 'sistema') === filtroActor).map((r) => claveDia.format(new Date(r.created_at))),
+        ]).size],
+        ['Última actividad', fechaHora(diasActividad[0]?.ultimo_latido)],
+      ] : [
+        ['Conectados ahora', cargandoPresencia || errorPresencia ? '—' : conectados.length, 'Actividad en los últimos 3 min', true],
+        ['Tiempo activo total', errorPresencia || cargandoPresencia ? '—' : duracion(tiempos.reduce((sum, r) => sum + r.total, 0)), 'Estimado en el período'],
+        ['Usuarios activos', cargando || cargandoPresencia ? '…' : new Set([...actores.filter((r) => r.id !== 'sistema'), ...tiempos].map((r) => r.id)).size, 'Con conexiones o acciones'],
+        ['Acciones registradas', cargando ? '…' : registros.length, 'En el período'],
+      ]} />}
+
+      {!enDetalle && <section className="rounded-2xl border border-emerald-500/40 bg-[#20282b] p-4" aria-labelledby="conectados-auditoria">
+        <h2 id="conectados-auditoria" className="mb-3 text-sm font-bold uppercase tracking-wide text-emerald-200">
+          Conectados ahora{!cargandoPresencia && !errorPresencia ? ` (${conectados.length})` : ''}
+        </h2>
         {cargandoPresencia ? <p role="status">Consultando conexiones…</p>
           : errorPresencia ? <p role="status" className="text-sm text-amber-300">No se pudo consultar la presencia. {errorPresencia}</p>
             : !conectados.length ? <p className="text-sm text-slate-400">No hay usuarios conectados recientemente.</p>
-              : <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              : <ul className="flex flex-wrap gap-2">
                 {conectados.map((r) => {
                   const inicio = r.inicio_conexion || r.ultimo_latido;
                   const segundos = Math.max(0, (ahora - Date.parse(inicio)) / 1000);
                   return <li key={r.usuario_id}>
                     <button type="button" onClick={() => seleccionarActor(r.usuario_id)}
-                      className="flex w-full items-start justify-between gap-3 rounded-xl border border-slate-700 p-3 text-left hover:border-emerald-500/60">
+                      title={`Desde ${fechaHora(inicio)}`}
+                      className="flex min-h-9 items-center gap-2 rounded-full border border-slate-700 bg-[#171c23] px-3 text-left text-sm hover:border-emerald-500/60">
+                      <span className="size-2 shrink-0 rounded-full bg-emerald-400" aria-hidden="true" />
                       <span className="min-w-0">
                         <span className="block break-words font-semibold">{r.nombre || 'Usuario sin nombre'}</span>
-                        <span className="block text-xs text-slate-400">Desde {fechaHora(inicio)}</span>
                       </span>
                       <span className="shrink-0 whitespace-nowrap font-semibold text-emerald-300">
                         {segundos < 60 ? 'Menos de 1 min' : duracion(segundos)}
@@ -367,34 +445,7 @@ export default function Auditoria() {
                   </li>;
                 })}
               </ul>}
-        <p className="mt-3 text-xs text-slate-400">Se considera en línea a quien registró actividad en los últimos 3 minutos.</p>
-      </Card>}
-
-      <Card title={enDetalle ? 'Actividad del usuario' : 'Actividad del sistema'}>
-        <div className="flex flex-wrap items-end gap-3">
-          <Input label="Desde" type="date" value={desde} max={hasta || undefined}
-            onChange={(e) => cambiarPeriodo(e.target.value, hasta)} />
-          <Input label="Hasta" type="date" value={hasta} min={desde || undefined}
-            onChange={(e) => cambiarPeriodo(desde, e.target.value)} />
-          <Button size="sm" variant="outline" onClick={() => cambiarPeriodo(fechaRotacion(hoy, -6), hoy)}>Últimos 7 días</Button>
-          <Button size="sm" variant="outline" onClick={() => cambiarPeriodo(fechaRotacion(hoy, -29), hoy)}>Últimos 30 días</Button>
-        </div>
-        {!periodoValido && <p role="alert" className="mt-3 text-sm text-amber-300">Selecciona un período válido.</p>}
-        {periodoValido && <Indicadores datos={enDetalle ? [
-          ['Tiempo activo', actividadDiaria?.filas ? duracion(diasActividad.reduce((total, r) => total + Number(r.segundos), 0)) : '—'],
-          ['Acciones registradas', cargando ? '…' : usuarioDetalle?.acciones ?? 0],
-          ['Días con actividad', new Set([
-            ...diasActividad.map((r) => r.fecha),
-            ...registros.filter((r) => (r.usuario_id ?? 'sistema') === filtroActor).map((r) => claveDia.format(new Date(r.created_at))),
-          ]).size],
-          ['Última actividad', fechaHora(diasActividad[0]?.ultimo_latido)],
-        ] : [
-            ['Acciones registradas', cargando ? '…' : registros.length],
-            ['Usuarios con acciones', cargando ? '…' : actores.filter((r) => r.id !== 'sistema').length],
-            ['Tiempo activo estimado', errorPresencia || !periodoValido || cargandoPresencia ? '—' : duracion(tiempos.reduce((sum, r) => sum + r.total, 0))],
-        ]} />}
-        <p className="mt-3 text-xs text-slate-400">El tiempo activo del período se estima mientras la aplicación está visible.</p>
-      </Card>
+      </section>}
 
       {periodoValido && enDetalle && filtroActor !== 'sistema' && (
         actividadDiaria?.error ? <p role="alert" className="text-sm text-amber-300">{actividadDiaria.error}</p>
@@ -405,8 +456,8 @@ export default function Auditoria() {
       )}
 
       {periodoValido && !enDetalle && <div className="grid gap-4 lg:grid-cols-2">
+        <ResumenBarras titulo="Tiempo activo por usuario" filas={tiempos} formato={duracion} alSeleccionar={seleccionarActor} verde />
         <ResumenBarras titulo="Acciones por usuario" filas={actores} alSeleccionar={seleccionarActor} />
-        <ResumenBarras titulo="Tiempo activo por usuario" filas={tiempos} formato={duracion} alSeleccionar={seleccionarActor} />
         <ResumenBarras titulo="Acciones por módulo" filas={contarPor(registros, moduloDe)}
           alSeleccionar={(id) => { setFiltroTabla(id); setPagina(1); }} />
         <ResumenBarras titulo="Actividad diaria" filas={contarPor(registros,
@@ -545,6 +596,8 @@ export default function Auditoria() {
             ))}
           </ul>}
       </Card>}
+
+      {pdf && <VistaPreviaPdf documento={pdf} onClose={() => setPdf(null)} />}
 
       {registroSeleccionado && (
         <Modal open size="lg" onClose={() => setRegistroSeleccionado(null)}
