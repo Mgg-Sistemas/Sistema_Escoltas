@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Copy, MessageCircle } from 'lucide-react';
-import { Button, Input, Modal, Select, useToast } from '../components/ui.jsx';
+import { ArrowDown, ArrowLeft, ArrowUp, Copy, FileSpreadsheet, FileText, MessageCircle, Search, Table2 } from 'lucide-react';
+import { Button, Input, Modal, useToast } from '../components/ui.jsx';
 import VistaPreviaPdf from '../components/VistaPreviaPdf.jsx';
 import { descargarArchivo } from '../lib/reportes.js';
 import { mensajeReporteWhatsApp } from '../lib/reporteWhatsApp.js';
@@ -16,36 +16,14 @@ interface Props {
   deshabilitado?: boolean;
   extraSeccion?: React.ReactNode;
 }
+
 const VACIOS: Filtros = { desde: '', hasta: '', valores: {} };
-const opciones = (valores: string[]) => valores.map((valor) => ({ value: valor, label: valor }));
 const normalizar = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('es');
 
-function ValoresFiltro({ nombre, opciones, seleccion, onChange }: {
-  nombre: string;
-  opciones: [string, number][];
-  seleccion: string[];
-  onChange: (valores: string[]) => void;
-}) {
-  const [busqueda, setBusqueda] = useState('');
-  const termino = normalizar(busqueda.trim());
-  const visibles = opciones.filter(([valor]) => normalizar(valor).includes(termino));
-  return (
-    <details className="rounded-lg border border-slate-700 p-2">
-      <summary className="cursor-pointer">{nombre} {seleccion.length > 0 && '(' + seleccion.length + ')'}</summary>
-      <input type="search" aria-label={'Buscar filtro de ' + nombre} placeholder="Buscar valores…"
-        className="mt-2 w-full rounded-lg border border-slate-700 bg-transparent px-2 py-1 text-sm"
-        value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
-      <Button size="sm" variant="ghost" onClick={() => { onChange([]); setBusqueda(''); }}>Todos</Button>
-      <div className="max-h-44 space-y-1 overflow-auto">
-        {visibles.length === 0 && <p className="text-sm text-slate-400">Sin coincidencias.</p>}
-        {visibles.map(([valor, cantidad]) => <label key={valor} className="flex items-start gap-2 break-words text-sm">
-          <input type="checkbox" className="mt-1" checked={seleccion.includes(valor)} onChange={() => onChange(seleccion.includes(valor)
-            ? seleccion.filter((v) => v !== valor) : [...seleccion, valor])} />{valor} ({cantidad})
-        </label>)}
-      </div>
-    </details>
-  );
-}
+const PILL_BASE = 'inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer';
+const PILL_ACTIVA = 'bg-[#ff8a00] text-black font-bold shadow-md shadow-[#ff8a00]/20';
+const PILL_INACTIVA = 'border border-slate-700/80 bg-[#1c212b] text-slate-300 hover:border-slate-500 hover:text-white';
+const BLOQUE_CARD = 'space-y-2.5 rounded-2xl border border-slate-800 bg-[#141820] p-3.5';
 
 export default function ExportarModuloModal({ archivo, ambitos, cargarAmbitos, onClose, deshabilitado, extraSeccion }: Props) {
   const toast = useToast();
@@ -55,6 +33,8 @@ export default function ExportarModuloModal({ archivo, ambitos, cargarAmbitos, o
   const [ambitoId, setAmbitoId] = useState('');
   const [preferencias, setPreferencias] = useState<{ clave: string; valores: Preferencias }>();
   const [filtros, setFiltros] = useState<Filtros>(VACIOS);
+  const [filtroTab, setFiltroTab] = useState('');
+  const [busquedaFiltro, setBusquedaFiltro] = useState('');
   const [pagina, setPagina] = useState(1);
   const [procesando, setProcesando] = useState(false);
   const [pdf, setPdf] = useState<null | { pdf: Awaited<ReturnType<typeof import('./exportarModulo.ts')['exportarPDF']>>; archivo: string }>(null);
@@ -67,8 +47,8 @@ export default function ExportarModuloModal({ archivo, ambitos, cargarAmbitos, o
     setError('');
     cargarAmbitos(consulta.signal).then((datos) => {
       if (!consulta.signal.aborted) setFuentes(datos);
-    }, (error: unknown) => {
-      if (!consulta.signal.aborted) setError(error instanceof Error ? error.message : 'No se pudo consultar el módulo.');
+    }, (err: unknown) => {
+      if (!consulta.signal.aborted) setError(err instanceof Error ? err.message : 'No se pudo consultar el módulo.');
     });
     return () => consulta.abort();
   }, [cargarAmbitos, reintento]);
@@ -83,6 +63,14 @@ export default function ExportarModuloModal({ archivo, ambitos, cargarAmbitos, o
     catch { return preferenciasSeguras(ambito); }
   }, [ambito, clave, preferencias]);
   const filtrosDisponibles = useMemo(() => ambito ? opcionesDe(ambito) : [], [ambito]);
+  const tabActiva = filtrosDisponibles.find((f) => f.nombre === filtroTab)?.nombre ?? filtrosDisponibles[0]?.nombre ?? '';
+  const filtroActual = filtrosDisponibles.find((f) => f.nombre === tabActiva);
+  const opcionesVisiblesFiltro = useMemo(() => {
+    if (!filtroActual) return [];
+    const q = normalizar(busquedaFiltro.trim());
+    return q ? filtroActual.opciones.filter(([v]) => normalizar(v).includes(q)) : filtroActual.opciones;
+  }, [filtroActual, busquedaFiltro]);
+
   const modelo = useMemo(() => ambito && p ? moldearReporte(ambito, filtros, p) : null, [ambito, filtros, p]);
   const rangoInvalido = Boolean(filtros.desde && filtros.hasta && filtros.desde > filtros.hasta);
   const paginas = Math.max(1, Math.ceil((modelo?.filas.length ?? 0) / FILAS_PREVIA));
@@ -108,110 +96,329 @@ export default function ExportarModuloModal({ archivo, ambitos, cargarAmbitos, o
       else if (formato === 'xlsx') descargarArchivo(await exportarExcel(ambito.titulo, modelo),
         'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', nombre);
       else descargarArchivo(exportarCSV(modelo), 'text/csv;charset=utf-8', nombre);
-    } catch (error) {
-      toast.error('No se pudo generar el reporte', error instanceof Error ? error.message : undefined);
+    } catch (err) {
+      toast.error('No se pudo generar el reporte', err instanceof Error ? err.message : undefined);
     } finally { setProcesando(false); }
   };
 
   if (pdf) return <VistaPreviaPdf documento={pdf} onClose={() => setPdf(null)} />;
   const listo = !deshabilitado && !rangoInvalido && Boolean(modelo?.filas.length);
+  const grupos = ambito ? gruposDe(ambito) : [];
+  const ordenes = ambito && p ? ordenesDe(ambito, p.grupo) : [];
+  const columnasDisp = ambito && p ? columnasDe(ambito, p.grupo) : [];
+
   return (
     <Modal open title={ambito ? 'Reporte de ' + ambito.titulo : 'Reporte'} size="xl"
       onClose={() => { if (!procesando) onClose(); }}
-      footer={mensaje === null && <div className="flex flex-wrap gap-2">
-        {([['pdf', 'Ver PDF'], ['xlsx', 'Excel'], ['csv', 'CSV']] as const).map(([formato, nombre]) =>
-          <Button key={formato} size="sm" variant={formato === 'pdf' ? 'primary' : 'outline'}
-            disabled={!listo || procesando} onClick={() => exportar(formato)}>{nombre}</Button>)}
-        <Button size="sm" variant="outline" leftIcon={MessageCircle} disabled={!listo || procesando}
-          onClick={() => modelo && setMensaje(mensajeReporteWhatsApp({ titulo: ambito?.titulo,
-            columnas: modelo.columnas, filas: modelo.filas, indicadores: modelo.kpis, fecha: hoyReporte() }))}>
-          Preparar WhatsApp
-        </Button>
-        {procesando && <span role="status" className="self-center text-sm">Generando archivo…</span>}
-      </div>}>
+      footer={mensaje === null && (
+        <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+          <div className="text-xs text-slate-400">
+            {procesando
+              ? <span role="status" className="text-[#ffd07a] font-semibold">Generando archivo…</span>
+              : listo ? <span>{modelo?.filas.length ?? 0} fila(s) listas para exportar</span> : null}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="ghost" disabled={procesando} onClick={onClose}>Cerrar</Button>
+            <Button size="sm" variant="outline" leftIcon={Table2} disabled={!listo || procesando} onClick={() => exportar('csv')}>CSV</Button>
+            <Button size="sm" variant="outline" leftIcon={FileSpreadsheet} disabled={!listo || procesando} onClick={() => exportar('xlsx')}>Excel</Button>
+            <Button size="sm" variant="outline" leftIcon={MessageCircle} disabled={!listo || procesando}
+              onClick={() => modelo && setMensaje(mensajeReporteWhatsApp({ titulo: ambito?.titulo,
+                columnas: modelo.columnas, filas: modelo.filas, indicadores: modelo.kpis, fecha: hoyReporte() }))}>
+              WhatsApp
+            </Button>
+            <Button size="sm" variant="primary" leftIcon={FileText} disabled={!listo || procesando} onClick={() => exportar('pdf')}>
+              PDF
+            </Button>
+          </div>
+        </div>
+      )}>
       {error ? <div className="space-y-2"><p role="alert">{error}</p>
         <Button variant="outline" onClick={() => setReintento(reintento + 1)}>Reintentar</Button></div>
         : cargarAmbitos && fuentes === null || deshabilitado ? <p role="status">Cargando datos del reporte…</p>
         : !modelo || !ambito || !p ? <p role="status">No hay ámbitos disponibles para este reporte.</p>
         : mensaje !== null ? <div className="space-y-3">
           <Button size="sm" variant="outline" leftIcon={ArrowLeft} onClick={() => setMensaje(null)}>Volver al reporte</Button>
-          <textarea aria-label="Mensaje para WhatsApp" rows={10} value={mensaje} onChange={(e) => setMensaje(e.target.value)}
-            className="w-full rounded-xl border border-slate-700 bg-slate-900 p-3" />
+          <textarea aria-label="Mensaje para WhatsApp" rows={11} value={mensaje} onChange={(e) => setMensaje(e.target.value)}
+            className="w-full rounded-xl border border-slate-700 bg-slate-900 p-3 text-sm text-slate-100" />
           <div className="flex flex-wrap gap-2">
             <Button variant="success" disabled={!mensaje.trim()}
               onClick={() => window.open('https://wa.me/?text=' + encodeURIComponent(mensaje.trim()), '_blank', 'noopener,noreferrer')}>Compartir por WhatsApp</Button>
             <Button variant="outline" leftIcon={Copy} onClick={() => navigator.clipboard.writeText(mensaje.trim())
               .then(() => toast.success('Mensaje copiado')).catch(() => toast.error('No se pudo copiar el mensaje'))}>Copiar</Button>
           </div>
-        </div> : <div className="space-y-4">
+        </div> : <div className="space-y-3.5">
           {extraSeccion}
-          {ambito.aviso && <p role="status" className="text-sm">{ambito.aviso}</p>}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {lista.length > 1 && <Select label="Ámbito" value={ambito.id}
-              options={lista.map(({ id, titulo }) => ({ value: id, label: titulo }))}
-              onChange={(e: React.ChangeEvent<HTMLSelectElement>) => { setAmbitoId(e.target.value); aplicar(VACIOS); }} />}
-            <Select label="Agrupar por" value={p.grupo} options={opciones(gruposDe(ambito))}
-              onChange={(e: React.ChangeEvent<HTMLSelectElement>) => configurar({ grupo: e.target.value, columnas: [] })} />
-            <Select label="Ordenar por" value={p.ordenar} options={opciones(ordenesDe(ambito, p.grupo))}
-              onChange={(e: React.ChangeEvent<HTMLSelectElement>) => configurar({ ordenar: e.target.value })} />
-            <Select label="Dirección" value={p.direccion} options={[{value:'asc',label:'Ascendente'},{value:'desc',label:'Descendente'}]}
-              onChange={(e: React.ChangeEvent<HTMLSelectElement>) => configurar({ direccion: e.target.value as Preferencias['direccion'] })} />
-            <Select label="Presentación" value={p.presentacion} options={[{value:'tabla',label:'Tabla'},{value:'fichas',label:'Fichas'}]}
-              onChange={(e: React.ChangeEvent<HTMLSelectElement>) => configurar({ presentacion: e.target.value as Preferencias['presentacion'] })} />
-            <Select label="Orientación PDF" value={p.orientacion}
-              options={[{value:'auto',label:'Automática'},{value:'portrait',label:'Vertical'},{value:'landscape',label:'Horizontal'}]}
-              onChange={(e: React.ChangeEvent<HTMLSelectElement>) => configurar({ orientacion: e.target.value as Preferencias['orientacion'] })} />
+          {ambito.aviso && <p role="status" className="text-sm text-amber-300">{ambito.aviso}</p>}
+
+          {/* 🎯 Ámbito del reporte */}
+          <div className={BLOQUE_CARD}>
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-300">🎯 Ámbito del reporte</p>
+            <div className="flex flex-wrap gap-2">
+              {lista.map(({ id, titulo }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => { setAmbitoId(id); setFiltroTab(''); setBusquedaFiltro(''); aplicar(VACIOS); }}
+                  className={`${PILL_BASE} ${ambito.id === id ? PILL_ACTIVA : PILL_INACTIVA}`}
+                >
+                  {titulo}
+                </button>
+              ))}
+            </div>
           </div>
-          {ambito.fecha && <>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Input label="Desde" type="date" value={filtros.desde} max={filtros.hasta || undefined}
-                onChange={(e: React.ChangeEvent<HTMLInputElement>) => aplicar({ ...filtros, desde: e.target.value })} />
-              <Input label="Hasta" type="date" value={filtros.hasta} min={filtros.desde || undefined}
-                onChange={(e: React.ChangeEvent<HTMLInputElement>) => aplicar({ ...filtros, hasta: e.target.value })} />
-            </div>
-            <div className="flex flex-wrap gap-2">{atajosFecha().map(([texto, desde, hasta]) =>
-              <Button key={texto} size="sm" variant="ghost" onClick={() => aplicar({ ...filtros, desde, hasta })}>{texto}</Button>)}</div>
-          </>}
-          <details className="space-y-2 rounded-xl border border-slate-700 p-3">
-            <summary className="cursor-pointer font-semibold">Filtros {modelo.filtros.length > 0 ? `(${modelo.filtros.length})` : ''}</summary>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {filtrosDisponibles.map(({ nombre, opciones }) => (
-                <ValoresFiltro key={ambito.id + ':' + nombre} nombre={nombre} opciones={opciones}
-                  seleccion={filtros.valores[nombre] ?? []}
-                  onChange={(valores) => aplicar({ ...filtros, valores: { ...filtros.valores, [nombre]: valores } })} />
-              ))}
-            </div>
-            <Button size="sm" variant="outline" onClick={() => aplicar(VACIOS)}>Limpiar filtros</Button>
-          </details>
-          {(Boolean(filtros.desde || filtros.hasta) || modelo.filtros.length > 0) && (
-            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-700/80 bg-slate-900/50 px-3 py-2 text-xs">
-              <span className="font-semibold text-slate-300">Filtros activos:</span>
-              {(filtros.desde || filtros.hasta) && (
-                <span className="rounded-md bg-brand-500/15 px-2 py-0.5 text-brand-300">Período: {modelo.periodo}</span>
-              )}
-              {modelo.filtros.map((f) => (
-                <span key={f} className="rounded-md bg-slate-800 px-2 py-0.5 text-slate-200">{f}</span>
-              ))}
-              <Button size="sm" variant="ghost" onClick={() => aplicar(VACIOS)}>Limpiar todo</Button>
+
+          {/* 📅 Rango de Fechas */}
+          {ambito.fecha && (
+            <div className={BLOQUE_CARD}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-300">📅 Rango de Fechas</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {atajosFecha().map(([texto, desde, hasta]) => {
+                    const activo = filtros.desde === desde && filtros.hasta === hasta;
+                    return (
+                      <button
+                        key={texto}
+                        type="button"
+                        onClick={() => aplicar({ ...filtros, desde, hasta })}
+                        className={`${PILL_BASE} ${activo ? PILL_ACTIVA : PILL_INACTIVA}`}
+                      >
+                        {texto}
+                      </button>
+                    );
+                  })}
+                  {(filtros.desde || filtros.hasta) && (
+                    <button
+                      type="button"
+                      onClick={() => aplicar({ ...filtros, desde: '', hasta: '' })}
+                      className={`${PILL_BASE} ${PILL_INACTIVA}`}
+                    >
+                      Sin rango
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Input label="Desde" type="date" value={filtros.desde} max={filtros.hasta || undefined}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => aplicar({ ...filtros, desde: e.target.value })} />
+                <Input label="Hasta" type="date" value={filtros.hasta} min={filtros.desde || undefined}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => aplicar({ ...filtros, hasta: e.target.value })} />
+              </div>
             </div>
           )}
-          <details className="space-y-2 rounded-xl border border-slate-700 p-3">
-            <summary className="cursor-pointer font-semibold">Columnas ({p.columnas.length})</summary>
-            <div className="flex flex-wrap gap-3">{columnasDe(ambito, p.grupo).map((valor) => (
-              <label key={valor} className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={p.columnas.includes(valor)}
-                  disabled={p.columnas.length === 1 && p.columnas.includes(valor)}
-                  onChange={() => configurar({ columnas: columnasDe(ambito, p.grupo).filter((columna) =>
-                    columna === valor ? !p.columnas.includes(valor) : p.columnas.includes(columna)) })} />{valor}
-              </label>
-            ))}</div>
-            <Button size="sm" variant="ghost" onClick={() => configurar({ columnas: [] })}>Restaurar columnas</Button>
-          </details>
-          {rangoInvalido ? <p role="alert">Hasta debe ser igual o posterior a Desde.</p> :
+
+          {/* 🧩 Formato y Orientación */}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className={BLOQUE_CARD}>
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-300">🧩 Presentación</p>
+              <div className="flex flex-wrap gap-2">
+                {([['tabla', 'Tabla'], ['fichas', 'Fichas']] as const).map(([val, lbl]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => configurar({ presentacion: val })}
+                    className={`${PILL_BASE} ${p.presentacion === val ? PILL_ACTIVA : PILL_INACTIVA}`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className={BLOQUE_CARD}>
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-300">📄 Orientación PDF</p>
+              <div className="flex flex-wrap gap-2">
+                {([['auto', 'Automática'], ['portrait', 'Vertical'], ['landscape', 'Horizontal']] as const).map(([val, lbl]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => configurar({ orientacion: val })}
+                    className={`${PILL_BASE} ${p.orientacion === val ? PILL_ACTIVA : PILL_INACTIVA}`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* 🎯 Dimensión del listado (Agrupar por) + Orden */}
+          <div className={BLOQUE_CARD}>
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-300">🎯 Dimensión del listado (Agrupar por)</p>
+            <div className="flex flex-wrap gap-2">
+              {grupos.map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  onClick={() => configurar({ grupo: g, columnas: [] })}
+                  className={`${PILL_BASE} ${p.grupo === g ? PILL_ACTIVA : PILL_INACTIVA}`}
+                >
+                  {g === 'Detalle' ? 'Detallado' : `Por ${g}`}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 border-t border-slate-800/80 pt-2.5">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Ordenar por:</span>
+              {ordenes.map((o) => (
+                <button
+                  key={o}
+                  type="button"
+                  onClick={() => configurar({ ordenar: o })}
+                  className={`${PILL_BASE} ${p.ordenar === o ? PILL_ACTIVA : PILL_INACTIVA}`}
+                >
+                  {o}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => configurar({ direccion: p.direccion === 'asc' ? 'desc' : 'asc' })}
+                className={`${PILL_BASE} ${PILL_INACTIVA} ml-auto`}
+                title="Cambiar dirección de orden"
+              >
+                {p.direccion === 'asc' ? <ArrowUp className="h-3.5 w-3.5 text-[#ff8a00]" /> : <ArrowDown className="h-3.5 w-3.5 text-[#ff8a00]" />}
+                {p.direccion === 'asc' ? 'Ascendente' : 'Descendente'}
+              </button>
+            </div>
+          </div>
+
+          {/* 🔍 Filtros estilo pestañas GT */}
+          {filtrosDisponibles.length > 0 && (
+            <div className={BLOQUE_CARD}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                  🔍 Filtros {modelo.filtros.length > 0 ? `(${modelo.filtros.length} activos)` : ''}
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {filtroActual && (filtros.valores[filtroActual.nombre]?.length ?? 0) > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => aplicar({ ...filtros, valores: { ...filtros.valores, [filtroActual.nombre]: [] } })}
+                      className={`${PILL_BASE} ${PILL_INACTIVA}`}
+                    >
+                      Todos en {filtroActual.nombre}
+                    </button>
+                  )}
+                  {(Boolean(filtros.desde || filtros.hasta) || modelo.filtros.length > 0) && (
+                    <button
+                      type="button"
+                      onClick={() => { setBusquedaFiltro(''); aplicar(VACIOS); }}
+                      className={`${PILL_BASE} border border-rose-500/40 bg-rose-950/30 text-rose-200 hover:bg-rose-950/60`}
+                    >
+                      Limpiar todo
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {filtrosDisponibles.map(({ nombre }) => {
+                  const selCount = filtros.valores[nombre]?.length ?? 0;
+                  const activo = tabActiva === nombre;
+                  return (
+                    <button
+                      key={nombre}
+                      type="button"
+                      onClick={() => { setFiltroTab(nombre); setBusquedaFiltro(''); }}
+                      className={`${PILL_BASE} ${activo ? PILL_ACTIVA : PILL_INACTIVA}`}
+                    >
+                      {nombre} {selCount > 0 ? `(${selCount})` : ''}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {filtroActual && (
+                <div className="space-y-2 border-t border-slate-800/80 pt-2.5">
+                  {filtroActual.opciones.length > 6 && (
+                    <div className="relative max-w-xs">
+                      <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                      <input
+                        type="search"
+                        value={busquedaFiltro}
+                        onChange={(e) => setBusquedaFiltro(e.target.value)}
+                        placeholder={`Buscar en ${filtroActual.nombre}…`}
+                        className="min-h-8 w-full rounded-lg border border-slate-700 bg-slate-900 pl-8 pr-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#ff8a00] focus:outline-none"
+                      />
+                    </div>
+                  )}
+                  <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
+                    {opcionesVisiblesFiltro.length === 0 && (
+                      <p className="text-xs text-slate-400">Sin valores coincidentes.</p>
+                    )}
+                    {opcionesVisiblesFiltro.map(([valor, cantidad]) => {
+                      const seleccion = filtros.valores[filtroActual.nombre] ?? [];
+                      const marcado = seleccion.includes(valor);
+                      return (
+                        <button
+                          key={valor}
+                          type="button"
+                          onClick={() => aplicar({
+                            ...filtros,
+                            valores: {
+                              ...filtros.valores,
+                              [filtroActual.nombre]: marcado
+                                ? seleccion.filter((v) => v !== valor)
+                                : [...seleccion, valor],
+                            },
+                          })}
+                          className={`rounded-lg border px-2.5 py-1 text-xs transition-colors ${
+                            marcado
+                              ? 'border-[#ff8a00] bg-[#ff8a00]/20 font-semibold text-[#ffd07a]'
+                              : 'border-slate-700/80 bg-slate-900/70 text-slate-300 hover:border-slate-500'
+                          }`}
+                        >
+                          {valor} <span className="opacity-70">({cantidad})</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 📋 Columnas */}
+          <div className={BLOQUE_CARD}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                📋 Columnas ({p.columnas.length} de {columnasDisp.length})
+              </p>
+              <button
+                type="button"
+                onClick={() => configurar({ columnas: [] })}
+                className={`${PILL_BASE} ${PILL_INACTIVA}`}
+              >
+                Restaurar predeterminadas
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {columnasDisp.map((valor) => {
+                const incluida = p.columnas.includes(valor);
+                const unica = p.columnas.length === 1 && incluida;
+                return (
+                  <button
+                    key={valor}
+                    type="button"
+                    disabled={unica}
+                    onClick={() => configurar({
+                      columnas: columnasDisp.filter((c) => (c === valor ? !incluida : p.columnas.includes(c))),
+                    })}
+                    className={`rounded-lg border px-2.5 py-1 text-xs transition-colors ${
+                      incluida
+                        ? 'border-[#ff8a00]/60 bg-[#ff8a00]/15 font-semibold text-[#ffd07a]'
+                        : 'border-slate-700/70 bg-slate-900/60 text-slate-400 hover:text-slate-200'
+                    } disabled:cursor-not-allowed disabled:opacity-50`}
+                  >
+                    {incluida ? '✓ ' : '+ '}{valor}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {rangoInvalido ? <p role="alert" className="text-sm font-semibold text-rose-400">Hasta debe ser igual o posterior a Desde.</p> :
             <VistaPreviaReporte modelo={modelo} presentacion={p.presentacion} pagina={paginaActual} />}
           {!rangoInvalido && paginas > 1 && (
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-sm">Página {paginaActual} de {paginas} · {modelo.filas.length} filas en la exportación</span>
+              <span className="text-sm text-slate-300">Página {paginaActual} de {paginas} · {modelo.filas.length} filas en la exportación</span>
               <div className="flex gap-2">
                 <Button size="sm" variant="outline" disabled={paginaActual <= 1} onClick={() => setPagina(paginaActual - 1)}>Anterior</Button>
                 <Button size="sm" variant="outline" disabled={paginaActual >= paginas} onClick={() => setPagina(paginaActual + 1)}>Siguiente</Button>
