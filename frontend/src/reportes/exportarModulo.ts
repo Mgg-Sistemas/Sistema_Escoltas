@@ -48,7 +48,7 @@ export function esErrorCargaReporte(error: unknown) {
 
 export async function exportarPDF(titulo: string, modelo: ModeloReporte, p: Preferencias, {
   firmas = [], mostrarAlcance = true,
-}: { firmas?: (string | { texto: string; imagen: string })[]; mostrarAlcance?: boolean } = {}) {
+}: { firmas?: (string | { texto: string; cargo?: string; imagen?: string })[]; mostrarAlcance?: boolean } = {}) {
   const tarjetas = modelo.kpis.map(([nombre, valor]) => [nombre, formatearCeldaReporte(valor)]);
   return generarPdf({
     titulo,

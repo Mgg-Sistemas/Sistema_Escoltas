@@ -86,7 +86,7 @@ function rutasExtra(router) {
   router.get('/:id/firma', requireRole('admin', 'supervisor', 'contador', 'escolta'), validate(esquemaId, 'params'),
     asyncHandler(async (req, res) => {
       const { data: permiso, error: lectura } = await scopePermisos(supabase.from('permisos')
-        .select('id,estado,fecha_inicio,fecha_fin,aprobado_por').eq('id', req.params.id), req).maybeSingle();
+        .select('id,estado,fecha_inicio,fecha_fin,aprobado_por,revisor:profiles!permisos_aprobado_por_fkey(full_name)').eq('id', req.params.id), req).maybeSingle();
       if (lectura) throw mapSupabaseError(lectura, 'No se pudo verificar el permiso.');
       if (!permiso) throw noEncontrado('No se encontró el permiso indicado.');
       if (permiso.estado !== 'aprobado' || !permiso.aprobado_por) return ok(res, null);
@@ -95,7 +95,7 @@ function rutasExtra(router) {
         .eq('fecha_inicio', permiso.fecha_inicio).eq('fecha_fin', permiso.fecha_fin).maybeSingle();
       if (error) throw mapSupabaseError(error, 'No se pudo consultar la firma.');
       res.setHeader('Cache-Control', 'no-store');
-      return ok(res, data ?? null);
+      return ok(res, { ...data, aprobador_nombre: permiso.revisor?.full_name ?? null });
     }));
   router.patch(
     '/:id/fechas',

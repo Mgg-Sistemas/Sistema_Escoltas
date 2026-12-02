@@ -436,8 +436,9 @@ export async function generarPdf({
 
   // ── 5. BLOQUE DE FIRMAS (Opcional) ──
   if (firmas.length) {
+    const alturaEtiquetas = firmas.some((firma) => firma?.cargo) ? 28 : 14;
     let firmaY = Math.max(alto - x - 50, y + 34);
-    if (firmaY + 14 > alto - x - 20) {
+    if (firmaY + alturaEtiquetas > alto - x - 20) {
       pdf.addPage();
       firmaY = alto - x - 50;
     }
@@ -459,7 +460,15 @@ export async function generarPdf({
       pdf.setFont('helvetica', 'normal');
       pdf.setFontSize(8.5);
       pdf.setTextColor(...GRIS);
-      pdf.text(pdfSafe(firma?.texto ?? firma), (inicio + fin) / 2, firmaY + 13, { align: 'center' });
+      const centro = (inicio + fin) / 2;
+      const texto = pdfSafe(firma?.texto ?? firma);
+      const anchoTexto = pdf.getTextWidth(texto);
+      if (anchoTexto > anchoFirma) pdf.setFontSize(8.5 * anchoFirma / anchoTexto);
+      pdf.text(texto, centro, firmaY + 13, { align: 'center' });
+      if (firma?.cargo) {
+        pdf.setFontSize(8.5);
+        pdf.text(pdfSafe(firma.cargo), centro, firmaY + 25, { align: 'center' });
+      }
     });
   }
 

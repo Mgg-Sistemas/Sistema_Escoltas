@@ -396,10 +396,15 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
       if (formato === 'pdf') {
         const firma = permisoVigente.estado === 'aprobado'
           ? await apiFetch('/permisos/' + permisoVigente.id + '/firma') : null;
-        const firmante = permisoVigente.revisor?.full_name || 'Aprobador del permiso';
+        const firmante = firma?.aprobador_nombre || permisoVigente.revisor?.full_name;
         const coincideFirma = firma && firma.fecha_inicio === permisoVigente.fecha_inicio
           && firma.fecha_fin === permisoVigente.fecha_fin && firma.aprobador_id === permisoVigente.aprobado_por;
-        const firmas = coincideFirma ? [{ texto: firmante, imagen: firma.imagen }] : [];
+        const firmas = [
+          { texto: personalPermiso ? nombre : permisoVigente.solicitante?.full_name || 'Nombre sin registrar', cargo: 'Solicitante' },
+          { texto: permisoVigente.estado === 'aprobado' ? firmante || 'Nombre sin registrar'
+            : permisoVigente.estado === 'pendiente' ? 'Pendiente de aprobación' : 'Sin aprobación',
+            cargo: 'Aprobado por', imagen: coincideFirma ? firma.imagen : undefined },
+        ];
         setPdfPermiso({ pdf: await exportarPDF(titulo, modelo, preferencias, { firmas, mostrarAlcance: false }), archivo });
       } else {
         setExcelPermiso({ titulo, modelo, archivo });
