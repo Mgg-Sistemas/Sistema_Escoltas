@@ -14,6 +14,7 @@ export default function CalendarioDescansosTelefono({
 }) {
   const toast = useToast();
   const [dia, setDia] = useState('');
+  const [inicio, setInicio] = useState('');
   const [fin, setFin] = useState('');
   const [busqueda, setBusqueda] = useState('');
   const [marcados, setMarcados] = useState([]);
@@ -34,12 +35,12 @@ export default function CalendarioDescansosTelefono({
   const ids = new Set(personal.map(({ id }) => id));
   const vigentes = permisos.filter((p) => ids.has(p.escolta_id) && permisoVigenteParaFechas(p));
   const enFecha = (fecha) => vigentes.filter((p) => p.fecha_inicio <= fecha && (p.fecha_fin || p.fecha_inicio) >= fecha);
-  const conflicto = (id) => vigentes.find((p) => p.escolta_id === id && permisoEnConflicto(p, dia, fin || dia));
+  const conflicto = (id) => vigentes.find((p) => p.escolta_id === id && permisoEnConflicto(p, inicio, fin));
   const grupoPorId = new Map(personal.map((persona) => [persona.id, categoriaEquipo(persona)]));
   const cupos = new Map();
-  if (puedeVerCupo && dia && fin >= dia) {
+  if (puedeVerCupo && inicio && fin >= inicio) {
     for (const grupo of new Set(grupoPorId.values())) {
-      const ocupados = maximoOcupado(vigentes.filter((p) => grupoPorId.get(p.escolta_id) === grupo), dia, fin);
+      const ocupados = maximoOcupado(vigentes.filter((p) => grupoPorId.get(p.escolta_id) === grupo), inicio, fin);
       const seleccionados = marcados.filter((id) => grupoPorId.get(id) === grupo).length;
       cupos.set(grupo, { disponibles: Math.max(0, CUPO_PERMISOS_GRUPO - ocupados), seleccionados });
     }
@@ -54,9 +55,18 @@ export default function CalendarioDescansosTelefono({
 
   function elegir(fecha) {
     setDia(fecha);
+    setInicio(fecha);
     setFin(fecha);
     setBusqueda('');
     setMarcados([]);
+  }
+
+  function cambiarInicio(fecha) {
+    setInicio(fecha);
+    if (!fecha) return;
+    setDia(fecha);
+    if (fecha.slice(0, 7) !== mes) onMes(fecha.slice(0, 7));
+    if (!fin || fin === inicio) setFin(fecha);
   }
 
   function cambiarMes(paso) {
@@ -65,7 +75,7 @@ export default function CalendarioDescansosTelefono({
   }
 
   async function guardar() {
-    if (guardando || !puedeSolicitar || !marcados.length || !tipoElegido || !dia || !fin || fin < dia) return;
+    if (guardando || !puedeSolicitar || !marcados.length || !tipoElegido || !inicio || !fin || fin < inicio) return;
     if (excesoCupo) {
       toast.warning('Reduce la selección a cuatro permisos simultáneos por grupo.');
       return;
@@ -77,7 +87,7 @@ export default function CalendarioDescansosTelefono({
     setGuardando(true);
     try {
       await crearVarios(TABLAS.permisos, [...marcados].sort().map((id) => ({
-        escolta_id: id, tipo_id: tipoElegido, fecha_inicio: dia, fecha_fin: fin,
+        escolta_id: id, tipo_id: tipoElegido, fecha_inicio: inicio, fecha_fin: fin,
         motivo: 'Descanso programado', estado: 'pendiente', solicitado_por: usuarioId,
       })));
       toast.success(marcados.length === 1 ? 'Solicitud de descanso enviada' : marcados.length + ' solicitudes de descanso enviadas');
@@ -127,8 +137,14 @@ export default function CalendarioDescansosTelefono({
             onClick={() => alVerPermiso(permiso)}>{nombreCompleto(escoltas.find(({ id }) => id === permiso.escolta_id))} · {permiso.estado === 'aprobado' ? 'Aprobado' : 'Pendiente'}</Button>)}
           {programados.length > 0 && <p className="text-sm text-emerald-300">Descanso de rotación · {programados.map(nombreCompleto).join(', ')}</p>}
           {puedeSolicitar && (tiposDescanso.length > 0 ? <>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Input label="Último día de descanso" type="date" min={dia} value={fin} disabled={guardando} onChange={(e) => setFin(e.target.value)} />
+            <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+              <Input label="Fecha de inicio" type="date" required value={inicio} disabled={guardando}
+                onChange={(e) => cambiarInicio(e.target.value)} />
+              <Input label="Fecha de fin" type="date" required min={inicio || undefined} value={fin} disabled={guardando}
+                error={fin && inicio && fin < inicio ? 'La fecha de fin debe ser igual o posterior a la de inicio.' : undefined}
+                onChange={(e) => setFin(e.target.value)} />
+            </div>
+            <div>
               <Select label="Tipo de descanso" value={tipoElegido} disabled={guardando}
                 options={tiposDescanso.map(({ id, nombre, descripcion }) => ({ value: id, label: nombre || descripcion }))}
                 onChange={(e) => setTipo(e.target.value)} />
@@ -152,7 +168,7 @@ export default function CalendarioDescansosTelefono({
               })}
             </ul>
             {!personas.length && <p className="text-sm text-slate-400">No hay personal activo que coincida con la búsqueda.</p>}
-            <Button fullWidth loading={guardando} disabled={!marcados.length || !fin || fin < dia || excesoCupo || marcados.some(conflicto)} onClick={guardar}>
+            <Button fullWidth loading={guardando} disabled={!marcados.length || !inicio || !fin || fin < inicio || excesoCupo || marcados.some(conflicto)} onClick={guardar}>
               Enviar {marcados.length} {marcados.length === 1 ? 'solicitud' : 'solicitudes'} de descanso
             </Button>
           </> : <p className="text-sm text-slate-400">El catálogo no tiene tipos de descanso disponibles.</p>)}
