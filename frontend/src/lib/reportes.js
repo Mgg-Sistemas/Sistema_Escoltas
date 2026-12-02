@@ -35,6 +35,9 @@ const FECHA_HORA = new Intl.DateTimeFormat('es-VE', {
   minute: '2-digit',
   timeZone: 'America/Caracas',
 });
+const FECHA_EMISION = new Intl.DateTimeFormat('es-VE', {
+  day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'America/Caracas',
+});
 
 function medirTarjeta(pdf, [etiqueta, valor], ancho) {
   pdf.setFont('helvetica', 'bold');
@@ -122,6 +125,10 @@ export async function generarPdf({
   presentacion = 'tabla',
   columnasDerecha = [],
 }) {
+  const emision = new Date();
+  const metadatosPdf = metadatos.map(([clave, valor]) => [
+    clave, clave === 'Período' && valor === 'Sin inicio a Sin fin' ? FECHA_EMISION.format(emision) : valor,
+  ]);
   const [{ jsPDF }, { default: autoTable }, logo] = await Promise.all([
     import('jspdf'),
     import('jspdf-autotable'),
@@ -173,7 +180,7 @@ export async function generarPdf({
   pdf.text('REPORTE EJECUTIVO', bx + boxW / 2, y + 10.5, { align: 'center' });
 
   // Extraer período / agrupación de metadatos para la caja derecha
-  const buscarMeta = (clave) => metadatos.find(([k]) => String(k).toLowerCase().includes(clave))?.[1];
+  const buscarMeta = (clave) => metadatosPdf.find(([k]) => String(k).toLowerCase().includes(clave))?.[1];
   const periodoVal = pdfSafe(buscarMeta('per') || 'General');
   const agrupVal = pdfSafe(buscarMeta('agrup') || 'Detalle');
   const totalRegs = secciones.length
@@ -194,7 +201,7 @@ export async function generarPdf({
     pdf.text(txt, bx + 53, y + dy);
   };
 
-  escribirLineaCaja('EMITIDO:', FECHA_HORA.format(new Date()), 24);
+  escribirLineaCaja('EMITIDO:', FECHA_HORA.format(emision), 24);
   escribirLineaCaja('PERÍODO:', periodoVal, 34.5);
   escribirLineaCaja('REGISTROS:', `${totalRegs} filas · ${agrupVal}`, 45);
 
@@ -234,8 +241,8 @@ export async function generarPdf({
   y += 10;
 
   // ── 2. PÍLDORA DE ALCANCE / METADATOS ──
-  if (metadatos.length) {
-    const partesAlcance = metadatos.map(([k, v]) => `${pdfSafe(k)}: ${pdfSafe(v)}`);
+  if (metadatosPdf.length) {
+    const partesAlcance = metadatosPdf.map(([k, v]) => `${pdfSafe(k)}: ${pdfSafe(v)}`);
     const textoAlcance = partesAlcance.join('  ·  ');
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(7.4);
