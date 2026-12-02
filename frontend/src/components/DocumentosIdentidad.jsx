@@ -4,6 +4,7 @@ import { formatearFecha, nombreCompleto } from '../lib/data.js';
 import { apiFetch } from '../lib/api.js';
 import { Button, Input, Modal, Select, useToast } from './ui.jsx';
 import VistaPreviaPdf from './VistaPreviaPdf.jsx';
+import { esErrorCargaReporte } from '../reportes/exportarModulo.ts';
 
 const RUTA = '/escoltas/documentos-identidad';
 const FORMATOS = 'application/pdf,image/jpeg,image/png,image/webp,image/avif';
@@ -18,6 +19,7 @@ export default function DocumentosIdentidad({ ficha, puedeCrearCategoria, onClos
   const [nueva, setNueva] = useState(null);
   const [ocupado, setOcupado] = useState(false);
   const [previa, setPrevia] = useState(null);
+  const [errorCargaFicha, setErrorCargaFicha] = useState(false);
   const ruta = RUTA + '/' + ficha.id + '/' + categoria;
   const archivos = listado?.categoria === categoria ? listado.archivos : null;
 
@@ -109,7 +111,9 @@ export default function DocumentosIdentidad({ ficha, puedeCrearCategoria, onClos
   };
 
   const generarFicha = async () => {
+    if (ocupado) return;
     setOcupado(true);
+    setErrorCargaFicha(false);
     try {
       const { generarPdf } = await import('../lib/reportes.js');
       const pdf = await generarPdf({
@@ -122,7 +126,8 @@ export default function DocumentosIdentidad({ ficha, puedeCrearCategoria, onClos
       });
       setPrevia({ pdf, archivo: 'ficha-identificacion-' + (ficha.codigo || ficha.id) + '.pdf' });
     } catch (error) {
-      toast.error('No se pudo generar la ficha', error.message);
+      if (esErrorCargaReporte(error)) setErrorCargaFicha(true);
+      else toast.error('No se pudo generar la ficha', error.message);
     } finally {
       setOcupado(false);
     }
@@ -156,7 +161,11 @@ export default function DocumentosIdentidad({ ficha, puedeCrearCategoria, onClos
   return (
     <Modal open title="Documentos de identidad" size="lg" onClose={() => { if (!ocupado) onClose(); }}>
       <div className="space-y-4">
-        <Button variant="outline" size="sm" disabled={ocupado} onClick={generarFicha}>Generar ficha de identificación</Button>
+        <Button variant="outline" size="sm" disabled={ocupado || errorCargaFicha} onClick={generarFicha}>Generar ficha de identificación</Button>
+        {errorCargaFicha && <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
+          <p>No se pudo cargar el generador PDF. Actualiza la página y vuelve a abrir la ficha.</p>
+          <Button size="sm" variant="outline" onClick={() => window.location.reload()}>Actualizar página</Button>
+        </div>}
         <Select label="Categoría del documento" value={categoria} disabled={ocupado || !categorias.length}
           options={categorias.map(({ id, nombre }) => ({ value: id, label: nombre }))} onChange={(e) => {
             setListado(null);

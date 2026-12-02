@@ -35,6 +35,7 @@ import { estadoLabel, estadoTone, OPCIONES_ESTADO_PERMISO } from '../lib/constan
 
 import { detallePermisoWhatsApp } from '../lib/reporteWhatsApp.js';
 import VistaPreviaPdf from '../components/VistaPreviaPdf.jsx';
+import SoportesPermiso from '../components/SoportesPermiso.jsx';
 import { descargarArchivo } from '../lib/reportes.js';
 import { exportarExcel, exportarPDF, esErrorCargaReporte } from '../reportes/exportarModulo.ts';
 import { moldearReporte, preferenciasSeguras } from '../reportes/reporteModuloMoldeable.ts';
@@ -47,6 +48,9 @@ const FORM_VACIO = {
   fecha_fin: '',
   motivo: '',
 };
+
+const TIPOS_REPOSO = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+const esMedico = (tipo) => /m[eé]dic/i.test(tipo?.nombre || '');
 
 const nombreTipo = (tipo) => tipo?.nombre || tipo?.descripcion || 'Tipo sin nombre';
 
@@ -146,6 +150,8 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
       toast.warning('No encontramos tu ficha de escolta', 'Pide al administrador que relacione tu usuario con tu ficha.');
       return;
     }
+    setSoportes([]);
+    setSolicitudConSoportes(null);
     setFormulario({ ...FORM_VACIO, escolta_id: role === 'escolta' ? propio.id : escoltaId || '', fecha_inicio: fecha || '' });
     setErrores({});
     setModalSolicitud(true);
@@ -226,9 +232,26 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
       alElegir={seleccionarDia} soloConsultar={!puedeSolicitar} filtrosCalendario={filtrosCalendario} onFiltrosCalendario={onFiltrosCalendario} alMover={puedeRevisar ? moverPermiso : undefined} />
     : null;
 
-  const cambiar = (campo, valor) => setFormulario((actual) => ({ ...actual, [campo]: valor }));
+  const [soportes, setSoportes] = useState([]);
+  const [solicitudConSoportes, setSolicitudConSoportes] = useState(null);
+  const cambiar = (campo, valor) => {
+    setFormulario((actual) => ({ ...actual, [campo]: valor }));
+    setErrores((actual) => ({ ...actual, [campo]: undefined }));
+  };
+
+  const agregarSoportes = (archivos) => {
+    const lote = [...soportes, ...archivos];
+    const pdfs = lote.filter(({ type }) => type === 'application/pdf').length;
+    if (lote.some(({ type, size }) => !TIPOS_REPOSO.includes(type) || !size || size > 5 * 1024 * 1024)
+        || pdfs > 2 || lote.length - pdfs > 4) {
+      toast.warning('Adjunta hasta 4 fotos JPG, PNG o WebP y 2 PDF de hasta 5 MB por archivo.');
+      return;
+    }
+    setSoportes(lote);
+  };
 
   const guardarSolicitud = async () => {
+    if (guardando) return;
     const nuevosErrores = {};
     if (!formulario.escolta_id) nuevosErrores.escolta_id = 'Selecciona el escolta solicitante.';
     if (!formulario.tipo_id) nuevosErrores.tipo_id = 'Selecciona el tipo de permiso.';
@@ -256,12 +279,19 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
 
     try {
       setGuardando(true);
-      await crear(TABLAS.permisos, valores);
+      const permiso = solicitudConSoportes || await crear(TABLAS.permisos, valores);
+      if (soportes.length) {
+        setSolicitudConSoportes(permiso);
+        for (const archivo of soportes) {
+          await apiFetch(`/permisos/${permiso.id}/soportes`, { method: 'POST', body: archivo });
+          setSoportes((pendientes) => pendientes.slice(1));
+        }
+      }
       toast.success('Solicitud enviada', 'Quedó pendiente de revisión por supervisor o administración.');
       cerrarSolicitud();
       await cargar();
     } catch (error) {
-      toast.error('No se pudo registrar la solicitud', error.message);
+      toast.error('No se pudo completar el envío', error.message);
     } finally {
       setGuardando(false);
     }
@@ -388,6 +418,7 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
     ['Registrado', formatearFechaHora(permisoVigente.created_at)],
     ['Solicitante', permisoVigente.solicitante?.full_name || '—'],
     ['Revisado', formatearFechaHora(permisoVigente.aprobado_at)],
+    ['Aprobado por', permisoVigente.estado === 'aprobado' ? permisoVigente.revisor?.full_name || '—' : '—'],
     ['Folio', folioPermiso(permisoVigente.folio) || '—'],
     ['Última actualización', formatearFechaHora(permisoVigente.updated_at)],
   ] : [];
@@ -534,6 +565,8 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
                 <div className="min-w-0"><dt className="text-xs text-slate-400">Notas de revisión</dt>
                   <dd className="mt-1 whitespace-pre-wrap break-words">{permisoVigente.notas_revision || '—'}</dd></div>
               </dl>
+              {esMedico(tipoPermiso) && puedeSolicitar &&
+                <SoportesPermiso key={permisoVigente.id} permisoId={permisoVigente.id} />}
               <div className="grid gap-2 sm:grid-cols-3">
                 <Button variant="outline" leftIcon={FileText} loading={exportando === 'pdf'}
                   disabled={guardando || Boolean(exportando)} onClick={() => exportarPermiso('pdf')}>PDF</Button>
@@ -585,17 +618,17 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
         onClose={() => { if (!guardando) cerrarSolicitud(); }}
         onBack={solicitarPermiso.abierta ? solicitarPermiso.volver : undefined}
         backDisabled={guardando}
-        title="Nueva solicitud de permiso"
-        description="El supervisor revisará la solicitud."
+        title={solicitudConSoportes ? 'Completar soportes de la solicitud' : 'Nueva solicitud de permiso'}
+        description={solicitudConSoportes ? 'La solicitud ya está registrada. Puedes reintentar los soportes pendientes.' : 'El supervisor revisará la solicitud.'}
         size="lg"
         footer={
           <div className="flex flex-col gap-2 sm:flex-row-reverse">
-            <Button onClick={guardarSolicitud} loading={guardando} fullWidth className="sm:w-auto">Enviar solicitud</Button>
-            <Button variant="outline" onClick={cerrarSolicitud} disabled={guardando} fullWidth className="sm:w-auto">Cancelar</Button>
+            <Button onClick={guardarSolicitud} loading={guardando} fullWidth className="sm:w-auto">{solicitudConSoportes ? 'Enviar soportes pendientes' : 'Enviar solicitud'}</Button>
+            <Button variant="outline" onClick={cerrarSolicitud} disabled={guardando} fullWidth className="sm:w-auto">{solicitudConSoportes ? 'Cerrar' : 'Cancelar'}</Button>
           </div>
         }
       >
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <fieldset disabled={guardando || Boolean(solicitudConSoportes)} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Select
             label="¿Quién solicita el permiso?" required value={formulario.escolta_id} error={errores.escolta_id}
             onChange={(evento) => cambiar('escolta_id', evento.target.value)}
@@ -609,7 +642,10 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
           </Select>
           <Select
             label="¿Qué tipo de permiso necesitas?" required value={formulario.tipo_id} error={errores.tipo_id}
-            onChange={(evento) => cambiar('tipo_id', evento.target.value)}
+            onChange={(evento) => {
+              cambiar('tipo_id', evento.target.value);
+              if (!esMedico(mapas.tipos[evento.target.value])) setSoportes([]);
+            }}
             help={tipos.length ? undefined : 'Aún no hay tipos de permiso configurados.'}
           >
             <option value="">Selecciona un tipo</option>
@@ -645,7 +681,24 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
             onChange={(evento) => cambiar('motivo', evento.target.value)}
             placeholder="Explica por qué necesitas el permiso…"
           />
-        </div>
+        </fieldset>
+        {esMedico(mapas.tipos[formulario.tipo_id]) && (
+          <section className="mt-4 space-y-2 rounded-xl border border-slate-700 p-3">
+            <Input label="Adjuntar reposo médico" type="file" multiple accept={TIPOS_REPOSO.join(',')}
+              disabled={guardando || Boolean(solicitudConSoportes)} help="Hasta 4 fotos y 2 PDF, de 5 MB como máximo por archivo."
+              onChange={(evento) => {
+                agregarSoportes(Array.from(evento.currentTarget.files));
+                evento.currentTarget.value = '';
+              }} />
+            {soportes.map((archivo, i) => (
+              <div key={i} className="flex items-center justify-between gap-2 text-sm">
+                <span className="break-all">{archivo.name}</span>
+                <Button size="sm" variant="ghost" disabled={guardando}
+                  onClick={() => setSoportes((actual) => actual.filter((_, posicion) => posicion !== i))}>Quitar</Button>
+              </div>
+            ))}
+          </section>
+        )}
       </Modal>
 
       <Modal

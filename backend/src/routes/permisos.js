@@ -1,4 +1,5 @@
 import { crearRouterCrud } from '../lib/crud.js';
+import { raw } from 'express';
 import { supabase } from '../lib/supabase.js';
 import { requireRole } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
@@ -23,6 +24,65 @@ function scopePermisos(consulta, req) {
 }
 
 function rutasExtra(router) {
+  const bucket = supabase.storage.from('soportes-permisos');
+  const acceso = requireRole('admin', 'supervisor', 'escolta');
+  const formatos = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+  const recibir = raw({ type: Object.keys(formatos), limit: '5mb' });
+  const patronSoporte = /^(?:reposo-foto-[1-4]\.(?:jpg|png|webp)|reposo-pdf-[1-2]\.pdf)$/;
+
+  async function verificarSoportes(req) {
+    const { data, error } = await scopePermisos(supabase.from('permisos')
+      .select('id,tipos_permiso(nombre)').eq('id', req.params.id), req).maybeSingle();
+    if (error) throw mapSupabaseError(error, 'No se pudo verificar el permiso.');
+    if (!data) throw noEncontrado('No se encontró el permiso indicado.');
+    return /m[eé]dic/i.test(data.tipos_permiso?.nombre || '');
+  }
+
+  router.get('/:id/soportes', acceso, validate(esquemaId, 'params'), asyncHandler(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!await verificarSoportes(req)) return ok(res, []);
+    const { data, error } = await bucket.list(req.params.id, { limit: 20 });
+    if (error) throw mapSupabaseError(error, 'No se pudieron consultar los soportes.');
+    const archivos = data.map(({ name, metadata }) => name + '.' + formatos[metadata?.mimetype])
+      .filter((nombre) => patronSoporte.test(nombre)).map((nombre) => ({ nombre }));
+    return ok(res, archivos);
+  }));
+
+  router.post('/:id/soportes', acceso, validate(esquemaId, 'params'), recibir, asyncHandler(async (req, res) => {
+    if (!await verificarSoportes(req)) throw new ApiError(422, 'El permiso no admite reposos médicos.');
+    const tipo = req.get('content-type')?.split(';')[0];
+    const extension = formatos[tipo];
+    const bytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    const valido = extension === 'pdf' ? bytes.subarray(0, 5).toString() === '%PDF-'
+      : extension === 'jpg' ? bytes.subarray(0, 3).equals(Buffer.from([255, 216, 255]))
+      : extension === 'png' ? bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+      : extension === 'webp' && bytes.subarray(0, 4).toString() === 'RIFF' && bytes.subarray(8, 12).toString() === 'WEBP';
+    if (!valido) throw new ApiError(400, 'Adjunta un PDF, JPG, PNG o WebP válido.');
+    const grupo = extension === 'pdf' ? 'pdf' : 'foto';
+    const limite = grupo === 'pdf' ? 2 : 4;
+    const { data, error } = await bucket.list(req.params.id, { limit: 20 });
+    if (error) throw mapSupabaseError(error, 'No se pudieron verificar los soportes.');
+    // Un solo formato por posición. La ruta de escritura no depende de la extensión.
+    for (let i = 1; i <= limite; i += 1) {
+      const nombre = `reposo-${grupo}-${i}`;
+      if (data.some((objeto) => objeto.name === nombre)) continue;
+      const { error: fallo } = await bucket.upload(req.params.id + '/' + nombre, bytes, { contentType: tipo, upsert: false });
+      if (!fallo) return ok(res, { nombre: nombre + '.' + extension });
+      if (String(fallo.statusCode) !== '409' && fallo.code !== 'Duplicate') {
+        throw mapSupabaseError(fallo, 'No se pudo guardar el soporte.');
+      }
+    }
+    throw new ApiError(409, grupo === 'pdf' ? 'El permiso admite hasta 2 PDF.' : 'El permiso admite hasta 4 fotos.');
+  }));
+
+  router.get('/:id/soportes/:archivo', acceso, asyncHandler(async (req, res) => {
+    const { id, archivo } = req.params;
+    if (!patronSoporte.test(archivo) || !/^[a-f0-9-]{36}$/i.test(id) || !await verificarSoportes(req)) throw noEncontrado();
+    const { data, error } = await bucket.download(id + '/' + archivo.split('.')[0]);
+    if (error) throw noEncontrado('No se encontró el soporte.');
+    res.set({ 'Cache-Control': 'no-store', 'Content-Type': data.type, 'X-Content-Type-Options': 'nosniff' });
+    return res.send(Buffer.from(await data.arrayBuffer()));
+  }));
   router.get('/:id/firma', requireRole('admin', 'supervisor', 'contador', 'escolta'), validate(esquemaId, 'params'),
     asyncHandler(async (req, res) => {
       const { data: permiso, error: lectura } = await scopePermisos(supabase.from('permisos')
