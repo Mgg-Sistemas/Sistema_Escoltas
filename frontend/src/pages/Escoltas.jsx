@@ -1,4 +1,4 @@
-import { catalogoEquipos } from '../lib/equipos.js';
+import { catalogoEquipos, siguienteCodigoEquipo } from '../lib/equipos.js';
 import { reportePersonal } from '../reportes/fuentesReportes.js';
 import FotoConCarga from '../components/FotoConCarga.jsx';
 import ReporteModulo from "../components/ReporteModulo.jsx";
@@ -216,7 +216,7 @@ export default function Escoltas() {
         body: { nombre, emoji: emoji.trim(), destino: tipoDestino ? { tipo: tipoDestino, id: destinoId } : null },
       });
       setCategoriasNuevas((prev) => [...prev.filter((equipo) => equipo.id !== guardada.id), guardada]);
-      if (asignarFicha) setFormulario((prev) => ({ ...prev, categoria: guardada.id }));
+      if (asignarFicha) seleccionarEquipo(guardada);
       cerrarEditorEquipo();
       toast.success(id ? 'Equipo actualizado' : 'Equipo creado');
     } catch (error) {
@@ -511,11 +511,11 @@ export default function Escoltas() {
     setArchivoFotoCi(null);
     fotoCiSubida.current = null;
     setEditando(null);
-    const prefijo = categoriaActiva === 'seguridad' ? 'KAI' : categoriaActiva === 'chofer' ? 'PAC' : 'LAN';
+    const equipo = categorias.find(({ id }) => id === categoriaActiva && id !== 'todos') || categorias[1];
     setFormulario({
       ...FORM_VACIO,
-      codigo: `${prefijo}-${String(personal.length + 1).padStart(4, '0')}`,
-      categoria: categoriaActiva === 'todos' ? 'escolta' : categoriaActiva,
+      codigo: siguienteCodigoEquipo(equipo, [...personal, ...papelera]),
+      categoria: equipo.id,
     });
     setErrores({});
     setModoAvanzado(false);
@@ -586,6 +586,16 @@ export default function Escoltas() {
   };
 
   const cambiarCampo = (campo, valor) => setFormulario((prev) => ({ ...prev, [campo]: valor }));
+  const seleccionarEquipo = (equipo) => setFormulario((prev) => {
+    if (prev.categoria === equipo.id) return prev;
+    return {
+      ...prev, categoria: equipo.id,
+      ...(!editando && {
+        codigo: siguienteCodigoEquipo(equipo, [...personal, ...papelera]),
+        cargo: `Personal Profesional de ${equipo.label}`,
+      }),
+    };
+  });
 
   const registrarVacaciones = formulario.estado === 'vacaciones' && !editando?.vacacionesVigentes;
   const guardar = async () => {
@@ -1360,12 +1370,7 @@ export default function Escoltas() {
                   type="button"
                   key={opt.id}
                   aria-pressed={formulario.categoria === opt.id}
-                  onClick={() => {
-                    cambiarCampo('categoria', opt.id);
-                    if (!editando) {
-                      cambiarCampo('cargo', `Personal Profesional de ${opt.label}`);
-                    }
-                  }}
+                  onClick={() => seleccionarEquipo(opt)}
                   className={`py-2 px-3 rounded-xl text-xs font-black transition-all ${
                     formulario.categoria === opt.id
                       ? 'bg-[#ff8a00] text-black shadow-md'
