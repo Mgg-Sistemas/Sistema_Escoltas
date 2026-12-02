@@ -1,6 +1,7 @@
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ReporteModulo from './ReporteModulo.jsx';
+import IconoEquipo from './IconoEquipo.jsx';
 import { definirAmbito } from '../reportes/catalogoReportes.ts';
 import {
   ArrowLeft,
@@ -676,7 +677,7 @@ function EditorRotacion({ alGuardar }) {
                 <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 bg-[#161a23] px-3.5 py-3 rounded-t-2xl">
                   <div className="flex items-center gap-2 min-w-0">
                     {grupo.emoji ? (
-                      <span aria-hidden="true" className="text-base leading-none shrink-0">{grupo.emoji}</span>
+                      <span aria-hidden="true" className="text-base leading-none shrink-0"><IconoEquipo emoji={grupo.emoji} /></span>
                     ) : grupo.id ? (
                       <Shield className="h-4 w-4 text-[#ff8a00] shrink-0" aria-hidden="true" />
                     ) : (

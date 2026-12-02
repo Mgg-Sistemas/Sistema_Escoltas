@@ -40,6 +40,7 @@ import DocumentosIdentidad from '../components/DocumentosIdentidad.jsx';
 import DatosPagoPersonal from '../components/DatosPagoPersonal.jsx';
 import CarnetPersonal from '../components/CarnetPersonal.jsx';
 import MatrizEquipos from '../components/MatrizEquipos.jsx';
+import IconoEquipo, { ICONO_DRON } from '../components/IconoEquipo.jsx';
 import ModalMotivoCambio from '../components/ModalMotivoCambio.jsx';
 import HistorialRotacionModal from '../components/HistorialRotacionModal.jsx';
 import SelectorConCreacion from '../components/SelectorConCreacion.jsx';
@@ -66,7 +67,8 @@ import { api, apiFetch } from '../lib/api.js';
 import { actualizar, areaOperativa, categoriaEquipo, crear, eliminar, formatearFecha, formatearFechaHora, formatearMoneda, hoyISO, listar, nombreCompleto, obtenerOCrearDestino, TABLAS } from '../lib/data.js';
 import { estadoLabel, estadoTone, OPCIONES_ESTADO_ESCOLTA } from '../lib/constants.js';
 
-const EMOJIS_EQUIPO = ['🛡️', '🚓', '🚗', '👮', '📍', '🔍', '⭐', '🎯'];
+const EMOJIS_EQUIPO = ['🛡️', '🚓', '🚗', '👮', '📍', '🔍', '⭐', '🎯', '🚢', '🚁', ICONO_DRON];
+const NOMBRES_ICONOS = { '🚢': 'Barco', '🚁': 'Helicóptero', [ICONO_DRON]: 'Dron' };
 
 const FORM_VACIO = {
   codigo: '',
@@ -971,7 +973,7 @@ export default function Escoltas() {
                     : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
               }`}
             >
-              {cat.emoji ? <span aria-hidden="true" className="inline-flex h-4 w-4 items-center justify-center text-base">{cat.emoji}</span>
+              {cat.emoji ? <span aria-hidden="true" className="inline-flex h-4 w-4 items-center justify-center text-base"><IconoEquipo emoji={cat.emoji} /></span>
                 : <Icono className={`h-4 w-4 ${activa ? 'text-black' : 'text-[#ff8a00]'}`} aria-hidden="true" />}
               <span className="flex flex-col items-start gap-0.5 text-left">
                 <span>{cat.label}</span>
@@ -1204,13 +1206,15 @@ export default function Escoltas() {
               </div>
             ))}
             <Input label="Emoji" placeholder="Elige o pega un emoji" maxLength={32} conservarFormato
-              value={categoriaEditando.emoji} disabled={guardandoCategoria || guardandoDestino}
+              value={categoriaEditando.emoji === ICONO_DRON ? 'Dron' : categoriaEditando.emoji}
+              onFocus={(e) => { if (categoriaEditando.emoji === ICONO_DRON) e.target.select(); }}
+              disabled={guardandoCategoria || guardandoDestino}
               onChange={(e) => setCategoriaEditando((prev) => ({ ...prev, emoji: e.target.value }))} />
             <div className="flex flex-wrap gap-2" role="group" aria-label="Emojis sugeridos">
               {EMOJIS_EQUIPO.map((emoji) => (
-                <Button key={emoji} size="sm" variant="outline" aria-label={`Usar emoji ${emoji}`}
+                <Button key={emoji} size="sm" variant="outline" aria-label={NOMBRES_ICONOS[emoji] || `Usar emoji ${emoji}`}
                   aria-pressed={categoriaEditando.emoji === emoji} disabled={guardandoCategoria || guardandoDestino}
-                  onClick={() => setCategoriaEditando((prev) => ({ ...prev, emoji }))}>{emoji}</Button>
+                  onClick={() => setCategoriaEditando((prev) => ({ ...prev, emoji }))}><IconoEquipo emoji={emoji} /></Button>
               ))}
               <Button size="sm" variant="outline" disabled={guardandoCategoria || !categoriaEditando.emoji}
                 onClick={() => setCategoriaEditando((prev) => ({ ...prev, emoji: '' }))}>Usar icono original</Button>

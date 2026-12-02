@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import IconoEquipo from './IconoEquipo.jsx';
 import {
   ArrowRightLeft,
   GripVertical,
@@ -182,7 +183,7 @@ export default function MatrizEquipos({
                 >
                   {grupo.emoji ? (
                     <span aria-hidden="true" className="text-base leading-none shrink-0">
-                      {grupo.emoji}
+                      <IconoEquipo emoji={grupo.emoji} />
                     </span>
                   ) : (
                     <Icono className="h-4 w-4 text-[#ff8a00] shrink-0" aria-hidden="true" />

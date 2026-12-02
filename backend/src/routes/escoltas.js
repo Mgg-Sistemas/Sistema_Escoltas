@@ -60,6 +60,7 @@ function leerCategoria(valor) {
 function validarEmoji(valor) {
   if (valor == null || valor === '') return null;
   const emoji = typeof valor === 'string' ? valor.trim() : '';
+  if (emoji === ':dron:') return emoji;
   const segmentador = new Intl.Segmenter();
   if (!emoji || emoji.length > 32 || [...segmentador.segment(emoji)].length !== 1
     || !/[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u.test(emoji)) {
