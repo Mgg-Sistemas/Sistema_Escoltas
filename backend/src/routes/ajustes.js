@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { descargarRespaldo } from '../lib/respaldo.js';
 import { supabase } from '../lib/supabase.js';
 import { audit } from '../lib/audit.js';
 import { ApiError, mapSupabaseError } from '../lib/errors.js';
@@ -13,6 +14,7 @@ import {
 } from '../lib/personalBaseFabrica.js';
 
 const router = Router();
+router.post('/respaldo', requireRole('admin'), asyncHandler(descargarRespaldo));
 
 // Definición de tablas operativas por módulo (orden seguro de llaves foráneas).
 // NUNCA borra los 23 escoltas base, grados, profiles, custom_roles, turnos ni tipos_permiso.
@@ -41,6 +43,11 @@ const MODULOS_RESET = {
 };
 
 async function vaciarTablaSegura(tabla) {
+  if (tabla === 'permisos') {
+    const { data, error } = await supabase.rpc('restablecer_permisos_y_folios');
+    if (error) throw mapSupabaseError(error, 'No fue posible restablecer los permisos y su numeración.');
+    return Number(data);
+  }
   const { data, error } = await supabase
     .from(tabla)
     .delete()

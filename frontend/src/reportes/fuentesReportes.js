@@ -111,14 +111,16 @@ export function ambitoPermisos(filas, titulo = 'Solicitudes de permiso', grupos 
   const hoy = hoyReporte();
   const grupoDe = etiquetaGrupoOperativo(grupos);
   return definirAmbito('descansos-y-permisos', titulo, [
-    'Personal', 'Código', 'Grupo', 'Tipo', 'Estado', 'Vigencia', 'Inicio', 'Fin', 'Días calendario',
-    'Registrado', 'Solicitante', 'Revisado', 'Última actualización', 'Motivo', 'Notas de revisión', 'Folio',
+    'Personal', 'Código', 'Cargo', 'Grupo', 'Tipo', 'Estado', 'Vigencia', 'Inicio', 'Fin', 'Días calendario',
+    'Registrado', 'Revisado', 'Última actualización', 'Motivo', 'Notas de revisión', 'Folio',
   ], filas.map((r) => [
-    nombre(r.escoltas), r.escoltas?.codigo, grupoDe(r.escoltas), r.tipos_permiso?.nombre || r.tipos_permiso?.descripcion,
+    nombre(r.escoltas), r.escoltas?.codigo,
+    r.escoltas?.cargo || r.escoltas?.notas?.match(/\[CARGO:([^\]]+)\]/)?.[1]?.trim() || grupoDe(r.escoltas),
+    grupoDe(r.escoltas), r.tipos_permiso?.nombre || r.tipos_permiso?.descripcion,
     etiqueta(r), r.estado === 'aprobado' ? hoy < r.fecha_inicio ? 'Programado'
       : hoy > (r.fecha_fin || r.fecha_inicio) ? 'Finalizado' : 'Vigente' : null,
     r.fecha_inicio, r.fecha_fin || r.fecha_inicio, diasPermiso(r),
-    fechaHoraPermiso(r.created_at), r.solicitante?.full_name, fechaHoraPermiso(r.aprobado_at), fechaHoraPermiso(r.updated_at),
+    fechaHoraPermiso(r.created_at), fechaHoraPermiso(r.aprobado_at), fechaHoraPermiso(r.updated_at),
     r.motivo, r.notas_revision, folioPermiso(r.folio),
   ]));
 }
@@ -142,7 +144,7 @@ export function reporteOperacion(verPermisos, verTurnos, { grupoId = 'todos', gr
     const resultado = [];
     if (verPermisos) {
       const filas = await leer(TABLAS.permisos,
-        `id,folio,fecha_inicio,fecha_fin,estado,motivo,notas_revision,created_at,updated_at,aprobado_at,escoltas(nombres,apellidos,codigo,notas),tipos_permiso(nombre),${PERMISO_RELACIONES}`, senal);
+        'id,folio,fecha_inicio,fecha_fin,estado,motivo,notas_revision,created_at,updated_at,aprobado_at,escoltas(nombres,apellidos,codigo,notas),tipos_permiso(nombre)', senal);
       resultado.push(ambitoPermisos(filtrarGrupo(filas), titulo('Solicitudes de permiso'), grupos));
     }
     if (verTurnos) {

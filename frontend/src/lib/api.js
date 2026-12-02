@@ -61,7 +61,7 @@ async function obtenerToken(tokenRechazado) {
  * Cliente único para el backend Node. Todas las respuestas esperadas son
  * { ok: true, data } o { ok: false, error: { message, code } }.
  */
-export async function apiFetch(ruta, { method = 'GET', body, senal } = {}) {
+export async function apiFetch(ruta, { method = 'GET', body, senal, respuestaCruda = false } = {}) {
   const token = await obtenerToken();
   const headers = { Accept: 'application/json' };
 
@@ -121,6 +121,7 @@ export async function apiFetch(ruta, { method = 'GET', body, senal } = {}) {
     );
   }
 
+  if (respuestaCruda && respuesta.ok) return respuesta;
   let resultado = null;
   try {
     resultado = await respuesta.json();

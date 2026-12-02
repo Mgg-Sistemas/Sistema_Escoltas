@@ -1,4 +1,5 @@
 import Documentacion from '../components/Documentacion.jsx';
+import DescargarRespaldo from '../components/DescargarRespaldo.jsx';
 import { useOutletContext } from 'react-router-dom';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import BotonRestablecerModulo from "../components/BotonRestablecerModulo.jsx";
@@ -415,6 +416,7 @@ export default function Ajustes() {
             )}
           </Card>
 
+          {role === 'admin' && <DescargarRespaldo />}
           {role === 'admin' && (
             <Card className="border-rose-500/40 bg-rose-950/15" bodyClassName="space-y-4">
               <div className="flex items-center gap-2 text-rose-400 font-bold text-sm">

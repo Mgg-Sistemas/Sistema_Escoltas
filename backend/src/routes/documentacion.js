@@ -120,6 +120,23 @@ const ahora = () => new Date().toISOString();
 router.get('/archivos', asyncHandler(async (_req, res) => ok(res, await listar('documentacion_archivos', 'titulo', true))));
 router.post('/archivos', escritura, asyncHandler(async (req, res) => creado(res,
   await resultado(docs().insert({ ...validar(documento, req.body), creado_por: req.user.id }).select().single()))));
+router.post('/archivos/carpeta', escritura, recibirArchivo, asyncHandler(async (req, res) => {
+  const ruta = validar(z.string().min(1).max(1100).refine((v) =>
+    v.split('/').every((parte) => parte && parte !== '.' && parte !== '..') && !v.includes('\\')), req.query.ruta);
+  const datos = validar(documento, {
+    titulo: ruta.split('/').at(-1), categoria_id: req.query.categoria, notas: 'Ruta de carpeta: ' + ruta,
+  });
+  const id = randomUUID();
+  const adjunto = await guardarArchivo(req, 'archivos/' + id);
+  try {
+    return creado(res, await resultado(docs().insert({
+      ...datos, id, archivo_path: adjunto.path, archivo_nombre: adjunto.nombre, creado_por: req.user.id,
+    }).select().single()));
+  } catch (error) {
+    await retirarArchivo(adjunto.path);
+    throw error;
+  }
+}));
 router.patch('/archivos/:id', escritura, asyncHandler(async (req, res) => ok(res, encontrado(await resultado(
   docs().update({ ...validar(documento, req.body), updated_at: ahora() }).eq('id', idDe(req)).select().maybeSingle())))));
 router.delete('/archivos/:id', escritura, asyncHandler(async (req, res) => {

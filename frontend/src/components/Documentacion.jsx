@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { FileText, FolderOpen, Plus, X } from 'lucide-react';
 import { Badge, Button, Card, Input, Modal, Select, Textarea, useToast } from './ui.jsx';
 import VistaPreviaPdf from './VistaPreviaPdf.jsx';
+import ImportarCarpetaDocumentos from './ImportarCarpetaDocumentos.jsx';
 import { apiFetch } from '../lib/api.js';
 import { formatearFecha, hoyISO } from '../lib/data.js';
 import { generarPdf } from '../lib/reportes.js';
@@ -182,6 +183,8 @@ export default function Documentacion({ editable }) {
             {{ archivos: 'Nuevo documento', envios: 'Nueva nota', destinatarios: 'Nuevo destinatario', categorias: 'Nueva categoría' }[vista]}
           </Button>}
         </div>
+        {editable && vista === 'archivos' && <ImportarCarpetaDocumentos categorias={opcionesCategorias}
+          categoriaInicial={categoria} onImportado={() => cargar()} />}
         {error && <div role="alert" className="flex items-center gap-2"><span>{error}</span><Button size="sm" onClick={() => cargar()}>Reintentar</Button></div>}
         {cargando ? <p role="status">Cargando documentación…</p> : !error && (
           <ul className="grid gap-3 lg:grid-cols-2">
@@ -197,6 +200,8 @@ export default function Documentacion({ editable }) {
                   {[datos.categorias.find(({ id }) => id === fila.categoria_id)?.nombre, fila.referencia,
                     fila.vencimiento && 'Vence ' + formatearFecha(fila.vencimiento), fila.archivo_nombre].filter(Boolean).join(' · ')}
                 </p>}
+                {vista === 'archivos' && fila.notas?.startsWith('Ruta de carpeta: ') &&
+                  <p className="break-all text-xs text-slate-400">{fila.notas.slice('Ruta de carpeta: '.length)}</p>}
                 {vista === 'envios' && <p className="text-xs text-slate-400">
                   {[formatearFecha(fila.fecha), fila.items.length + ' renglón(es)', fila.recibido_por && 'Recibió ' + fila.recibido_por,
                     fila.anulado_motivo].filter(Boolean).join(' · ')}
