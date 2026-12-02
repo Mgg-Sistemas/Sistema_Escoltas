@@ -103,13 +103,13 @@ export default function DescansosYPermisos() {
           })}
         </nav>
       )}
-      <div className="max-w-xs">
+      {(mostrarSolicitudes || !verPermisos) && <div className="max-w-xs">
         <Select label="Grupo de Personal" value={grupoId} onChange={(evento) => setGrupoId(evento.target.value)}
           options={grupos.map(({ id, label }) => ({ value: id, label }))} />
-      </div>
+      </div>}
       {!mostrarSolicitudes && <MatrizRotacion key={`rot-${refreshKey}`} alGuardar={setRotacion} />}
       {verPermisos && <Permisos key={`perm-${refreshKey}`} mostrarSolicitudes={mostrarSolicitudes} rotacion={planActivo} onPendientes={setSolicitudesPendientes} grupoId={grupoId} grupos={grupos}
-        filtrosCalendario={filtrosCalendario} onFiltrosCalendario={setFiltrosCalendario} />}
+        onGrupo={setGrupoId} filtrosCalendario={filtrosCalendario} onFiltrosCalendario={setFiltrosCalendario} />}
     </section>
   );
 }

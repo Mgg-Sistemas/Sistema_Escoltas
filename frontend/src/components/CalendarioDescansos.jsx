@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
-import { Button, Card, Field, Input } from './ui.jsx';
+import { Button, Card, Field, Input, Select } from './ui.jsx';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import { TABLAS } from '../lib/data.js';
 import { construirMatrizCalendario, COLORES_LIBRE, ESTADOS_CALENDARIO as ESTADOS, nombreTipoPermiso } from '../lib/calendarioImagen.js';
@@ -10,7 +10,7 @@ const MESES = new Intl.DateTimeFormat('es-VE', { month: 'long', year: 'numeric',
 const HOY = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Caracas' });
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 const TIPO_ARRASTRE = 'application/x-escoltas-permiso';
-export default function CalendarioDescansos({ escoltas, permisos, tiposPermiso, grupoId, grupos, rotacion, alElegir, alMover, soloConsultar = false, filtrosCalendario, onFiltrosCalendario }) {
+export default function CalendarioDescansos({ escoltas, permisos, tiposPermiso, grupoId, grupos, onGrupo, rotacion, alElegir, alMover, soloConsultar = false, filtrosCalendario, onFiltrosCalendario }) {
   const idBusqueda = React.useId();
   const hoy = HOY.format(new Date());
   const { mes: prefijo, busqueda, filtroEstado } = filtrosCalendario;
@@ -59,13 +59,17 @@ export default function CalendarioDescansos({ escoltas, permisos, tiposPermiso, 
     <Card title="Calendario de descansos y trabajo">
       <div className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <Field label="Buscar escolta" htmlFor={idBusqueda}>
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-              <Input id={idBusqueda} type="search" className="pl-10" placeholder="Nombre o apellido"
-                value={busqueda} onChange={(e) => cambiarFiltro('busqueda', e.target.value)} />
-            </div>
-          </Field>
+          <div className="grid w-full gap-3 sm:w-auto sm:grid-cols-2">
+            <Field label="Buscar escolta" htmlFor={idBusqueda}>
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+                <Input id={idBusqueda} type="search" className="pl-10" placeholder="Nombre o apellido"
+                  value={busqueda} onChange={(e) => cambiarFiltro('busqueda', e.target.value)} />
+              </div>
+            </Field>
+            <Select label="Grupo de personal" value={grupoId} onChange={(evento) => onGrupo(evento.target.value)}
+              options={grupos.map(({ id, label }) => ({ value: id, label }))} />
+          </div>
           <div className="flex items-center gap-2">
             <Button size="sm" variant="outline" aria-label="Mes anterior" onClick={() => cambiarMes(-1)}><ChevronLeft size={16} /></Button>
             <span className="min-w-32 text-center text-sm font-semibold capitalize" aria-live="polite">{MESES.format(mes)}</span>

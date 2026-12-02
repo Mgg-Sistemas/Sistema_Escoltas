@@ -61,7 +61,7 @@ function finPermiso(inicio, duracion) {
   return fechaRotacion(fecha.toISOString().slice(0, 10), dia > ultimoDia ? 0 : -1);
 }
 
-export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, grupoId = "todos", grupos = [], filtrosCalendario, onFiltrosCalendario }) {
+export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, grupoId = "todos", grupos = [], onGrupo, filtrosCalendario, onFiltrosCalendario }) {
   const { role, user } = useAuth();
   const toast = useToast();
   const puedeRevisar = ['admin', 'supervisor'].includes(role);
@@ -222,7 +222,7 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
     }
   };
   const calendario = (!cargando || escoltas.length > 0)
-    ? <CalendarioDescansos escoltas={escoltas} permisos={permisos} tiposPermiso={mapas.tipos} grupoId={grupoId} grupos={grupos} rotacion={rotacion}
+    ? <CalendarioDescansos escoltas={escoltas} permisos={permisos} tiposPermiso={mapas.tipos} grupoId={grupoId} grupos={grupos} onGrupo={onGrupo} rotacion={rotacion}
       alElegir={seleccionarDia} soloConsultar={!puedeSolicitar} filtrosCalendario={filtrosCalendario} onFiltrosCalendario={onFiltrosCalendario} alMover={puedeRevisar ? moverPermiso : undefined} />
     : null;
 
