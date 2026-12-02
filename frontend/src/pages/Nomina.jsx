@@ -11,7 +11,7 @@ import BotonRestablecerModulo from "../components/BotonRestablecerModulo.jsx";
 import ReporteModulo from "../components/ReporteModulo.jsx";
 import { useAccionRapida } from '../hooks/useAccionRapida.js';
 import { useOutletContext } from 'react-router-dom';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import {
   Banknote,
@@ -246,6 +246,7 @@ export default function Nomina({ pestanaActiva }) {
   const [modalPeriodo, setModalPeriodo] = useState(false);
   const [modalDetalle, setModalDetalle] = useState(false);
   const [modalMasivo, setModalMasivo] = useState(false);
+  const [periodoPendiente, setPeriodoPendiente] = useState(null);
   const [importacion, setImportacion] = useState(null);
   const [busquedaMasiva, setBusquedaMasiva] = useState('');
   const [seleccionadosMasivos, setSeleccionadosMasivos] = useState(new Set());
@@ -400,9 +401,9 @@ export default function Nomina({ pestanaActiva }) {
   }, [detallesDelPeriodo, escoltas, editandoDetalle]);
 
   const personalDisponibleParaNomina = useMemo(() => {
-    const yaEnNomina = new Set(detallesDelPeriodo.map((d) => d.escolta_id));
+    const yaEnNomina = new Set(periodoPendiente ? [] : detallesDelPeriodo.map((d) => d.escolta_id));
     return escoltas.filter((e) => !yaEnNomina.has(e.id) && e.estado !== 'inactivo');
-  }, [detallesDelPeriodo, escoltas]);
+  }, [detallesDelPeriodo, escoltas, periodoPendiente]);
 
   const personalFiltradoMasivo = useMemo(() => {
     const q = busquedaMasiva.trim().toLowerCase();
@@ -416,11 +417,8 @@ export default function Nomina({ pestanaActiva }) {
     });
   }, [personalDisponibleParaNomina, busquedaMasiva]);
 
-  const continuarAlta = useRef(false);
-
   // Funciones Nómina
-  const abrirPeriodo = (desdeAlta = false) => {
-    continuarAlta.current = desdeAlta === true;
+  const abrirPeriodo = () => {
     const sugerido = sugerirPeriodoQuincenal(periodos);
     setFrecuenciaPeriodo('quincenal');
     setFormPeriodo(sugerido);
@@ -444,20 +442,25 @@ export default function Nomina({ pestanaActiva }) {
       : corte);
   };
 
-  const abrirCargaMasiva = (targetPeriodoId = null) => {
-    const pid = targetPeriodoId || periodoId;
-    const per = periodos.find((p) => p.id === pid) || periodoActivo;
-    if (per && per.estado !== 'abierto') {
+  const abrirCargaMasiva = (borrador = null) => {
+    if (!borrador && periodoActivo?.estado !== 'abierto') {
       toast.warning('El periodo seleccionado no está abierto.');
       return;
     }
-    const yaEnPeriodo = new Set(detalles.filter((d) => d.periodo_id === pid).map((d) => d.escolta_id));
+    const yaEnPeriodo = new Set(borrador ? [] : detallesDelPeriodo.map((d) => d.escolta_id));
     const disponibles = escoltas.filter((e) => !yaEnPeriodo.has(e.id) && e.estado !== 'inactivo');
     setSeleccionadosMasivos(new Set(disponibles.map((e) => e.id)));
     setSueldosMasivos(Object.fromEntries(disponibles.filter((e) => Number(e.sueldo_base) > 0).map((e) => [e.id, String(e.sueldo_base)])));
     setSueldoComun('');
     setBusquedaMasiva('');
+    setPeriodoPendiente(borrador);
     setModalMasivo(true);
+  };
+
+  const cerrarCargaMasiva = () => {
+    if (guardando) return;
+    setModalMasivo(false);
+    setPeriodoPendiente(null);
   };
 
   const toggleSeleccionUno = (id) => {
@@ -482,7 +485,7 @@ export default function Nomina({ pestanaActiva }) {
       toast.warning('Selecciona al menos un integrante para agregar a la nómina.');
       return;
     }
-    if (periodoActivo?.estado !== 'abierto') {
+    if (!periodoPendiente && periodoActivo?.estado !== 'abierto') {
       toast.warning('No hay un periodo abierto seleccionado.');
       return;
     }
@@ -497,18 +500,25 @@ export default function Nomina({ pestanaActiva }) {
     try {
       setGuardando(true);
       const registros = Array.from(seleccionadosMasivos, (escoltaId) => ({
-        periodo_id: periodoActivo.id,
         escolta_id: escoltaId,
         sueldo_base: leerSueldoBase(sueldosMasivos[escoltaId]),
-        bonos: 0,
-        descuentos: 0,
-        horas_extras: 0,
-        dias_trabajados: sugerirDias(escoltaId),
-        estado: 'pendiente',
+        dias_trabajados: sugerirDias(escoltaId, periodoPendiente || periodoActivo),
       }));
-      await crearVarios(TABLAS.detallesNomina, registros);
-      toast.success(`${registros.length} integrante(s) agregado(s) a la nómina`);
+      if (periodoPendiente) {
+        const creado = await apiFetch('/nominas/periodos', {
+          method: 'POST', body: { ...periodoPendiente, integrantes: registros },
+        });
+        setPeriodos((actuales) => actuales.some(({ id }) => id === creado.id) ? actuales : [creado, ...actuales]);
+        setPeriodoId(creado.id);
+        toast.success('Período creado con su personal');
+      } else {
+        await crearVarios(TABLAS.detallesNomina, registros.map((registro) => ({
+          ...registro, periodo_id: periodoActivo.id, bonos: 0, descuentos: 0, horas_extras: 0, estado: 'pendiente',
+        })));
+        toast.success(`${registros.length} integrante(s) agregado(s) a la nómina`);
+      }
       setModalMasivo(false);
+      setPeriodoPendiente(null);
       setSeleccionadosMasivos(new Set());
       await cargarDatos();
     } catch (e) {
@@ -518,7 +528,7 @@ export default function Nomina({ pestanaActiva }) {
     }
   };
 
-  const guardarPeriodo = async () => {
+  const guardarPeriodo = () => {
     if (periodos.some((periodo) => periodo.estado === 'abierto')) {
       toast.warning('Cierra la nómina abierta antes de abrir otro período.');
       return;
@@ -538,32 +548,8 @@ export default function Nomina({ pestanaActiva }) {
       setErrores(err);
       return;
     }
-    try {
-      setGuardando(true);
-      const creado = await crear(TABLAS.periodosNomina, {
-        nombre: formPeriodo.nombre.trim(),
-        fecha_inicio: formPeriodo.fecha_inicio,
-        fecha_fin: formPeriodo.fecha_fin,
-        estado: 'abierto',
-      });
-      toast.success('Periodo creado exitosamente');
-      setModalPeriodo(false);
-      setPeriodos((actuales) => actuales.some((periodo) => periodo.id === creado.id) ? actuales : [creado, ...actuales]);
-      setPeriodoId(creado.id);
-      
-      // Auto-abrir selección masiva con todo el personal activo
-      const disponibles = escoltas.filter((e) => e.estado !== 'inactivo');
-      setSeleccionadosMasivos(new Set(disponibles.map((e) => e.id)));
-      setBusquedaMasiva('');
-      setModalMasivo(true);
-
-      continuarAlta.current = false;
-      cargarDatos();
-    } catch (e) {
-      toast.error('No se pudo crear el periodo', e.message);
-    } finally {
-      setGuardando(false);
-    }
+    setModalPeriodo(false);
+    abrirCargaMasiva({ nombre: formPeriodo.nombre.trim(), fecha_inicio: formPeriodo.fecha_inicio, fecha_fin: formPeriodo.fecha_fin });
   };
 
   const cerrarPeriodo = async () => {
@@ -589,7 +575,7 @@ export default function Nomina({ pestanaActiva }) {
       ? periodoActivo
       : periodos.find((periodo) => periodo.estado === 'abierto');
     if (!abierto) {
-      abrirPeriodo(true);
+      abrirPeriodo();
       return;
     }
     setPeriodoId(abierto.id);
@@ -1646,7 +1632,7 @@ export default function Nomina({ pestanaActiva }) {
         footer={
           <div className="flex flex-col gap-2 sm:flex-row-reverse">
             <Button onClick={guardarPeriodo} loading={guardando} fullWidth className="sm:w-auto">
-              Crear Periodo
+              Continuar a la selección de personal
             </Button>
             <Button variant="outline" onClick={() => setModalPeriodo(false)} disabled={guardando} fullWidth className="sm:w-auto">
               Cancelar
@@ -1701,7 +1687,7 @@ export default function Nomina({ pestanaActiva }) {
       {/* MODAL CARGA MASIVA DE PERSONAL */}
       <Modal
         open={modalMasivo}
-        onClose={() => setModalMasivo(false)}
+        onClose={cerrarCargaMasiva}
         title="Cargar Personal a la Nómina"
         description="Aplica un monto común a los sueldos pendientes y ajusta cualquier importe individual antes de guardar este período."
         size="lg"
@@ -1716,11 +1702,11 @@ export default function Nomina({ pestanaActiva }) {
                 fullWidth
                 className="sm:w-auto"
               >
-                Agregar {seleccionadosMasivos.size} {seleccionadosMasivos.size === 1 ? 'Integrante' : 'Integrantes'}
+                {periodoPendiente ? 'Crear período con ' : 'Agregar '}{seleccionadosMasivos.size} {seleccionadosMasivos.size === 1 ? 'integrante' : 'integrantes'}
               </Button>
               <Button
                 variant="outline"
-                onClick={() => setModalMasivo(false)}
+                onClick={cerrarCargaMasiva}
                 disabled={guardando}
                 fullWidth
                 className="sm:w-auto"

@@ -980,10 +980,13 @@ export default function Escoltas() {
         })}
 
         {role === 'admin' && (
-          <Button size="sm" variant="outline" leftIcon={Pencil} onClick={() => {
-            const equipo = categorias.find(({ id }) => id === categoriaActiva && id !== 'todos') || categorias[1];
-            editarEquipo(equipo);
-          }}>Editar equipos</Button>
+          <>
+            <Button size="sm" variant="outline" leftIcon={Pencil} onClick={() => {
+              const equipo = categorias.find(({ id }) => id === categoriaActiva && id !== 'todos') || categorias[1];
+              editarEquipo(equipo);
+            }}>Editar equipos</Button>
+            <Button size="sm" variant="outline" leftIcon={Plus} onClick={() => crearEquipo()}>Añadir equipo</Button>
+          </>
         )}
       </div>
 

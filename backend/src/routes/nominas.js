@@ -80,11 +80,10 @@ router.post(
       );
     }
 
-    const { data, error } = await supabase
-      .from('periodos_nomina')
-      .insert({ ...datos, estado: 'abierto', creado_por: req.user.id })
-      .select('*')
-      .single();
+    const { data, error } = await supabase.rpc('crear_periodo_nomina_con_personal', {
+      p_nombre: datos.nombre, p_inicio: datos.fecha_inicio, p_fin: datos.fecha_fin,
+      p_actor: req.user.id, p_integrantes: datos.integrantes,
+    }).single();
 
     if (error) throw mapSupabaseError(error, 'No fue posible crear el periodo de nómina.');
 
@@ -92,7 +91,8 @@ router.post(
       tabla: 'periodos_nomina',
       operacion: 'crear',
       registro_id: data.id,
-      cambios: datos,
+      cambios: { nombre: datos.nombre, fecha_inicio: datos.fecha_inicio, fecha_fin: datos.fecha_fin,
+        integrantes: datos.integrantes.length },
       usuario_id: req.user.id,
     });
 

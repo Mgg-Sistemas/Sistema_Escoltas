@@ -278,6 +278,11 @@ export const esquemaPeriodoCrear = z
     nombre: texto(150),
     fecha_inicio: fecha,
     fecha_fin: fecha,
+    integrantes: z.array(z.object({
+      escolta_id: z.uuid(),
+      sueldo_base: z.number().positive().max(1_000_000_000),
+      dias_trabajados: z.number().int().nonnegative().max(9999),
+    })).min(1, 'Selecciona al menos un integrante.'),
   })
   .refine(rangoFechasValido, MENSAJE_RANGO);
 
