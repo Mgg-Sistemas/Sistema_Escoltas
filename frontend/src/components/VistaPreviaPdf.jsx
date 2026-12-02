@@ -4,7 +4,7 @@ import { Download, Printer } from 'lucide-react';
 import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { Button, Modal, useToast } from './ui.jsx';
 
-export default function VistaPreviaPdf({ documento, onClose }) {
+export default function VistaPreviaPdf({ documento, onClose, integrada = false }) {
   const toast = useToast();
   const [render, setRender] = useState(null);
 
@@ -46,7 +46,7 @@ export default function VistaPreviaPdf({ documento, onClose }) {
   }, [documento]);
 
   useEffect(() => {
-    if (!documento) return;
+    if (!documento || integrada) return;
     const cerrarConEscape = (evento) => {
       if (evento.key !== 'Escape') return;
       evento.stopImmediatePropagation();
@@ -54,7 +54,7 @@ export default function VistaPreviaPdf({ documento, onClose }) {
     };
     document.addEventListener('keydown', cerrarConEscape, true);
     return () => document.removeEventListener('keydown', cerrarConEscape, true);
-  }, [documento, onClose]);
+  }, [documento, onClose, integrada]);
 
   if (!documento) return null;
   const actual = render?.documento === documento ? render : null;
@@ -94,9 +94,7 @@ export default function VistaPreviaPdf({ documento, onClose }) {
     }).catch(() => toast.error('No se pudieron preparar las imágenes para imprimir.'));
   };
 
-  return createPortal(
-    <Modal open onClose={onClose} title="Vista previa del PDF" description={documento.archivo} size="xl"
-      footer={(
+  const acciones = (
         <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="outline" leftIcon={Printer} disabled={!actual} onClick={imprimir}>Imprimir</Button>
           {documento.url ? (
@@ -105,8 +103,9 @@ export default function VistaPreviaPdf({ documento, onClose }) {
             </a>
           ) : <Button type="button" variant="primary" leftIcon={Download} onClick={() => documento.pdf.save(documento.archivo)}>Descargar PDF</Button>}
         </div>
-      )}
-    >
+  );
+  const contenido = (
+    <>
       {!actual && <p role="status">Preparando vista previa…</p>}
       {actual?.error && <p role="status">La vista previa no está disponible. Puedes abrir el PDF para imprimirlo o descargarlo.</p>}
       {actual?.paginas && (
@@ -117,6 +116,21 @@ export default function VistaPreviaPdf({ documento, onClose }) {
           ))}
         </div>
       )}
+    </>
+  );
+  if (integrada) return (
+    <section aria-label="Vista previa del PDF" className="space-y-3 rounded-xl border border-slate-700 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="break-all text-sm font-semibold">{documento.archivo}</h3>
+        <Button type="button" size="sm" variant="outline" onClick={onClose}>Volver a documentos</Button>
+      </div>
+      {acciones}
+      {contenido}
+    </section>
+  );
+  return createPortal(
+    <Modal open onClose={onClose} title="Vista previa del PDF" description={documento.archivo} size="xl" footer={acciones}>
+      {contenido}
     </Modal>,
     document.body,
   );

@@ -251,7 +251,6 @@ export default function Escoltas() {
   }
   const [editando, setEditando] = useState(null);
   const [renovacion, setRenovacion] = useState(null);
-  const [expedienteDocumentos, setExpedienteDocumentos] = useState(null);
   const [perfilFicha, setPerfilFicha] = useState(null);
   const [modalPapelera, setModalPapelera] = useState(false);
   const [guardando, setGuardando] = useState(false);
@@ -694,7 +693,6 @@ export default function Escoltas() {
       if (esNuevo) {
         if (agregarPersonal.abierta) agregarPersonal.cerrar();
         abrirEdicion(ficha);
-        setExpedienteDocumentos(ficha);
         toast.success('Personal registrado');
       } else {
         cerrarFormulario();
@@ -1333,14 +1331,9 @@ export default function Escoltas() {
           onChange={(e) => setRenovacion((prev) => ({ ...prev, fecha: e.target.value }))} />}
       </Modal>
 
-      {expedienteDocumentos && (
-        <DocumentosIdentidad ficha={expedienteDocumentos} puedeCrearCategoria={role === 'admin'}
-          onClose={() => setExpedienteDocumentos(null)} />
-      )}
-
       {/* Modal Formulario Registro / Edición */}
       <Modal
-        open={modalAbierto && !expedienteDocumentos && !categoriaEditando}
+        open={modalAbierto && !categoriaEditando}
         onClose={() => { if (!guardando) cerrarFormulario(); }}
         onBack={agregarPersonal.abierta ? agregarPersonal.volver : undefined}
         backDisabled={guardando}
@@ -1521,10 +1514,10 @@ export default function Escoltas() {
               referencia={formulario.foto_ci_url} archivo={archivoFotoCi} disabled={guardando}
               onSeleccionar={setArchivoFotoCi} onError={(mensaje) => toast.error(mensaje)}
             />
-            <Button variant="outline" size="sm" leftIcon={FileText} loading={guardando}
-              onClick={() => editando ? setExpedienteDocumentos(editando) : guardar()}>
-              {editando ? 'Documentos de identidad' : 'Registrar y cargar documentos'}
-            </Button>
+            {editando
+              ? <DocumentosIdentidad key={editando.id} ficha={editando} puedeCrearCategoria={role === 'admin'} />
+              : <Button variant="outline" size="sm" leftIcon={FileText} loading={guardando}
+                onClick={guardar}>Registrar y cargar documentos</Button>}
           </section>
         </div>
       </Modal>

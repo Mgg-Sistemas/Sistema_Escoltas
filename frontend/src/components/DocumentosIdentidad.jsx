@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Download, FilePlus2, Printer } from 'lucide-react';
 import { formatearFecha, nombreCompleto } from '../lib/data.js';
 import { apiFetch } from '../lib/api.js';
-import { Button, Input, Modal, Select, useToast } from './ui.jsx';
+import { Button, Input, Select, useToast } from './ui.jsx';
 import VistaPreviaPdf from './VistaPreviaPdf.jsx';
 import { esErrorCargaReporte } from '../reportes/exportarModulo.ts';
 
@@ -10,7 +10,7 @@ const RUTA = '/escoltas/documentos-identidad';
 const FORMATOS = 'application/pdf,image/jpeg,image/png,image/webp,image/avif';
 const LIMITE = 5 * 1024 * 1024;
 
-export default function DocumentosIdentidad({ ficha, puedeCrearCategoria, onClose }) {
+export default function DocumentosIdentidad({ ficha, puedeCrearCategoria }) {
   const toast = useToast();
   const selector = useRef(null);
   const [categorias, setCategorias] = useState([]);
@@ -144,23 +144,25 @@ export default function DocumentosIdentidad({ ficha, puedeCrearCategoria, onClos
     imagen.decode().then(() => ventana.print()).catch(() => toast.error('No se pudo preparar la imagen.'));
   };
 
-  if (previa?.bytes || previa?.pdf) return <VistaPreviaPdf documento={previa} onClose={() => setPrevia(null)} />;
+  if (previa?.bytes || previa?.pdf) return <VistaPreviaPdf integrada documento={previa} onClose={() => setPrevia(null)} />;
 
   if (previa) return (
-    <Modal open title="Vista previa de imagen" description={previa.archivo} size="xl" onClose={() => setPrevia(null)}
-      footer={<div className="flex flex-wrap justify-end gap-2">
+    <section aria-label="Vista previa de imagen" className="space-y-3 rounded-xl border border-slate-700 p-3">
+      <h3 className="break-all text-sm font-semibold">{previa.archivo}</h3>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="outline" onClick={() => setPrevia(null)}>Volver a documentos</Button>
         <Button variant="outline" leftIcon={Printer} onClick={imprimirFoto}>Imprimir</Button>
         <a href={previa.url} download={previa.archivo} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-naranja-cromado px-4 text-sm font-semibold text-white">
           <Download className="h-4 w-4" aria-hidden="true" /> Descargar
         </a>
-      </div>}>
+      </div>
       <img src={previa.url} alt={previa.archivo} className="mx-auto max-h-[65vh] max-w-full object-contain" />
-    </Modal>
+    </section>
   );
 
   return (
-    <Modal open title="Documentos de identidad" size="lg" onClose={() => { if (!ocupado) onClose(); }}>
-      <div className="space-y-4">
+    <section aria-label="Documentos de identidad" className="space-y-4 rounded-xl border border-slate-700 p-4">
+        <h3 className="text-sm font-semibold">Documentos de identidad</h3>
         <Button variant="outline" size="sm" disabled={ocupado || errorCargaFicha} onClick={generarFicha}>Generar ficha de identificación</Button>
         {errorCargaFicha && <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
           <p>No se pudo cargar el generador PDF. Actualiza la página y vuelve a abrir la ficha.</p>
@@ -204,7 +206,6 @@ export default function DocumentosIdentidad({ ficha, puedeCrearCategoria, onClos
             </ul>
           </>
         )}
-      </div>
-    </Modal>
+    </section>
   );
 }
