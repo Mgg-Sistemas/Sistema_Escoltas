@@ -36,7 +36,7 @@ import { hoyVE, infoDiaBancario } from '../lib/calendarioBancario.js';
 import HistorialTasasModal from './HistorialTasasModal.jsx';
 import NotificacionesAgrupadasModal from './NotificacionesAgrupadasModal.jsx';
 import './VistaTelefono.css';
-import { resolverVistasTelefono } from '../lib/vistasTelefono.js';
+import { esTelefono, resolverVistasTelefono } from '../lib/vistasTelefono.js';
 import { emitirWebPush } from '../lib/webpush.js';
 
 const SECCIONES_NAVEGACION = [
@@ -263,6 +263,7 @@ export default function Layout() {
   };
   const vistaEscolta = role === 'escolta';
   const soloTelefono = configuracion?.solo_telefono === true;
+  const desdeTelefono = esTelefono();
   const solicitaTelefono = new URLSearchParams(location.search).get('telefono') === '1';
   const esInicio = location.pathname === '/';
   const segmentos = location.pathname.split('/').filter(Boolean);
@@ -293,7 +294,7 @@ export default function Layout() {
     todosLosItems.find((item) => item.to === '/nomina') || todosLosItems.find((item) => item.to === '/usuarios'),
   ].filter(Boolean);
 
-  if (soloTelefono || solicitaTelefono) {
+  if (soloTelefono || solicitaTelefono || desdeTelefono) {
     if (!configuracion && !configTelefono?.error) return <p className="p-6">Cargando pantallas…</p>;
     if (configTelefono?.error) return <p className="p-6" role="alert">No se pudo cargar la configuración de teléfono.</p>;
 
@@ -319,7 +320,7 @@ export default function Layout() {
         </div>
         {esInicio ? (
           <div className="px-4 py-4">
-            <AccionesRapidas {...accesosDashboardTelefono} telefono />
+            <AccionesRapidas {...accesosDashboardTelefono} telefono alternativas={accesosTelefono} />
           </div>
         ) : (
           <div className="min-w-0 px-4 py-4">
@@ -601,12 +602,9 @@ export default function Layout() {
                 <Button size="sm" variant="ghost" onClick={cerrarSesion} disabled={cerrandoSesion}>Salir</Button>
               </div>
             </div>
-            <div className="mt-4">
-              <AccionesRapidas {...(vistaEscolta ? accesosDashboardTelefono : accesosDashboard)} telefono={vistaEscolta} />
-            </div>
           </div>
         )}
-        <div className={esInicio ? "hidden md:block" : undefined}>
+        <div>
           <nav aria-label="Ruta de navegación" className="mb-5 flex flex-wrap items-center gap-1.5 text-xs text-[#9aa6b5]">
             {migas.map((miga, indice) => (
               <React.Fragment key={miga.to}>
@@ -675,7 +673,7 @@ export default function Layout() {
                 aria-label="Cerrar vista teléfono"><X className="h-5 w-5" aria-hidden="true" /></Button>
             </header>
             <div className="telefono-previsualizacion__contenido">
-              <AccionesRapidas {...accesosDashboardTelefono} telefono
+              <AccionesRapidas {...accesosDashboardTelefono} telefono alternativas={accesosTelefono}
                 alNavegar={() => setVistaMovilAbierta(false)} />
             </div>
           </div>

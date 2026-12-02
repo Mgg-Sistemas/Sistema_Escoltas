@@ -1,6 +1,5 @@
 import { asignacionEnFecha, permisoEnFecha } from '../lib/rotacion.js';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import AccionesRapidas from '../components/AccionesRapidas.jsx';
 import { catalogoEquipos } from '../lib/equipos.js';
 import DisponibilidadEscoltas from '../components/DisponibilidadEscoltas.jsx';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
@@ -320,7 +319,6 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <AccionesRapidas {...accesos} />
 
       {/* FILA 1: 4 INDICADORES CLAVE (KPIs EXACTOS DE LA MAQUETA) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

@@ -1,30 +1,33 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Info, MailCheck, Send } from 'lucide-react';
-import { Button, Input } from '../components/ui.jsx';
+import { ArrowLeft, Info, ShieldCheck, KeyRound } from 'lucide-react';
+import { Button, Input, Select } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+
+import { CampoClave } from './CambiarClave.jsx';
+import { PREGUNTAS_SEGURIDAD } from '../lib/recuperacionSeguridad.js';
 
 export default function RecuperarClave() {
   const { recuperarClave } = useAuth();
-  const [usuario, setUsuario] = useState('');
+  const [datos, setDatos] = useState({ usuario: '', pregunta: '', respuesta: '', codigo: '', clave: '', confirmacion: '' });
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState('');
-  const [enviado, setEnviado] = useState(false);
+  const [resultado, setResultado] = useState('');
+  const cambiar = (campo) => (e) => setDatos((actual) => ({ ...actual, [campo]: e.target.value }));
 
   const enviar = async (evento) => {
     evento.preventDefault();
     setError('');
-    if (!usuario.trim()) {
-      setError('Escribe tu usuario para continuar.');
+    if (datos.clave.length < 8 || datos.clave !== datos.confirmacion) {
+      setError('Las contraseñas deben coincidir y tener al menos 8 caracteres.');
       return;
     }
     try {
       setCargando(true);
-      const mensaje = await recuperarClave(usuario);
-      setEnviado(true);
-      setError(mensaje);
+      setResultado(await recuperarClave(datos));
+      setDatos({ usuario: '', pregunta: '', respuesta: '', codigo: '', clave: '', confirmacion: '' });
     } catch (errorEnvio) {
-      setError(errorEnvio.message || 'No se pudo enviar el correo. Intenta nuevamente.');
+      setError(errorEnvio.message || 'No se pudo recuperar la contraseña.');
     } finally {
       setCargando(false);
     }
@@ -45,42 +48,36 @@ export default function RecuperarClave() {
         <div className="rounded-2xl border border-slate-700/60 bg-[#161b22] p-6 shadow-panel sm:p-8">
           <h1 className="text-2xl font-bold text-slate-100">Recupera tu contraseña</h1>
           <p className="mt-2 text-sm leading-relaxed text-slate-400">
-            Escribe el usuario con el que ingresas. Te enviaremos un enlace seguro a tu correo
-            interno para crear una contraseña nueva. Por seguridad, siempre se te pedirá confirmarla
-            dos veces.
+            Ingresa tu usuario, responde la pregunta que elegiste y usa el código que guardaste al configurar la recuperación.
           </p>
 
-          {enviado ? (
-            <div className="mt-6 rounded-xl border border-emerald-500/30 bg-emerald-950/40 p-4 text-sm text-emerald-200">
-              <p className="flex items-start gap-2 font-bold text-emerald-100">
-                <MailCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                Revisa tu correo
-              </p>
-              <p className="mt-1.5 pl-6 leading-relaxed">
-                {error || 'Si la cuenta existe, ya enviamos las instrucciones. El enlace puede tardar un par de minutos.'}
-              </p>
+          {resultado ? (
+            <div role="status" className="mt-6 flex gap-2 rounded-xl border border-emerald-500/30 bg-emerald-950/40 p-4 text-sm text-emerald-200">
+              <ShieldCheck className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <p>{resultado}</p>
             </div>
           ) : (
-            <form onSubmit={enviar} className="mt-6 space-y-5">
+            <form onSubmit={enviar} className="mt-6 space-y-4">
               {error && (
                 <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-950/40 p-3 text-sm font-medium text-rose-300">
                   <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                   <p>{error}</p>
                 </div>
               )}
-              <Input
-                label="Usuario" maxLength={120}
-                type="text"
-                autoComplete="username"
-                placeholder="ADMINISTRADOR"
-                value={usuario}
-                onChange={(evento) => setUsuario(evento.target.value)}
-                required
-                disabled={cargando}
-              />
-              <Button type="submit" size="lg" fullWidth loading={cargando} leftIcon={Send}>
-                {cargando ? 'Enviando enlace…' : 'Enviar enlace de recuperación'}
-              </Button>
+              <Input label="Usuario" maxLength={120} autoComplete="username" value={datos.usuario}
+                onChange={cambiar('usuario')} required disabled={cargando} />
+              <Select label="Pregunta de seguridad" required value={datos.pregunta} onChange={cambiar('pregunta')}
+                options={[{ value: '', label: 'Escoge tu pregunta' }, ...PREGUNTAS_SEGURIDAD]} disabled={cargando} />
+              <CampoClave etiqueta="Respuesta secreta" valor={datos.respuesta} onChange={cambiar('respuesta')}
+                placeholder="Escribe tu respuesta" maxLength={120} autoComplete="off" deshabilitado={cargando} />
+              <CampoClave etiqueta="Código de recuperación" valor={datos.codigo} onChange={cambiar('codigo')}
+                placeholder="Código guardado" maxLength={80} autoComplete="off" deshabilitado={cargando} />
+              <CampoClave etiqueta="Nueva contraseña" valor={datos.clave} onChange={cambiar('clave')}
+                autoComplete="new-password" deshabilitado={cargando} />
+              <CampoClave etiqueta="Confirma la nueva contraseña" valor={datos.confirmacion} onChange={cambiar('confirmacion')}
+                autoComplete="new-password" deshabilitado={cargando} />
+              <Button type="submit" size="lg" fullWidth loading={cargando} leftIcon={KeyRound}>Cambiar contraseña</Button>
+              <p className="text-xs text-slate-400">Si aún no configuraste la recuperación o perdiste el código, contacta al administrador.</p>
             </form>
           )}
 

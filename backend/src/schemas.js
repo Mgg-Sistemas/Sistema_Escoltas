@@ -323,10 +323,6 @@ export const esquemaPagoActualizar = actualizacion(
 
 /* ---------- autenticación y contraseñas ---------- */
 
-export const esquemaRecuperarClave = z.object({
-  correo: z.string().trim().email('Escribe un correo electrónico válido.').max(255),
-});
-
 /** Resuelve el usuario visible al correo interno usado por Supabase Auth. */
 export const esquemaResolverUsuario = z.object({
   usuario: texto(120),

@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Info, KeyRound, LogOut, RefreshCw, ShieldCheck } from 'lucide-react';
-import { Button, Input, useToast } from '../components/ui.jsx';
+import { Button, Input, Select, useToast } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
-function CampoClave({ etiqueta, valor, onChange, deshabilitado, autoComplete }) {
+import { apiFetch } from '../lib/api.js';
+import { generarCodigoRecuperacion, PREGUNTAS_SEGURIDAD } from '../lib/recuperacionSeguridad.js';
+
+export function CampoClave({ etiqueta, valor, onChange, deshabilitado, autoComplete, placeholder = 'Mínimo 8 caracteres', maxLength = 128 }) {
   const [visible, setVisible] = useState(false);
   return (
     <div className="relative">
@@ -12,7 +15,8 @@ function CampoClave({ etiqueta, valor, onChange, deshabilitado, autoComplete }) 
         label={etiqueta}
         type={visible ? 'text' : 'password'}
         autoComplete={autoComplete}
-        placeholder="Mínimo 8 caracteres"
+        placeholder={placeholder}
+        maxLength={maxLength}
         value={valor}
         onChange={onChange}
         required
@@ -45,6 +49,25 @@ export default function CambiarClave() {
   const [lista, setLista] = useState(false);
   const [confirmacionPendiente, setConfirmacionPendiente] = useState(false);
 
+  const [requiereSeguridad, setRequiereSeguridad] = useState(null);
+  const [pregunta, setPregunta] = useState('');
+  const [respuesta, setRespuesta] = useState('');
+  const [confirmacionRespuesta, setConfirmacionRespuesta] = useState('');
+  const [codigo, setCodigo] = useState('');
+  const [codigoGuardado, setCodigoGuardado] = useState(false);
+
+  useEffect(() => {
+    const consulta = new AbortController();
+    apiFetch('/auth/pregunta-seguridad', { senal: consulta.signal }).then(({ requiereConfiguracion }) => {
+      if (consulta.signal.aborted) return;
+      if (requiereConfiguracion) setCodigo(generarCodigoRecuperacion());
+      setRequiereSeguridad(requiereConfiguracion);
+    }).catch((err) => {
+      if (!consulta.signal.aborted) setError(err.message || 'No se pudo consultar la seguridad de la cuenta.');
+    });
+    return () => consulta.abort();
+  }, []);
+
   const enviar = async (evento) => {
     evento.preventDefault();
     setError('');
@@ -58,9 +81,14 @@ export default function CambiarClave() {
       return;
     }
 
+    if (requiereSeguridad && (!pregunta || respuesta.trim().length < 2 || respuesta.trim() !== confirmacionRespuesta.trim() || !codigoGuardado)) {
+      setError('Elige una pregunta, confirma la respuesta y guarda tu código de recuperación.');
+      return;
+    }
     try {
       setCargando(true);
-      const mensaje = await cambiarClave(clave, confirmacion);
+      const mensaje = await cambiarClave(clave, confirmacion,
+        requiereSeguridad ? { pregunta, respuesta, confirmacionRespuesta, codigo } : undefined);
       toast.success('Contraseña actualizada', mensaje);
       navegar('/', { replace: true });
     } catch (errorCambio) {
@@ -162,6 +190,22 @@ export default function CambiarClave() {
               autoComplete="new-password"
             />
 
+            {requiereSeguridad && (
+              <fieldset className="space-y-3 rounded-xl border border-slate-700 p-3">
+                <legend className="px-1 text-sm font-semibold">Recuperación de la cuenta</legend>
+                <Select label="Pregunta de seguridad" required value={pregunta} onChange={(e) => setPregunta(e.target.value)}
+                  options={[{ value: '', label: 'Escoge una pregunta' }, ...PREGUNTAS_SEGURIDAD]} />
+                <CampoClave etiqueta="Respuesta secreta" valor={respuesta} autoComplete="off"
+                  placeholder="Escribe tu respuesta" maxLength={120} deshabilitado={cargando} onChange={(e) => setRespuesta(e.target.value)} />
+                <CampoClave etiqueta="Confirma la respuesta secreta" valor={confirmacionRespuesta} autoComplete="off"
+                  placeholder="Repite tu respuesta" maxLength={120} deshabilitado={cargando} onChange={(e) => setConfirmacionRespuesta(e.target.value)} />
+                <p className="text-xs text-slate-300">Guarda este código de un solo uso fuera de este equipo. Lo necesitarás para recuperar la contraseña.</p>
+                <p className="select-all break-all rounded-lg bg-slate-900/60 p-2 font-mono text-sm text-brand-200">{codigo}</p>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" required checked={codigoGuardado}
+                  onChange={(e) => setCodigoGuardado(e.target.checked)} /> Guardé mi código de recuperación</label>
+              </fieldset>
+            )}
+
             {lista && (
               <ul className="space-y-1 rounded-xl border border-slate-800 bg-[#0e1217]/60 p-3 text-xs text-slate-300">
                 <li className={clave.length >= 8 ? 'font-semibold text-emerald-400' : ''}>
@@ -173,7 +217,7 @@ export default function CambiarClave() {
               </ul>
             )}
 
-            <Button type="submit" size="lg" fullWidth loading={cargando} leftIcon={KeyRound}>
+            <Button type="submit" size="lg" fullWidth loading={cargando} disabled={requiereSeguridad === null} leftIcon={KeyRound}>
               {cargando ? 'Guardando contraseña…' : 'Guardar nueva contraseña'}
             </Button>
           </form>

@@ -6,6 +6,12 @@ export const VISTAS_TELEFONO = [
   { modulo: 'nomina', ruta: '/nomina', etiqueta: 'Nómina' },
 ];
 
+export function esTelefono(navegador = globalThis.navigator, pantalla = globalThis.screen, ventana = globalThis.window) {
+  if (navegador?.userAgentData?.mobile || /iPhone|iPod|Android.*Mobile|Windows Phone|Opera Mini/i.test(navegador?.userAgent || '')) return true;
+  const ladoCorto = Math.min(pantalla?.width, pantalla?.height);
+  return ladoCorto > 0 && ladoCorto <= 600 && Boolean(ventana?.matchMedia?.('(pointer: coarse)').matches);
+}
+
 export function resolverVistasTelefono(items, configuracion, rol) {
   const asignadas = configuracion?.vistas_telefono ?? [];
   const restringido = configuracion?.solo_telefono === true || asignadas.length > 0;

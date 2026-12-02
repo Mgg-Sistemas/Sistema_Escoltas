@@ -15,8 +15,19 @@ import { asyncHandler, ok } from '../lib/http.js';
 
 const RP_NAME = 'SISTEMA ESCOLTAS';
 const CHALLENGE_TTL_MS = 5 * 60_000;
-const SIN_HUELLA_MSG = 'No hay huella disponible para este usuario. Entra con tu contraseña.';
+const SIN_HUELLA_MSG = 'No hay huella activa en este equipo para ese usuario. Entra con tu contraseña y actívala desde Mi cuenta.';
 const NO_VERIFICA_MSG = 'No se pudo verificar la huella. Reintenta.';
+
+function hashDispositivo(token) {
+  return typeof token === 'string' && /^[a-f0-9]{64}$/.test(token)
+    ? crypto.createHash('sha256').update(token).digest('hex')
+    : null;
+}
+
+function credencialDelDispositivo(credenciales, token) {
+  const hash = hashDispositivo(token);
+  return hash ? credenciales.find((credencial) => credencial.dispositivo_hash === hash) : undefined;
+}
 
 function resolverRp(req) {
   const originHeader = req.get('origin') || '';
@@ -165,21 +176,16 @@ webauthnPublicRouter.post(
       throw new ApiError(400, SIN_HUELLA_MSG);
     }
 
-    const creds = await leerCreds(perfil.id);
-    if (!creds.length) {
-      throw new ApiError(400, SIN_HUELLA_MSG);
-    }
+    const cred = credencialDelDispositivo(await leerCreds(perfil.id), req.body?.tokenDispositivo);
+    if (!cred) throw new ApiError(400, SIN_HUELLA_MSG);
 
     const opts = await generateAuthenticationOptions({
       rpID: rp.rpID,
-      allowCredentials: creds.map((c) => ({
-        id: c.credential_id,
-        transports: Array.isArray(c.transports) ? c.transports : undefined,
-      })),
+      allowCredentials: [{ id: cred.credential_id, transports: Array.isArray(cred.transports) ? cred.transports : undefined }],
       userVerification: 'required',
     });
 
-    await guardarChallenge('login', perfil.id, opts.challenge, perfil.id);
+    await guardarChallenge('login', perfil.id + '.' + cred.id, opts.challenge, perfil.id);
     return ok(res, opts);
   }),
 );
@@ -201,19 +207,17 @@ webauthnPublicRouter.post(
       throw new ApiError(401, NO_VERIFICA_MSG);
     }
 
-    const expectedChallenge = await consumirChallenge('login', perfil.id);
+    const creds = await leerCreds(perfil.id);
+    const cred = credencialDelDispositivo(creds, req.body?.tokenDispositivo);
+    if (!cred || cred.credential_id !== response.id) throw new ApiError(401, NO_VERIFICA_MSG);
+    const credIdx = creds.indexOf(cred);
+    const expectedChallenge = await consumirChallenge('login', perfil.id + '.' + cred.id);
     if (!expectedChallenge) {
       throw new ApiError(400, 'No hay un inicio biométrico en curso. Reintenta.');
     }
     if (expectedChallenge === 'EXPIRADO') {
       throw new ApiError(400, 'El inicio biométrico expiró. Reintenta.');
     }
-
-    const creds = await leerCreds(perfil.id);
-    const credId = response?.id;
-    const credIdx = creds.findIndex((c) => c.credential_id === credId);
-    if (credIdx < 0) throw new ApiError(401, NO_VERIFICA_MSG);
-    const cred = creds[credIdx];
 
     let verification;
     try {
@@ -324,7 +328,7 @@ webauthnRouter.post(
       userName: String(nombreVisible),
       userDisplayName: String(req.user.full_name || nombreVisible),
       attestationType: 'none',
-      excludeCredentials: creds.map((c) => ({
+      excludeCredentials: creds.filter((c) => c.dispositivo_hash).map((c) => ({
         id: c.credential_id,
         transports: Array.isArray(c.transports) ? c.transports : undefined,
       })),
@@ -343,7 +347,8 @@ webauthnRouter.post(
     if (!rp) throw new ApiError(403, 'Origen no permitido para registrar huella.');
 
     const response = req.body?.response;
-    if (!response) throw new ApiError(400, 'Falta la respuesta del autenticador.');
+    const dispositivoHash = hashDispositivo(req.body?.tokenDispositivo);
+    if (!response || !dispositivoHash) throw new ApiError(400, 'Faltan los datos del autenticador o del equipo.');
 
     const expectedChallenge = await consumirChallenge('register', req.user.id);
     if (!expectedChallenge) {
@@ -380,6 +385,7 @@ webauthnRouter.post(
     const nuevoRegistro = {
       id: existente >= 0 ? creds[existente].id : crypto.randomUUID(),
       credential_id: cred.id,
+      dispositivo_hash: dispositivoHash,
       public_key: isoBase64URL.fromBuffer(cred.publicKey),
       counter: cred.counter ?? 0,
       transports,

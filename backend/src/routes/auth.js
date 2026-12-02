@@ -1,12 +1,35 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { config } from '../config.js';
 import { supabase } from '../lib/supabase.js';
-import { supabaseAnon } from '../lib/supabaseAnon.js';
 import { ajusteBooleano } from '../lib/ajustes.js';
 import { audit } from '../lib/audit.js';
 import { asyncHandler, ok } from '../lib/http.js';
 import { validate } from '../middleware/validate.js';
-import { esquemaRecuperarClave, esquemaResolverUsuario, esquemaClaveNueva } from '../schemas.js';
+import { esquemaResolverUsuario, esquemaClaveNueva } from '../schemas.js';
+
+import { ApiError, mapSupabaseError } from '../lib/errors.js';
+import { coincideRespuesta, digest, normalizarCodigo, prepararRespuesta, PREGUNTAS } from '../lib/recuperacionSeguridad.js';
+
+const esquemaSecreto = z.object({
+  pregunta: z.enum(PREGUNTAS),
+  respuesta: z.string().trim().min(2).max(120),
+  codigo: z.string().max(80).refine((v) => /^[A-F0-9]{32}$/.test(normalizarCodigo(v))),
+});
+const esquemaAltaSecreto = esquemaSecreto.extend({ confirmacionRespuesta: z.string().max(120) })
+  .refine((v) => v.respuesta === v.confirmacionRespuesta.trim(), { message: 'Las respuestas no coinciden.' });
+const esquemaRecuperacion = esquemaSecreto.extend({
+  usuario: z.string().trim().min(1).max(120),
+  clave: z.string().min(8).max(128),
+  confirmacion: z.string().max(128),
+}).refine((v) => v.clave === v.confirmacion, { message: 'Las contraseñas no coinciden.' });
+
+async function comprobarSecreto(usuarioId) {
+  const { data, error } = await supabase.from('recuperacion_seguridad').select('usado_at,codigo_hash')
+    .eq('usuario_id', usuarioId).maybeSingle();
+  if (error) throw mapSupabaseError(error, 'No se pudo consultar la configuración de recuperación.');
+  return data;
+}
 
 /** Rutas públicas: no requieren token (se montan antes de authenticate). */
 export const authPublicRouter = Router();
@@ -85,39 +108,73 @@ authPublicRouter.get(
   }),
 );
 
-authPublicRouter.post(
-  '/recuperar',
-  validate(esquemaRecuperarClave),
-  asyncHandler(async (req, res) => {
-    const permitido = await ajusteBooleano('permitir_recuperacion', true);
-    if (!permitido) {
-      return ok(res, {
-        message: 'Si el correo existe en el sistema, recibirás las instrucciones para restablecer tu contraseña.',
-      });
-    }
+authPublicRouter.post('/recuperar', validate(esquemaRecuperacion), asyncHandler(async (req, res) => {
+  const { pregunta, respuesta, codigo, clave } = req.body;
+  const usuario = req.body.usuario.normalize('NFKC').toLocaleLowerCase('es');
+  const falla = () => new ApiError(400, 'No se pudo verificar la recuperación. Revisa tus datos o contacta al administrador.');
+  if (!await ajusteBooleano('permitir_recuperacion', true)) throw falla();
 
-    const redirectTo = `${config.appUrl}/restablecer-clave?origen=recuperacion`;
-    const { error } = await supabaseAnon.auth.resetPasswordForEmail(req.body.correo, { redirectTo });
-    if (error) {
-      // No revelamos si la cuenta existe: respuesta neutra y registro interno.
-      console.warn('[Auth] No se pudo enviar el correo de recuperación:', error.message);
-    }
+  const { data: permitido, error: errorIntento } = await supabase.rpc('registrar_intento_recuperacion', { p_clave: digest(usuario) });
+  if (errorIntento) throw mapSupabaseError(errorIntento, 'No se pudo iniciar la recuperación.');
+  if (!permitido) throw new ApiError(429, 'Demasiados intentos. Vuelve a intentarlo en 15 minutos.');
 
-    return ok(res, {
-      message: 'Si el correo existe en el sistema, recibirás las instrucciones para restablecer tu contraseña.',
-      redirectTo,
-    });
-  }),
-);
+  const { data: perfil, error: errorPerfil } = await supabase.from('profiles').select('id,active')
+    .ilike('usuario', usuario.replace(/[\\%_]/g, '\\$&')).maybeSingle();
+  if (errorPerfil) throw mapSupabaseError(errorPerfil, 'No se pudo verificar la recuperación.');
+  let datos = null;
+  if (perfil?.active) {
+    const { data, error } = await supabase.from('recuperacion_seguridad').select('pregunta,sal,respuesta_hash,codigo_hash,usado_at')
+      .eq('usuario_id', perfil.id).maybeSingle();
+    if (error) throw mapSupabaseError(error, 'No se pudo verificar la recuperación.');
+    datos = data;
+  }
+  if (!await coincideRespuesta(datos, pregunta, respuesta, codigo)) throw falla();
+
+  const { data: reservado, error: errorReserva } = await supabase.from('recuperacion_seguridad')
+    .update({ usado_at: new Date().toISOString() }).eq('usuario_id', perfil.id)
+    .eq('codigo_hash', datos.codigo_hash).is('usado_at', null).select('usuario_id').maybeSingle();
+  if (errorReserva) throw mapSupabaseError(errorReserva, 'No se pudo confirmar la recuperación.');
+  if (!reservado) throw falla();
+
+  const { error } = await supabase.auth.admin.updateUserById(perfil.id, { password: clave });
+  if (error) throw new ApiError(503, 'No se pudo actualizar la contraseña. Contacta al administrador para continuar.');
+  await audit({ tabla: 'profiles', operacion: 'RECUPERAR_CLAVE', registro_id: perfil.id, usuario_id: perfil.id });
+  return ok(res, { message: 'Contraseña actualizada. Inicia sesión y guarda un nuevo código de recuperación.' });
+}));
 
 /** Rutas protegidas: requieren token válido. */
 export const authRouter = Router();
+
+authRouter.get('/pregunta-seguridad', asyncHandler(async (req, res) => {
+  const datos = await comprobarSecreto(req.user.id);
+  return ok(res, { requiereConfiguracion: !datos || Boolean(datos.usado_at) });
+}));
+
+authRouter.post('/pregunta-seguridad', validate(esquemaAltaSecreto), asyncHandler(async (req, res) => {
+  const previo = await comprobarSecreto(req.user.id);
+  const { pregunta, respuesta, codigo } = req.body;
+  const codigoHash = digest(normalizarCodigo(codigo));
+  if (previo && !previo.usado_at) {
+    if (previo.codigo_hash === codigoHash) return ok(res, { configurada: true });
+    throw new ApiError(409, 'La cuenta ya tiene un código de recuperación activo.');
+  }
+  const valores = { pregunta, ...await prepararRespuesta(respuesta), codigo_hash: codigoHash, usado_at: null };
+  const consulta = previo
+    ? supabase.from('recuperacion_seguridad').update(valores).eq('usuario_id', req.user.id).eq('usado_at', previo.usado_at)
+    : supabase.from('recuperacion_seguridad').insert({ ...valores, usuario_id: req.user.id });
+  const { data, error } = await consulta.select('usuario_id').maybeSingle();
+  if (error || !data) throw new ApiError(409, 'No se pudo guardar la configuración. Vuelve a abrir el formulario.');
+  return ok(res, { configurada: true });
+}));
 
 /** Cambia la contraseña desde el backend (service-role) y libera el bloqueo. */
 authRouter.post(
   '/cambiar-clave',
   validate(esquemaClaveNueva),
   asyncHandler(async (req, res) => {
+    if (req.user.must_change_password && !await comprobarSecreto(req.user.id)) {
+      throw new ApiError(400, 'Configura la pregunta y el código de recuperación antes de cambiar la clave temporal.');
+    }
     const { error } = await supabase.auth.admin.updateUserById(req.user.id, {
       password: req.body.clave,
       user_metadata: { cambio_clave_forzado: true },
@@ -154,6 +211,9 @@ authRouter.post(
 authRouter.post(
   '/clave-confirmada',
   asyncHandler(async (req, res) => {
+    if (req.user.must_change_password && !await comprobarSecreto(req.user.id)) {
+      throw new ApiError(400, 'Configura la pregunta y el código de recuperación antes de confirmar la clave.');
+    }
     try {
       const { error } = await supabase
         .from('profiles')

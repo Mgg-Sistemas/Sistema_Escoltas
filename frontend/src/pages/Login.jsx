@@ -5,6 +5,7 @@ import { Button, Input } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { supabaseConfigurado } from '../lib/supabase.js';
 import {
+  hayHuellaEnEsteEquipo,
   huellaHint,
   isWebAuthnSupported,
   olvidarUltimoUsuarioUsado,
@@ -34,6 +35,7 @@ export default function Login() {
 
   const soportaHuella = isWebAuthnSupported();
   const hint = huellaHint();
+  const huellaLocal = hayHuellaEnEsteEquipo((usuario || cachedUsuario || hint || '').trim());
 
   useEffect(() => {
     const ultimo = ultimoUsuarioUsado();
@@ -69,6 +71,10 @@ export default function Login() {
     const objetivo = (usuario || cachedUsuario || hint || '').trim();
     if (!objetivo) {
       setError('Escribe tu usuario para entrar con huella.');
+      return;
+    }
+    if (!hayHuellaEnEsteEquipo(objetivo)) {
+      setError('No hay huella activa en este equipo para ese usuario. Entra con tu contraseña y actívala desde Mi cuenta.');
       return;
     }
     if (!usuario && (cachedUsuario || hint)) {
@@ -239,9 +245,9 @@ export default function Login() {
                     {huellaCargando ? 'Verificando huella…' : 'Entrar con huella'}
                   </Button>
                   <p className="text-center text-xs text-slate-400">
-                    {hint
-                      ? <>Último acceso o registro con huella en este navegador para <strong className="text-slate-200">{hint}</strong>.</>
-                      : <>Para usar huella, primero entra con tu clave y actívala desde <strong className="text-slate-200">Mi cuenta</strong> o <strong className="text-slate-200">Ajustes</strong>.</>}
+                    {huellaLocal
+                      ? 'Huella configurada en este navegador para el usuario seleccionado.'
+                      : <>No hay huella activa en este equipo para ese usuario. Actívala desde <strong className="text-slate-200">Mi cuenta</strong> después de entrar con tu contraseña.</>}
                   </p>
                 </div>
               )}

@@ -255,26 +255,10 @@ export function AuthProvider({ children }) {
    * Envía el enlace usando el usuario visible. El correo interno nunca se pide
    * en pantalla y la respuesta es neutra para no revelar si existe la cuenta.
    */
-  const recuperarClave = useCallback(async (usuario) => {
-    setError(null);
-    const nombre = String(usuario || '').trim();
-    if (!nombre) throw new Error('Escribe tu usuario para continuar.');
-
-    const email = await resolverEmail(nombre);
-    if (email) {
-      try {
-        await apiFetch('/auth/recuperar', { method: 'POST', body: { correo: email } });
-      } catch {
-        // Respaldo si el backend no está levantado: Supabase también envía el correo.
-        const { error: recoveryError } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: `${window.location.origin}/restablecer-clave?origen=recuperacion`,
-        });
-        if (recoveryError) throw new Error(mensajeError(recoveryError));
-      }
-    }
-
-    return 'Si el usuario existe en el sistema, recibirás las instrucciones para restablecer tu contraseña.';
-  }, [resolverEmail]);
+  const recuperarClave = useCallback(async (datos) => {
+    const resultado = await apiFetch('/auth/recuperar', { method: 'POST', body: datos });
+    return resultado.message;
+  }, []);
 
   /**
    * Confirmación idempotente: libera la bandera de clave temporal en el backend.
@@ -292,11 +276,12 @@ export function AuthProvider({ children }) {
    * ingreso con clave temporal como para el enlace de restablecimiento.
    */
   const cambiarClave = useCallback(
-    async (clave, confirmacion) => {
+    async (clave, confirmacion, seguridad) => {
       setError(null);
       if (clave !== confirmacion) throw new Error('Las contraseñas no coinciden. Vuelve a intentarlo.');
       if (String(clave).length < 8) throw new Error('La contraseña debe tener al menos 8 caracteres.');
 
+      if (seguridad) await apiFetch('/auth/pregunta-seguridad', { method: 'POST', body: seguridad });
       const { error: updateError } = await supabase.auth.updateUser({ password: clave });
       if (updateError) throw new Error(mensajeError(updateError));
 

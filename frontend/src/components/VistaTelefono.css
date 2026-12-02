@@ -180,3 +180,10 @@
     min-height: 44px;
   }
 }
+
+
+@media (hover: none) and (pointer: coarse) {
+  button.acceso-vista-telefono {
+    display: none;
+  }
+}
