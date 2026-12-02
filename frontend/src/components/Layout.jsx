@@ -15,6 +15,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Monitor,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
@@ -264,7 +265,9 @@ export default function Layout() {
   const vistaEscolta = role === 'escolta';
   const soloTelefono = configuracion?.solo_telefono === true;
   const desdeTelefono = esTelefono();
-  const solicitaTelefono = new URLSearchParams(location.search).get('telefono') === '1';
+  const parametrosVista = new URLSearchParams(location.search);
+  const solicitaTelefono = parametrosVista.get('telefono') === '1';
+  parametrosVista.delete('telefono');
   const esInicio = location.pathname === '/';
   const segmentos = location.pathname.split('/').filter(Boolean);
   const migas = [
@@ -316,6 +319,12 @@ export default function Layout() {
             </Link>
           )}
           <Button size="sm" variant="ghost" onClick={abrirCuenta}>Mi cuenta</Button>
+          {solicitaTelefono && !desdeTelefono && !soloTelefono && (
+            <Link replace to={{ pathname: location.pathname, search: parametrosVista.toString(), hash: location.hash }}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#ff8a00]/40 bg-[#ff8a00]/10 px-3 text-sm font-semibold text-[#ffd07a]">
+              <Monitor className="h-4 w-4" aria-hidden="true" /> Volver a vista PC
+            </Link>
+          )}
           <button type="button" className="ml-auto min-h-11 rounded-xl border border-slate-700/70 px-3 text-sm font-semibold text-slate-300 hover:bg-slate-800" onClick={cerrarSesion} disabled={cerrandoSesion}>Cerrar sesión</button>
         </div>
         {esInicio ? (
@@ -669,8 +678,9 @@ export default function Layout() {
           <div className="telefono-previsualizacion" onClick={(evento) => evento.stopPropagation()}>
             <header className="telefono-barra">
               <h2 className="flex-1 text-sm font-semibold">Vista Teléfono</h2>
-              <Button size="sm" variant="ghost" onClick={() => setVistaMovilAbierta(false)}
-                aria-label="Cerrar vista teléfono"><X className="h-5 w-5" aria-hidden="true" /></Button>
+              <Button size="sm" variant="outline" leftIcon={Monitor} onClick={() => setVistaMovilAbierta(false)}>
+                Volver a vista PC
+              </Button>
             </header>
             <div className="telefono-previsualizacion__contenido">
               <AccionesRapidas {...accesosDashboardTelefono} telefono alternativas={accesosTelefono}
