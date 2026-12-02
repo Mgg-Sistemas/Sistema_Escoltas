@@ -209,6 +209,13 @@ function sumarBonos(formulario) {
   return Math.round(((Number(formulario.bonos) || 0) + (Number(formulario.bono_permanente) || 0)) * 100) / 100;
 }
 
+function leerSueldoBase(valor = '') {
+  const texto = valor.trim();
+  if (!/^\d+(?:[.,]\d{1,2})?$/.test(texto)) return null;
+  const monto = Number(texto.replace(',', '.'));
+  return monto > 0 && monto <= 1_000_000_000 ? monto : null;
+}
+
 const FORM_DETALLE = {
   escolta_id: '', sueldo_base: '', bonos: '', bono_permanente: '', descuentos: '',
   horas_extras: '', dias_trabajados: '',
@@ -243,9 +250,9 @@ export default function Nomina({ pestanaActiva }) {
   const [busquedaMasiva, setBusquedaMasiva] = useState('');
   const [seleccionadosMasivos, setSeleccionadosMasivos] = useState(new Set());
   const [sueldosMasivos, setSueldosMasivos] = useState({});
-  const faltanSueldos = [...seleccionadosMasivos].filter((id) =>
-    !/^\d+(?:\.\d{1,2})?$/.test(sueldosMasivos[id] ?? '') || Number(sueldosMasivos[id]) <= 0
-      || Number(sueldosMasivos[id]) > 1_000_000_000).length;
+  const [sueldoComun, setSueldoComun] = useState('');
+  const pendientesSueldo = [...seleccionadosMasivos].filter((id) => leerSueldoBase(sueldosMasivos[id]) === null);
+  const faltanSueldos = pendientesSueldo.length;
   const [editandoDetalle, setEditandoDetalle] = useState(null);
   const [frecuenciaPeriodo, setFrecuenciaPeriodo] = useState('quincenal');
   const [formPeriodo, setFormPeriodo] = useState(FORM_PERIODO);
@@ -448,6 +455,7 @@ export default function Nomina({ pestanaActiva }) {
     const disponibles = escoltas.filter((e) => !yaEnPeriodo.has(e.id) && e.estado !== 'inactivo');
     setSeleccionadosMasivos(new Set(disponibles.map((e) => e.id)));
     setSueldosMasivos(Object.fromEntries(disponibles.filter((e) => Number(e.sueldo_base) > 0).map((e) => [e.id, String(e.sueldo_base)])));
+    setSueldoComun('');
     setBusquedaMasiva('');
     setModalMasivo(true);
   };
@@ -491,7 +499,7 @@ export default function Nomina({ pestanaActiva }) {
       const registros = Array.from(seleccionadosMasivos, (escoltaId) => ({
         periodo_id: periodoActivo.id,
         escolta_id: escoltaId,
-        sueldo_base: Number(sueldosMasivos[escoltaId]),
+        sueldo_base: leerSueldoBase(sueldosMasivos[escoltaId]),
         bonos: 0,
         descuentos: 0,
         horas_extras: 0,
@@ -1695,7 +1703,7 @@ export default function Nomina({ pestanaActiva }) {
         open={modalMasivo}
         onClose={() => setModalMasivo(false)}
         title="Cargar Personal a la Nómina"
-        description="Selecciona los integrantes e indica el sueldo base de este período para cada uno."
+        description="Selecciona a quienes vas a cargar. Completa los sueldos pendientes de forma individual o aplica un monto común."
         size="lg"
         footer={
           <div className="flex flex-col gap-2 sm:flex-row-reverse sm:items-center sm:justify-between w-full">
@@ -1769,6 +1777,19 @@ export default function Nomina({ pestanaActiva }) {
             </div>
           </div>
 
+          {faltanSueldos > 0 && (
+            <div className="flex flex-wrap items-end gap-3">
+              <Input label="Sueldo base común (USD)" inputMode="decimal" conservarFormato placeholder="Ej. 100,50"
+                value={sueldoComun} onChange={(e) => setSueldoComun(e.target.value)} disabled={guardando} />
+              <Button variant="outline" disabled={guardando || leerSueldoBase(sueldoComun) === null}
+                onClick={() => setSueldosMasivos((actual) => ({
+                  ...actual,
+                  ...Object.fromEntries(pendientesSueldo.map((id) => [id, sueldoComun.trim()])),
+                }))}>
+                Aplicar a {faltanSueldos} {faltanSueldos === 1 ? 'pendiente' : 'pendientes'}
+              </Button>
+            </div>
+          )}
           {/* Lista Buscable de Personal */}
           <div className="max-h-80 overflow-y-auto space-y-2 pr-1 custom-scrollbar">
             {personalFiltradoMasivo.length === 0 ? (
@@ -1818,7 +1839,9 @@ export default function Nomina({ pestanaActiva }) {
                     </label>
                     <div className="w-28 shrink-0">
                       <Input label="Base (USD)" aria-label={`Sueldo base de ${nombreCompleto(esc)}`}
-                        type="number" min="0.01" step="0.01" disabled={!marcado || guardando}
+                        inputMode="decimal" conservarFormato placeholder="0,00" disabled={!marcado || guardando}
+                        error={marcado && Boolean(sueldosMasivos[esc.id]) && leerSueldoBase(sueldosMasivos[esc.id]) === null
+                          ? 'Ingresa un monto válido.' : undefined}
                         readOnly={Number(esc.sueldo_base) > 0}
                         value={sueldosMasivos[esc.id] ?? ''}
                         onChange={(e) => setSueldosMasivos((actual) => ({ ...actual, [esc.id]: e.target.value }))} />
