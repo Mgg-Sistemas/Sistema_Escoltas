@@ -15,6 +15,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import CalendarioDescansos from '../components/CalendarioDescansos.jsx';
+import CalendarioDescansosTelefono from '../components/CalendarioDescansosTelefono.jsx';
 import DataTable from '../components/DataTable.jsx';
 import {
   SelectorBuscable,
@@ -65,7 +66,7 @@ function finPermiso(inicio, duracion) {
   return fechaRotacion(fecha.toISOString().slice(0, 10), dia > ultimoDia ? 0 : -1);
 }
 
-export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, grupoId = "todos", grupos = [], onGrupo, filtrosCalendario, onFiltrosCalendario }) {
+export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, grupoId = "todos", grupos = [], onGrupo, filtrosCalendario, onFiltrosCalendario, telefono = false }) {
   const { role, user } = useAuth();
   const toast = useToast();
   const puedeRevisar = ['admin', 'supervisor'].includes(role);
@@ -228,10 +229,16 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
       setGuardando(false);
     }
   };
-  const calendario = (!cargando || escoltas.length > 0)
-    ? <CalendarioDescansos escoltas={escoltas} permisos={permisos} tiposPermiso={mapas.tipos} grupoId={grupoId} grupos={grupos} onGrupo={onGrupo} rotacion={rotacion}
-      alElegir={seleccionarDia} soloConsultar={!puedeSolicitar} filtrosCalendario={filtrosCalendario} onFiltrosCalendario={onFiltrosCalendario} alMover={puedeRevisar ? moverPermiso : undefined} />
-    : null;
+  const calendario = (!cargando || escoltas.length > 0) && (telefono
+    ? <CalendarioDescansosTelefono escoltas={escoltas} permisos={permisos} tipos={tipos} rotacion={rotacion}
+      grupoId={grupoId} grupos={grupos} onGrupo={onGrupo} usuarioId={user?.id} puedeSolicitar={puedeSolicitar} alGuardar={cargar}
+      mes={filtrosCalendario.mes} onMes={(mes) => onFiltrosCalendario((filtros) => ({ ...filtros, mes }))}
+      alVerPermiso={(permiso) => {
+        if (proximosDescansos.abierta) proximosDescansos.cerrar();
+        abrirDetalle(permiso);
+      }} />
+    : <CalendarioDescansos escoltas={escoltas} permisos={permisos} tiposPermiso={mapas.tipos} grupoId={grupoId} grupos={grupos} onGrupo={onGrupo} rotacion={rotacion}
+      alElegir={seleccionarDia} soloConsultar={!puedeSolicitar} filtrosCalendario={filtrosCalendario} onFiltrosCalendario={onFiltrosCalendario} alMover={puedeRevisar ? moverPermiso : undefined} />);
 
   const [soportes, setSoportes] = useState([]);
   const [solicitudConSoportes, setSolicitudConSoportes] = useState(null);

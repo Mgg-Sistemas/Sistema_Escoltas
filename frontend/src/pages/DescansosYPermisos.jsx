@@ -24,7 +24,7 @@ export function RedirigirOperacion({ vista }) {
 }
 
 export default function DescansosYPermisos() {
-  const { seccionesDescansos = [] } = useOutletContext() || {};
+  const { seccionesDescansos = [], telefono = false } = useOutletContext() || {};
   const { role } = useAuth();
   const [parametros] = useSearchParams();
   const [revisionRotacion, setRevisionRotacion] = useState(0);
@@ -109,7 +109,7 @@ export default function DescansosYPermisos() {
       </div>}
       {!mostrarSolicitudes && <MatrizRotacion key={`rot-${refreshKey}`} alGuardar={setRotacion} />}
       {verPermisos && <Permisos key={`perm-${refreshKey}`} mostrarSolicitudes={mostrarSolicitudes} rotacion={planActivo} onPendientes={setSolicitudesPendientes} grupoId={grupoId} grupos={grupos}
-        onGrupo={setGrupoId} filtrosCalendario={filtrosCalendario} onFiltrosCalendario={setFiltrosCalendario} />}
+        telefono={telefono} onGrupo={setGrupoId} filtrosCalendario={filtrosCalendario} onFiltrosCalendario={setFiltrosCalendario} />}
     </section>
   );
 }
