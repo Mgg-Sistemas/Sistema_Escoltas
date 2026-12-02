@@ -2,11 +2,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUp, Copy, FileSpreadsheet, FileText, MessageCircle, Search, Table2 } from 'lucide-react';
 import { Button, Input, Modal, useToast } from '../components/ui.jsx';
 import VistaPreviaPdf from '../components/VistaPreviaPdf.jsx';
+import VistaPreviaExcel from './VistaPreviaExcel.tsx';
+import type { DocumentoExcel } from './VistaPreviaExcel.tsx';
 import { descargarArchivo } from '../lib/reportes.js';
 import { mensajeReporteWhatsApp } from '../lib/reporteWhatsApp.js';
 import VistaPreviaReporte, { FILAS_PREVIA } from './VistaPreviaReporte.tsx';
 import { atajosFecha, columnasDe, gruposDe, hoyReporte, moldearReporte, opcionesDe, ordenesDe, preferenciasSeguras } from './reporteModuloMoldeable.ts';
-import { esErrorCargaReporte, exportarCSV, exportarExcel, exportarPDF } from './exportarModulo.ts';
+import { esErrorCargaReporte, exportarCSV, exportarPDF } from './exportarModulo.ts';
 import type { Ambito, Filtros, Preferencias } from './reporteModuloMoldeable.ts';
 
 interface Props {
@@ -40,6 +42,7 @@ export default function ExportarModuloModal({ archivo, ambitos, cargarAmbitos, o
   const [pagina, setPagina] = useState(1);
   const [procesando, setProcesando] = useState(false);
   const [pdf, setPdf] = useState<null | { pdf: Awaited<ReturnType<typeof exportarPDF>>; archivo: string }>(null);
+  const [excel, setExcel] = useState<DocumentoExcel | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
 
   useEffect(() => {
@@ -96,8 +99,7 @@ export default function ExportarModuloModal({ archivo, ambitos, cargarAmbitos, o
     setProcesando(true);
     try {
       if (formato === 'pdf') setPdf({ pdf: await exportarPDF(ambito.titulo, modelo, p), archivo: nombre });
-      else if (formato === 'xlsx') descargarArchivo(await exportarExcel(ambito.titulo, modelo),
-        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', nombre);
+      else if (formato === 'xlsx') setExcel({ titulo: ambito.titulo, modelo, archivo: nombre });
       else descargarArchivo(exportarCSV(modelo), 'text/csv;charset=utf-8', nombre);
     } catch (err) {
       toast.error('No se pudo generar el reporte', esErrorCargaReporte(err)
@@ -107,6 +109,7 @@ export default function ExportarModuloModal({ archivo, ambitos, cargarAmbitos, o
   };
 
   if (pdf) return <VistaPreviaPdf documento={pdf} onClose={() => setPdf(null)} />;
+  if (excel) return <VistaPreviaExcel documento={excel} onClose={() => setExcel(null)} />;
   const listo = !deshabilitado && !rangoInvalido && Boolean(modelo?.filas.length);
   const grupos = ambito ? gruposDe(ambito) : [];
   const ordenes = ambito && p ? ordenesDe(ambito, p.grupo) : [];

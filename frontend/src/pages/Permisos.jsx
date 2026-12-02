@@ -36,8 +36,8 @@ import { estadoLabel, estadoTone, OPCIONES_ESTADO_PERMISO } from '../lib/constan
 import { detallePermisoWhatsApp } from '../lib/reporteWhatsApp.js';
 import VistaPreviaPdf from '../components/VistaPreviaPdf.jsx';
 import SoportesPermiso from '../components/SoportesPermiso.jsx';
-import { descargarArchivo } from '../lib/reportes.js';
-import { exportarExcel, exportarPDF, esErrorCargaReporte } from '../reportes/exportarModulo.ts';
+import VistaPreviaExcel from '../reportes/VistaPreviaExcel.tsx';
+import { exportarPDF, esErrorCargaReporte } from '../reportes/exportarModulo.ts';
 import { moldearReporte, preferenciasSeguras } from '../reportes/reporteModuloMoldeable.ts';
 import { ambitoPermisos, diasPermiso, folioPermiso, PERMISO_RELACIONES } from '../reportes/fuentesReportes.js';
 
@@ -79,6 +79,7 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
   const [filtroEstado, setFiltroEstado] = useState('todos');
   const [permisoCalendario, setPermisoCalendario] = useState(null);
   const [pdfPermiso, setPdfPermiso] = useState(null);
+  const [excelPermiso, setExcelPermiso] = useState(null);
   const [exportando, setExportando] = useState('');
   const [errorCarga, setErrorCarga] = useState(false);
   const [mensajePermiso, setMensajePermiso] = useState(null);
@@ -401,8 +402,7 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
         const firmas = coincideFirma ? [{ texto: firmante, imagen: firma.imagen }] : [];
         setPdfPermiso({ pdf: await exportarPDF(titulo, modelo, preferencias, { firmas, mostrarAlcance: false }), archivo });
       } else {
-        descargarArchivo(await exportarExcel(titulo, modelo),
-          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', archivo);
+        setExcelPermiso({ titulo, modelo, archivo });
       }
     } catch (error) {
       if (esErrorCargaReporte(error)) setErrorCarga(true);
@@ -529,7 +529,7 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
         </Card>
       </div>}
 
-      <Modal open={Boolean(permisoVigente) && !pdfPermiso} title="Detalle del permiso" size="lg"
+      <Modal open={Boolean(permisoVigente) && !pdfPermiso && !excelPermiso} title="Detalle del permiso" size="lg"
         onClose={() => { if (!guardando && !exportando) cerrarDetalle(); }}
         footer={editable && (
           <Button onClick={guardarFechas} loading={guardando}
@@ -612,6 +612,7 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
         )}
       </Modal>
       {pdfPermiso && <VistaPreviaPdf documento={pdfPermiso} onClose={() => setPdfPermiso(null)} />}
+      {excelPermiso && <VistaPreviaExcel documento={excelPermiso} onClose={() => setExcelPermiso(null)} />}
 
       <Modal
         open={modalSolicitud}

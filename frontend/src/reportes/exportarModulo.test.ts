@@ -38,15 +38,19 @@ test('PDF multipágina, XLSX y CSV exportan las mismas 64 filas ordenadas y el t
   const resumen = libro.getWorksheet('Resumen')!;
   assert.equal(datos.views[0].state, 'frozen');
   assert.equal(resumen.views[0].state, 'frozen');
-  assert.equal(datos.rowCount, 66);
-  assert.equal(datos.getCell('A1').font.color?.argb, 'FFFFFFFF');
-  assert.deepEqual(datos.getCell('A1').fill, { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } });
-  assert.equal(datos.getCell('A2').value, 'Áñez Peña 64');
-  assert.equal(datos.getCell('C65').value, -4);
-  assert.equal(datos.getCell('C66').value, 1760);
-  assert.equal(datos.getCell('C66').font?.bold, true);
-  assert.equal(resumen.getCell('B5').value, 'Estado: Confirmado');
-  assert.equal(resumen.getCell('B4').value, 'Monto (Descendente)');
+  assert.equal(datos.rowCount, 70);
+  assert.equal(datos.views[0].ySplit, 5);
+  assert.equal(datos.getCell('B1').value, 'SISTEMA ESCOLTAS · SEGURIDAD Y VIGILANCIA');
+  assert.equal(datos.getCell('A5').font.color?.argb, 'FFFFFFFF');
+  assert.deepEqual(datos.getCell('A5').fill, { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } });
+  assert.equal(datos.getCell('A6').value, 'Áñez Peña 64');
+  assert.equal(datos.getCell('C69').value, -4);
+  assert.equal(datos.getCell('C70').value, 1760);
+  assert.equal(datos.getCell('C70').font?.bold, true);
+  assert.equal(datos.getCell('C70').font?.size, 11);
+  assert.equal(resumen.getCell('B9').value, 'Estado: Confirmado');
+  assert.equal(resumen.getCell('B8').value, 'Monto (Descendente)');
+  assert.equal(resumen.getCell('B8').font?.size, 11);
 
   assert.equal(csv.charCodeAt(0), 0xfeff);
   assert.equal(csv.split('\r\n').length, 66);
@@ -98,8 +102,8 @@ test('modo agrupado y modo fichas generan PDF, Excel y CSV con totales idéntico
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(xlsxAgrupado);
   const ws = wb.getWorksheet('Datos')!;
-  assert.equal(ws.getCell('D4').value, 1195.5);
-  assert.equal(ws.getCell('D4').numFmt, '#,##0.00');
+  assert.equal(ws.getCell('D8').value, 1195.5);
+  assert.equal(ws.getCell('D8').numFmt, '#,##0.00');
 
   const carpeta = process.env.REPORT_EVIDENCE_DIR;
   if (carpeta) {

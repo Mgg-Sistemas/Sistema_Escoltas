@@ -1,5 +1,7 @@
 import { generarPdf, generarCsv } from '../lib/reportes.js';
 import { formatearCeldaReporte } from './reporteModuloMoldeable.ts';
+import { obtenerLogoDataUrl } from '../lib/pdfLogo.js';
+import type { Worksheet } from 'exceljs';
 import type { Celda, ModeloReporte, Preferencias } from './reporteModuloMoldeable.ts';
 
 export function datosExportables(modelo: ModeloReporte) {
@@ -77,17 +79,52 @@ const BORDE_TOTAL = {
   right: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
 };
 
+const FILA_ENCABEZADOS = 5;
+const EMISION_EXCEL = new Intl.DateTimeFormat('es-VE', {
+  day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/Caracas',
+});
+const FECHA_EXCEL = new Intl.DateTimeFormat('es-VE', {
+  day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'America/Caracas',
+});
+
+function membreteExcel(hoja: Worksheet, titulo: string, modelo: ModeloReporte, emision: Date, logoId?: number) {
+  const ultimaColumna = Math.min(Math.max(hoja.columnCount, 2), 4);
+  const periodo = modelo.periodo === 'Sin inicio a Sin fin' ? FECHA_EXCEL.format(emision) : modelo.periodo;
+  const textos = [
+    'SISTEMA ESCOLTAS · SEGURIDAD Y VIGILANCIA',
+    titulo,
+    `Emitido: ${EMISION_EXCEL.format(emision)} · Registros: ${modelo.cantidad}`,
+    `Período: ${periodo}`,
+  ];
+  textos.forEach((texto, indice) => {
+    const fila = indice + 1;
+    if (ultimaColumna > 2) hoja.mergeCells(fila, 2, fila, ultimaColumna);
+    const celda = hoja.getCell(fila, 2);
+    celda.value = texto;
+    celda.font = { bold: indice < 2, color: { argb: indice === 0 ? 'FF9A3412' : 'FF1E293B' } };
+    celda.alignment = { vertical: 'middle', wrapText: true };
+    hoja.getRow(fila).height = indice === 0 ? 24 : 20;
+  });
+  for (let columna = 1; columna <= ultimaColumna; columna++) {
+    hoja.getCell(4, columna).border = { bottom: { style: 'medium', color: { argb: 'FFFF8A00' } } };
+  }
+  if (logoId !== undefined) hoja.addImage(logoId, { tl: { col: 0.12, row: 0.12 }, ext: { width: 84, height: 84 }, editAs: 'oneCell' });
+}
+
 export async function exportarExcel(titulo: string, modelo: ModeloReporte) {
-  const { default: ExcelJS } = await import('exceljs');
-  if (modelo.filas.length + modelo.totalesPorMoneda.length > 1_048_574) throw new Error('El reporte supera el límite de filas de Excel. Reduce el rango o usa CSV.');
+  const [{ default: ExcelJS }, logo] = await Promise.all([import('exceljs'), obtenerLogoDataUrl()]);
+  if (modelo.filas.length + modelo.totalesPorMoneda.length > 1_048_576 - FILA_ENCABEZADOS - 1) throw new Error('El reporte supera el límite de filas de Excel. Reduce el rango o usa CSV.');
   const libro = new ExcelJS.Workbook();
   libro.creator = 'Sistema Escoltas';
   libro.created = new Date();
-  const resumenHoja = libro.addWorksheet('Resumen', { views: [{ state: 'frozen', ySplit: 1 }] });
-  resumenHoja.columns = [{ header: 'Indicador', width: 36 }, { header: titulo, width: 56 }];
-  resumenHoja.addRows(resumenExcel(modelo));
+  const logoId = typeof logo === 'string' ? libro.addImage({ base64: logo, extension: 'png' }) : undefined;
+  const resumenHoja = libro.addWorksheet('Resumen', { views: [{ state: 'frozen', ySplit: FILA_ENCABEZADOS }] });
+  resumenHoja.columns = [{ width: 36 }, { width: 64 }];
+  resumenHoja.getRow(FILA_ENCABEZADOS).values = ['Indicador', titulo];
+  resumenHoja.addRows(resumenExcel({ ...modelo, periodo: modelo.periodo === 'Sin inicio a Sin fin'
+    ? FECHA_EXCEL.format(libro.created) : modelo.periodo }));
   resumenHoja.eachRow((fila, n) => {
-    if (n === 1) return;
+    if (n <= FILA_ENCABEZADOS) return;
     fila.alignment = { vertical: 'middle', wrapText: true };
     const lineas = Math.max(1, Math.ceil(String(fila.getCell(1).value ?? '').length / 32), Math.ceil(String(fila.getCell(2).value ?? '').length / 52));
     fila.height = Math.max(19, Math.min(240, lineas * 16));
@@ -103,19 +140,21 @@ export async function exportarExcel(titulo: string, modelo: ModeloReporte) {
     });
   });
 
-  const hoja = libro.addWorksheet('Datos', { views: [{ state: 'frozen', ySplit: 1 }] });
+  const hoja = libro.addWorksheet('Datos', { views: [{ state: 'frozen', ySplit: FILA_ENCABEZADOS }] });
   const numericas = new Set(modelo.columnasNumericas);
   hoja.columns = modelo.columnas.map((header, indice) => {
     const muestra = modelo.filas.slice(0, 100);
     const ancho = Math.max(header.length + 4, ...muestra.map((fila) => String(fila[indice] ?? '').length + 2));
-    return { header, width: Math.min(54, Math.max(14, ancho)) };
+    return { width: Math.min(54, Math.max(14, ancho)) };
   });
+  if (modelo.columnas.length < 4) hoja.getColumn(Math.max(2, modelo.columnas.length)).width = 56;
+  hoja.getRow(FILA_ENCABEZADOS).values = [...modelo.columnas];
   hoja.addRows(modelo.filas);
   if (modelo.columnas.length > 0) {
-    hoja.autoFilter = { from: { row: 1, column: 1 }, to: { row: Math.max(1, modelo.filas.length + 1), column: modelo.columnas.length } };
+    hoja.autoFilter = { from: { row: FILA_ENCABEZADOS, column: 1 }, to: { row: modelo.filas.length + FILA_ENCABEZADOS, column: modelo.columnas.length } };
   }
   hoja.eachRow((fila, n) => {
-    if (n === 1) return;
+    if (n <= FILA_ENCABEZADOS) return;
     fila.alignment = { wrapText: true, vertical: 'middle' };
     let lineas = 1;
     for (let i = 1; i <= modelo.columnas.length; i++) {
@@ -150,7 +189,8 @@ export async function exportarExcel(titulo: string, modelo: ModeloReporte) {
     }
   }
   for (const pestaña of [resumenHoja, hoja]) {
-    const cabecera = pestaña.getRow(1);
+    membreteExcel(pestaña, titulo, modelo, libro.created, logoId);
+    const cabecera = pestaña.getRow(FILA_ENCABEZADOS);
     cabecera.height = 24;
     cabecera.font = { bold: true, color: { argb: 'FFFFFFFF' } };
     cabecera.alignment = { vertical: 'middle', wrapText: true };
@@ -160,6 +200,9 @@ export async function exportarExcel(titulo: string, modelo: ModeloReporte) {
         celda.alignment = { horizontal: 'right', vertical: 'middle', wrapText: true };
       }
     });
+    pestaña.eachRow((fila) => fila.eachCell({ includeEmpty: true }, (celda) => {
+      celda.font = { ...celda.font, name: 'Calibri', size: 11 };
+    }));
   }
   return libro.xlsx.writeBuffer();
 }
