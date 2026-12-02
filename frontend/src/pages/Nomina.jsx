@@ -1915,6 +1915,7 @@ export default function Nomina({ pestanaActiva }) {
           </Button>}
           <Input
             label="¿Cuánto se paga por horas extras (USD)?"
+            help="Ingresa el importe total de las horas extras en dólares."
             type="number"
             min="0"
             step="0.01"
@@ -2126,6 +2127,8 @@ export default function Nomina({ pestanaActiva }) {
             )}
             <Select
               label="¿En qué estado queda?"
+              abrirDebajo
+              buscable={false}
               help="La nómina pasa a Pagado cuando los abonos confirmados cubren el neto."
               value={formPago.estado}
               options={OPCIONES_ESTADO_PAGO.filter(({ value }) => value !== 'anulado')}

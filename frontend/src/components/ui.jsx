@@ -243,6 +243,7 @@ function extraerOpciones(children, grupo = null) {
 export function SelectorBuscable({
   children,
   buscable = true,
+  abrirDebajo = false,
   nombre = 'opciones',
   id = undefined,
   className = '',
@@ -281,15 +282,17 @@ export function SelectorBuscable({
     if (!el) return;
     const rect = el.getBoundingClientRect();
     const espacioAbajo = window.innerHeight - rect.bottom;
-    const altoMax = Math.min(280, Math.max(160, espacioAbajo > 200 ? espacioAbajo - 12 : rect.top - 12));
-    const abrirArriba = espacioAbajo < 200 && rect.top > espacioAbajo;
+    const abrirArriba = !abrirDebajo && espacioAbajo < 200 && rect.top > espacioAbajo;
+    const espacio = abrirArriba ? rect.top : espacioAbajo;
+    const altoMax = Math.min(280, Math.max(36, espacio - 12 - (buscable ? 56 : 0)));
     setCoords({
       left: Math.max(8, Math.min(rect.left, window.innerWidth - Math.max(rect.width, 220) - 8)),
       width: Math.max(rect.width, 200),
-      top: abrirArriba ? Math.max(8, rect.top - altoMax - 4) : rect.bottom + 4,
+      top: abrirArriba ? rect.top - 4 : rect.bottom + 4,
+      abrirArriba,
       maxHeight: altoMax,
     });
-  }, []);
+  }, [abrirDebajo, buscable]);
 
   useEffect(() => {
     if (!abierto) return undefined;
@@ -363,6 +366,7 @@ export function SelectorBuscable({
           style={{
             position: 'fixed',
             top: coords.top,
+            transform: coords.abrirArriba ? 'translateY(-100%)' : undefined,
             left: coords.left,
             width: coords.width,
             zIndex: 260,

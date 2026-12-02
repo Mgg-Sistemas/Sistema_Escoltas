@@ -37,6 +37,7 @@ import {
 import DataTable from '../components/DataTable.jsx';
 import BotonRestablecerModulo from '../components/BotonRestablecerModulo.jsx';
 import DocumentosIdentidad from '../components/DocumentosIdentidad.jsx';
+import DatosPagoPersonal from '../components/DatosPagoPersonal.jsx';
 import CarnetPersonal from '../components/CarnetPersonal.jsx';
 import MatrizEquipos from '../components/MatrizEquipos.jsx';
 import ModalMotivoCambio from '../components/ModalMotivoCambio.jsx';
@@ -1501,6 +1502,10 @@ export default function Escoltas() {
               />
             </div>
           </fieldset>
+          {role === 'admin' && <div className="sm:col-span-2">
+            {editando ? <DatosPagoPersonal key={editando.id} escoltaId={editando.id} />
+              : <p className="text-sm text-slate-400">Guarda la ficha para añadir los datos de pago del integrante.</p>}
+          </div>}
           <section aria-label="Fotos y documentos" className="space-y-3 sm:col-span-2">
             <h3 className="text-sm font-semibold">Fotos y documentos</h3>
             <SelectorFotoPersonal
