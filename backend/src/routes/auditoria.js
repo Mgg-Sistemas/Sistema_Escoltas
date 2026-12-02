@@ -20,17 +20,39 @@ router.post('/presencia', asyncHandler(async (req, res) => {
   return ok(res, null);
 }));
 
-router.get('/presencia', requireRole('admin'), asyncHandler(async (req, res) => {
+function periodoPresencia(req) {
   const { desde, hasta } = req.query;
   const fechaValida = (valor) => typeof valor === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(valor)
     && Number.isFinite(Date.parse(valor)) && new Date(valor).toISOString().slice(0, 10) === valor;
   if (!fechaValida(desde) || !fechaValida(hasta) || desde > hasta) {
     throw new ApiError(400, 'Selecciona un período válido.', 'PERIODO_INVALIDO');
   }
+  return { p_desde: desde, p_hasta: hasta };
+}
+
+router.get('/presencia/:usuario', requireRole('admin'), asyncHandler(async (req, res) => {
+  const usuario = req.params.usuario;
+  if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(usuario)) {
+    throw new ApiError(400, 'Usuario inválido.', 'USUARIO_INVALIDO');
+  }
+  const periodo = periodoPresencia(req);
   const filas = [];
   const limite = 500;
   for (let offset = 0; ; offset += limite) {
-    const { data, error } = await supabase.rpc('auditoria_resumen_presencia', { p_desde: desde, p_hasta: hasta })
+    const { data, error } = await supabase.rpc('auditoria_actividad_diaria', { ...periodo, p_usuario: usuario })
+      .order('fecha', { ascending: false }).range(offset, offset + limite - 1);
+    if (error) throw mapSupabaseError(error, 'No fue posible consultar la actividad diaria.');
+    filas.push(...data);
+    if (data.length < limite) return ok(res, filas);
+  }
+}));
+
+router.get('/presencia', requireRole('admin'), asyncHandler(async (req, res) => {
+  const periodo = periodoPresencia(req);
+  const filas = [];
+  const limite = 500;
+  for (let offset = 0; ; offset += limite) {
+    const { data, error } = await supabase.rpc('auditoria_resumen_presencia', periodo)
       .order('usuario_id').range(offset, offset + limite - 1);
     if (error) throw mapSupabaseError(error, 'No fue posible consultar la presencia.');
     filas.push(...data);

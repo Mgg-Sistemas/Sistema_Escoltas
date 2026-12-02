@@ -3,6 +3,7 @@ import ReporteModulo from "../components/ReporteModulo.jsx";
 import BotonRestablecerModulo from "../components/BotonRestablecerModulo.jsx";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Filter,
   History,
   RefreshCw,
@@ -20,6 +21,7 @@ const fechaHora = (valor) => valor ? new Date(valor).toLocaleString('es-VE', {
   dateStyle: 'short', timeStyle: 'short', timeZone: zona,
 }) : '—';
 const claveDia = new Intl.DateTimeFormat('en-CA', { timeZone: zona, dateStyle: 'short' });
+const horaEvento = new Intl.DateTimeFormat('es-VE', { timeZone: zona, timeStyle: 'short' });
 const duracion = (segundos) => {
   const minutos = Math.floor(Number(segundos) / 60);
   return minutos >= 60 ? `${Math.floor(minutos / 60)} h ${minutos % 60} min` : `${minutos} min`;
@@ -34,6 +36,24 @@ function contarPor(filas, clave, etiqueta = clave) {
     grupos.set(id, grupo);
   });
   return [...grupos.values()].sort((a, b) => b.total - a.total || a.titulo.localeCompare(b.titulo));
+}
+
+function accionesPorDia(filas) {
+  const dias = new Map();
+  for (const fila of filas) {
+    const fecha = claveDia.format(new Date(fila.created_at));
+    if (!dias.has(fecha)) dias.set(fecha, []);
+    dias.get(fecha).push(fila);
+  }
+  return [...dias].sort(([a], [b]) => b.localeCompare(a));
+}
+
+function Indicadores({ datos }) {
+  return <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+    {datos.map(([etiqueta, valor]) => <div key={etiqueta} className="rounded-xl border border-slate-700 p-3">
+      <dt className="text-sm text-slate-400">{etiqueta}</dt><dd className="mt-1 text-xl font-bold">{valor}</dd>
+    </div>)}
+  </dl>;
 }
 
 function ResumenBarras({ titulo, filas, formato = (n) => n, alSeleccionar }) {
@@ -101,6 +121,7 @@ export default function Auditoria() {
   const [errorPresencia, setErrorPresencia] = useState('');
   const [refrescarPresencia, setRefrescarPresencia] = useState(0);
   const [filtroActor, setFiltroActor] = useState('todos');
+  const [actividadDiaria, setActividadDiaria] = useState(null);
   const [filtroDia, setFiltroDia] = useState('');
   const consultaActual = useRef();
   const periodoValido = Boolean(desde && hasta && desde <= hasta);
@@ -178,6 +199,23 @@ export default function Auditoria() {
     return () => { consulta.abort(); window.clearInterval(intervalo); };
   }, [desdePresencia, hastaPresencia, refrescarPresencia]);
 
+  useEffect(() => {
+    setActividadDiaria(null);
+    if (!periodoValido || ['todos', 'sistema'].includes(filtroActor)) return;
+    const consulta = new AbortController();
+    const cargarActividad = async () => {
+      try {
+        const filas = await apiFetch(`/auditoria/presencia/${filtroActor}?desde=${desde}&hasta=${hasta}`, { senal: consulta.signal });
+        if (!consulta.signal.aborted) setActividadDiaria({ filas });
+      } catch (error) {
+        if (!consulta.signal.aborted) setActividadDiaria({ error: error.message });
+      }
+    };
+    void cargarActividad();
+    const intervalo = window.setInterval(cargarActividad, 60_000);
+    return () => { consulta.abort(); window.clearInterval(intervalo); };
+  }, [filtroActor, desde, hasta, periodoValido, refrescarPresencia]);
+
   const actores = contarPor(registros, (r) => r.usuario_id ?? 'sistema', nombreActor);
   const conectados = presencia.filter((r) => r.conectado && ahora - Date.parse(r.ultimo_latido) <= 180_000)
     .sort((a, b) => Date.parse(a.inicio_conexion || a.ultimo_latido) - Date.parse(b.inicio_conexion || b.ultimo_latido));
@@ -185,6 +223,17 @@ export default function Auditoria() {
     id: r.usuario_id, titulo: r.nombre || 'Usuario sin nombre', total: Number(r.segundos),
   })).sort((a, b) => b.total - a.total);
   const operaciones = [...new Set(registros.map(accionDe))].sort();
+  const personas = new Map(actores.map((r) => [r.id, { id: r.id, nombre: r.titulo, acciones: r.total }]));
+  for (const fila of presencia) {
+    personas.set(fila.usuario_id, { ...fila, id: fila.usuario_id, nombre: fila.nombre || 'Usuario sin nombre',
+      acciones: personas.get(fila.usuario_id)?.acciones ?? 0 });
+  }
+  const usuarios = [...personas.values()].filter(({ id }) => id !== 'sistema')
+    .sort((a, b) => Number(b.segundos ?? 0) - Number(a.segundos ?? 0) || b.acciones - a.acciones);
+  const usuarioDetalle = personas.get(filtroActor);
+  const enDetalle = filtroActor !== 'todos';
+  const vivoIds = new Set(conectados.map((r) => r.usuario_id));
+  const diasActividad = actividadDiaria?.filas ?? [];
 
   function seleccionarActor(id) {
     setFiltroActor(id);
@@ -195,7 +244,6 @@ export default function Auditoria() {
     setDesde(inicio);
     setHasta(fin);
     setFiltroDia('');
-    setFiltroActor('todos');
     setFiltroTabla('todas');
     setFiltroOperacion('todas');
     setPagina(1);
@@ -228,7 +276,7 @@ export default function Auditoria() {
   const porPagina = 12;
   const totalPaginas = Math.max(1, Math.ceil(filtrados.length / porPagina));
   const paginaVisible = Math.min(pagina, totalPaginas);
-  const visibles = filtrados.slice((paginaVisible - 1) * porPagina, paginaVisible * porPagina);
+  const timeline = accionesPorDia(filtrados.slice((paginaVisible - 1) * porPagina, paginaVisible * porPagina));
   const ambitos = [
     definirAmbito('eventos', 'Historial de auditoría', ['Fecha y hora', 'Usuario', 'Módulo', 'Acción', 'Referencia', 'Detalle'],
       filtrados.map((r) => [fechaHora(r.created_at), nombreActor(r), moduloDe(r), accionDe(r), r.descripcion?.referencia,
@@ -238,6 +286,11 @@ export default function Auditoria() {
       presencia.filter((r) => filtroActor === 'todos' || r.usuario_id === filtroActor)
         .map((r) => [r.nombre, duracion(r.segundos), fechaHora(r.ultimo_latido)])),
   ];
+  if (enDetalle && actividadDiaria?.filas) {
+    ambitos.push(definirAmbito('actividad-diaria', 'Actividad por día · ' + (usuarioDetalle?.nombre || 'Usuario'),
+      ['Fecha', 'Tiempo activo', 'Sesiones del día', 'Última actividad'],
+      diasActividad.map((r) => [r.fecha, duracion(r.segundos), Number(r.sesiones), fechaHora(r.ultimo_latido)])));
+  }
 
   const toneOperacion = (op) => {
     switch (op.toUpperCase()) {
@@ -263,11 +316,12 @@ export default function Auditoria() {
               </div>
             </div>
             <div>
+              {enDetalle && <Button size="sm" variant="ghost" leftIcon={ArrowLeft} onClick={() => seleccionarActor('todos')}>Volver a la auditoría</Button>}
               <h1 className="text-2xl font-black tracking-tight text-white sm:text-3xl">
-                Bitácora de Auditoría
+                {enDetalle ? usuarioDetalle?.nombre || 'Actividad del usuario' : 'Bitácora de Auditoría'}
               </h1>
               <p className="text-xs font-bold text-[#ff8a00] uppercase tracking-wider">
-                Control y Trazabilidad Operativa
+                {enDetalle ? vivoIds.has(filtroActor) ? 'Conectado' : 'Actividad del usuario' : 'Control y trazabilidad operativa'}
               </p>
             </div>
           </div>
@@ -290,7 +344,7 @@ export default function Auditoria() {
         </div>
       </header>
 
-      <Card title="Usuarios conectados" subtitle={cargandoPresencia || errorPresencia
+      {!enDetalle && <Card title="Usuarios conectados" subtitle={cargandoPresencia || errorPresencia
         ? undefined : `${conectados.length} en línea`}>
         {cargandoPresencia ? <p role="status">Consultando conexiones…</p>
           : errorPresencia ? <p role="status" className="text-sm text-amber-300">No se pudo consultar la presencia. {errorPresencia}</p>
@@ -314,9 +368,9 @@ export default function Auditoria() {
                 })}
               </ul>}
         <p className="mt-3 text-xs text-slate-400">Se considera en línea a quien registró actividad en los últimos 3 minutos.</p>
-      </Card>
+      </Card>}
 
-      <Card title="Actividad del sistema">
+      <Card title={enDetalle ? 'Actividad del usuario' : 'Actividad del sistema'}>
         <div className="flex flex-wrap items-end gap-3">
           <Input label="Desde" type="date" value={desde} max={hasta || undefined}
             onChange={(e) => cambiarPeriodo(e.target.value, hasta)} />
@@ -326,21 +380,31 @@ export default function Auditoria() {
           <Button size="sm" variant="outline" onClick={() => cambiarPeriodo(fechaRotacion(hoy, -29), hoy)}>Últimos 30 días</Button>
         </div>
         {!periodoValido && <p role="alert" className="mt-3 text-sm text-amber-300">Selecciona un período válido.</p>}
-        <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
-          {[
+        {periodoValido && <Indicadores datos={enDetalle ? [
+          ['Tiempo activo', actividadDiaria?.filas ? duracion(diasActividad.reduce((total, r) => total + Number(r.segundos), 0)) : '—'],
+          ['Acciones registradas', cargando ? '…' : usuarioDetalle?.acciones ?? 0],
+          ['Días con actividad', new Set([
+            ...diasActividad.map((r) => r.fecha),
+            ...registros.filter((r) => (r.usuario_id ?? 'sistema') === filtroActor).map((r) => claveDia.format(new Date(r.created_at))),
+          ]).size],
+          ['Última actividad', fechaHora(diasActividad[0]?.ultimo_latido)],
+        ] : [
             ['Acciones registradas', cargando ? '…' : registros.length],
             ['Usuarios con acciones', cargando ? '…' : actores.filter((r) => r.id !== 'sistema').length],
             ['Tiempo activo estimado', errorPresencia || !periodoValido || cargandoPresencia ? '—' : duracion(tiempos.reduce((sum, r) => sum + r.total, 0))],
-          ].map(([etiqueta, valor]) => (
-            <div key={etiqueta} className="rounded-xl border border-slate-700 p-3">
-              <dt className="text-sm text-slate-400">{etiqueta}</dt><dd className="mt-1 text-2xl font-bold">{valor}</dd>
-            </div>
-          ))}
-        </dl>
+        ]} />}
         <p className="mt-3 text-xs text-slate-400">El tiempo activo del período se estima mientras la aplicación está visible.</p>
       </Card>
 
-      {periodoValido && <div className="grid gap-4 lg:grid-cols-2">
+      {periodoValido && enDetalle && filtroActor !== 'sistema' && (
+        actividadDiaria?.error ? <p role="alert" className="text-sm text-amber-300">{actividadDiaria.error}</p>
+          : !actividadDiaria ? <p role="status">Cargando actividad diaria…</p>
+            : <ResumenBarras titulo="Tiempo activo por día" filas={diasActividad.map((r) => ({
+              id: r.fecha, titulo: `${formatearFecha(r.fecha)} · ${r.sesiones} sesiones`, total: Number(r.segundos),
+            }))} formato={duracion} />
+      )}
+
+      {periodoValido && !enDetalle && <div className="grid gap-4 lg:grid-cols-2">
         <ResumenBarras titulo="Acciones por usuario" filas={actores} alSeleccionar={seleccionarActor} />
         <ResumenBarras titulo="Tiempo activo por usuario" filas={tiempos} formato={duracion} alSeleccionar={seleccionarActor} />
         <ResumenBarras titulo="Acciones por módulo" filas={contarPor(registros, moduloDe)}
@@ -352,7 +416,7 @@ export default function Auditoria() {
       </div>}
 
       <Card
-        title="Historial de auditoría"
+        title={enDetalle ? 'Detalle de acciones' : 'Lo que pasó'}
         subtitle={`${filtrados.length} eventos registrados`}
         actions={filtroDia && <Button size="sm" variant="outline" onClick={() => { setFiltroDia(''); setPagina(1); }}>
           {formatearFecha(filtroDia)} · Quitar filtro
@@ -427,51 +491,32 @@ export default function Auditoria() {
             <p className="text-xs text-slate-500 mt-1">Prueba con otros términos de búsqueda.</p>
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-slate-800 bg-[#111418]">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-800 bg-slate-900/60 text-slate-400 font-bold uppercase tracking-wider">
-                  <th className="py-3 px-4">ID</th>
-                  <th className="py-3 px-4">Acción</th>
-                  <th className="py-3 px-4">Módulo</th>
-                  <th className="py-3 px-4">Usuario</th>
-                  <th className="py-3 px-4">Referencia</th>
-                  <th className="py-3 px-4">Fecha y Hora</th>
-                  <th className="py-3 px-4 text-right">Detalle</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/60 text-slate-200">
-                {visibles.map((reg) => (
-                  <tr key={reg.id} className="hover:bg-slate-800/30 transition-colors">
-                    <td className="py-3 px-4 font-mono text-slate-400">#{reg.id}</td>
-                    <td className="py-3 px-4">
-                      <Badge tone={toneOperacion(reg.operacion)}>
-                        {accionDe(reg)}
-                      </Badge>
-                    </td>
-                    <td className="py-3 px-4 font-bold text-slate-100">
-                      {moduloDe(reg)}
-                    </td>
-                    <td className="py-3 px-4">{nombreActor(reg)}</td>
-                    <td className="py-3 px-4 font-mono text-slate-400 text-[11px]">
-                      {reg.descripcion?.referencia || '—'}
-                    </td>
-                    <td className="py-3 px-4 text-slate-300">
-                      {fechaHora(reg.created_at)}
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setRegistroSeleccionado(reg)}
-                      >
-                        Ver Cambios
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="space-y-5">
+            {timeline.map(([dia, eventos]) => (
+              <section key={dia}>
+                <h3 className="mb-2 text-sm font-semibold text-orange-200">{formatearFecha(dia)}</h3>
+                <ol className="ml-2 space-y-2 border-l border-slate-700 pl-4">
+                  {eventos.map((reg) => (
+                    <li key={reg.id} className="relative rounded-xl border border-slate-700 bg-[#171c23] p-3">
+                      <span aria-hidden="true" className="absolute -left-[21px] top-4 size-2 rounded-full bg-orange-400" />
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="break-words font-semibold">{accionDe(reg)}{reg.descripcion?.referencia ? ' · ' + reg.descripcion.referencia : ''}</p>
+                          <p className="mt-1 text-xs text-slate-400">{moduloDe(reg)}{!enDetalle ? ' · ' + nombreActor(reg) : ''}</p>
+                        </div>
+                        <time dateTime={reg.created_at} className="text-xs text-slate-400">{horaEvento.format(new Date(reg.created_at))}</time>
+                      </div>
+                      {!!reg.descripcion?.detalle?.length && <ul className="mt-2 space-y-0.5 break-words text-xs text-slate-300">
+                        {reg.descripcion.detalle.slice(0, 3).map(({ campo, antes, despues }) => <li key={campo}>
+                          <strong>{campo}</strong>{' · '}{reg.descripcion.compara ? `${antes ?? '—'} → ${despues ?? '—'}` : despues ?? antes}
+                        </li>)}
+                      </ul>}
+                      <Button size="sm" variant="ghost" onClick={() => setRegistroSeleccionado(reg)}>Ver detalle</Button>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            ))}
           </div>
         )}
 
@@ -479,6 +524,27 @@ export default function Auditoria() {
           <Pagination page={paginaVisible} totalPages={totalPaginas} totalItems={filtrados.length} onChange={setPagina} />
         </div>
       </Card>
+
+      {!enDetalle && <Card title="Usuarios en el período">
+        {!usuarios.length ? <p className="text-sm text-slate-400">Sin actividad de usuarios en el período.</p> :
+          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {usuarios.map((usuario) => (
+              <li key={usuario.id}>
+                <button type="button" className="w-full rounded-xl border border-slate-700 p-3 text-left hover:border-orange-400"
+                  onClick={() => seleccionarActor(usuario.id)}>
+                  <span className="flex flex-wrap items-center justify-between gap-2">
+                    <strong className="break-words">{usuario.nombre}</strong>
+                    {vivoIds.has(usuario.id) && <Badge tone="verde">Conectado</Badge>}
+                  </span>
+                  <span className="mt-2 flex flex-wrap gap-4 text-sm text-slate-400">
+                    <span>{usuario.acciones} acciones</span>
+                    <span>{duracion(usuario.segundos ?? 0)} de actividad</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>}
+      </Card>}
 
       {registroSeleccionado && (
         <Modal open size="lg" onClose={() => setRegistroSeleccionado(null)}

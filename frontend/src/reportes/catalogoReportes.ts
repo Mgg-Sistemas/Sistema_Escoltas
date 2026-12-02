@@ -19,6 +19,7 @@ const catalogo: Record<string, Campos> = {
   roles: { entidad: 'Rol', dimensiones: ['Módulo', 'Lectura', 'Escritura', 'Acceso total'] },
   autorizaciones: { entidad: 'Usuario', dimensiones: ['Módulo', 'Acción', 'Estado'], fecha: 'Fecha' },
   auditoria: { entidad: 'Usuario', dimensiones: ['Módulo', 'Operación'], fecha: 'Fecha' },
+  'actividad-diaria': { entidad: 'Fecha', fecha: 'Fecha', metricas: ['Sesiones del día'] },
   configuracion: { entidad: 'Categoría', dimensiones: ['Editable', 'Tipo'], fecha: 'Actualizado' },
   tasas: { entidad: 'Moneda', dimensiones: ['Fuente', 'Estado'], fecha: 'Fecha' },
   choferes: { entidad: 'Origen', dimensiones: ['Destino', 'Estado'], fecha: 'Salida' },
