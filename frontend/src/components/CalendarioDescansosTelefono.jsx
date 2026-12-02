@@ -3,14 +3,14 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button, Card, Input, Select, useToast } from './ui.jsx';
 import { categoriaEquipo, crearVarios, formatearFecha, hoyISO, nombreCompleto, TABLAS } from '../lib/data.js';
 import { descansoProgramado } from '../lib/rotacion.js';
-import { permisoEnConflicto, permisoVigenteParaFechas } from '../lib/permisosFechas.js';
+import { CUPO_PERMISOS_GRUPO, maximoOcupado, permisoEnConflicto, permisoVigenteParaFechas } from '../lib/permisosFechas.js';
 
 const semana = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const mesTexto = new Intl.DateTimeFormat('es-VE', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const normalizar = (valor) => valor.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('es').trim();
 
 export default function CalendarioDescansosTelefono({
-  escoltas, permisos, tipos, mes, onMes, rotacion, grupoId, grupos, onGrupo, usuarioId, puedeSolicitar, alGuardar, alVerPermiso,
+  escoltas, permisos, tipos, mes, onMes, rotacion, grupoId, grupos, onGrupo, usuarioId, puedeSolicitar, puedeVerCupo, alGuardar, alVerPermiso,
 }) {
   const toast = useToast();
   const [dia, setDia] = useState('');
@@ -35,6 +35,16 @@ export default function CalendarioDescansosTelefono({
   const vigentes = permisos.filter((p) => ids.has(p.escolta_id) && permisoVigenteParaFechas(p));
   const enFecha = (fecha) => vigentes.filter((p) => p.fecha_inicio <= fecha && (p.fecha_fin || p.fecha_inicio) >= fecha);
   const conflicto = (id) => vigentes.find((p) => p.escolta_id === id && permisoEnConflicto(p, dia, fin || dia));
+  const grupoPorId = new Map(personal.map((persona) => [persona.id, categoriaEquipo(persona)]));
+  const cupos = new Map();
+  if (puedeVerCupo && dia && fin >= dia) {
+    for (const grupo of new Set(grupoPorId.values())) {
+      const ocupados = maximoOcupado(vigentes.filter((p) => grupoPorId.get(p.escolta_id) === grupo), dia, fin);
+      const seleccionados = marcados.filter((id) => grupoPorId.get(id) === grupo).length;
+      cupos.set(grupo, { disponibles: Math.max(0, CUPO_PERMISOS_GRUPO - ocupados), seleccionados });
+    }
+  }
+  const excesoCupo = [...cupos.values()].some(({ disponibles, seleccionados }) => seleccionados > disponibles);
   const personas = personal.filter((e) => e.estado === 'activo' &&
     normalizar([nombreCompleto(e), e.codigo, e.cedula].filter(Boolean).join(' ')).includes(normalizar(busqueda)));
   const permisosDia = dia ? enFecha(dia) : [];
@@ -55,7 +65,11 @@ export default function CalendarioDescansosTelefono({
   }
 
   async function guardar() {
-    if (guardando || !puedeSolicitar || !marcados.length || !tipoElegido || !dia || fin < dia) return;
+    if (guardando || !puedeSolicitar || !marcados.length || !tipoElegido || !dia || !fin || fin < dia) return;
+    if (excesoCupo) {
+      toast.warning('Reduce la selección a cuatro permisos simultáneos por grupo.');
+      return;
+    }
     if (marcados.some(conflicto)) {
       toast.warning('Quita a quienes ya tienen un permiso solapado o consecutivo.');
       return;
@@ -120,19 +134,25 @@ export default function CalendarioDescansosTelefono({
                 onChange={(e) => setTipo(e.target.value)} />
             </div>
             <Input label="Buscar personal" type="search" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+            <p className="text-xs text-slate-400">Hasta cuatro integrantes del mismo grupo por día, incluidos los permisos pendientes y aprobados.</p>
+            {excesoCupo && <p role="alert" className="text-sm text-amber-300">La selección supera el cupo de algún grupo. Desmarca integrantes para continuar.</p>}
             <ul className="max-h-64 divide-y divide-slate-700 overflow-y-auto">
               {personas.map((persona) => {
                 const marcado = marcados.includes(persona.id);
                 const bloqueado = Boolean(conflicto(persona.id));
+                const cupo = cupos.get(grupoPorId.get(persona.id));
+                const sinCupo = cupo && cupo.seleccionados >= cupo.disponibles;
                 return <li key={persona.id}><label className="flex min-h-11 items-center gap-3 py-2 text-sm">
-                  <input type="checkbox" checked={marcado} disabled={guardando || bloqueado && !marcado}
+                  <input type="checkbox" checked={marcado} disabled={guardando || !marcado && (bloqueado || sinCupo)}
                     onChange={() => setMarcados((actual) => marcado ? actual.filter((id) => id !== persona.id) : [...actual, persona.id])} />
-                  <span>{nombreCompleto(persona)}{bloqueado && <span className="block text-xs text-amber-300">Tiene un permiso solapado o consecutivo.</span>}</span>
+                  <span>{nombreCompleto(persona)}{bloqueado
+                    ? <span className="block text-xs text-amber-300">Tiene un permiso solapado o consecutivo.</span>
+                    : sinCupo && !marcado && <span className="block text-xs text-amber-300">Sin cupo disponible para su grupo en este rango.</span>}</span>
                 </label></li>;
               })}
             </ul>
             {!personas.length && <p className="text-sm text-slate-400">No hay personal activo que coincida con la búsqueda.</p>}
-            <Button fullWidth loading={guardando} disabled={!marcados.length || !fin || fin < dia || marcados.some(conflicto)} onClick={guardar}>
+            <Button fullWidth loading={guardando} disabled={!marcados.length || !fin || fin < dia || excesoCupo || marcados.some(conflicto)} onClick={guardar}>
               Enviar {marcados.length} {marcados.length === 1 ? 'solicitud' : 'solicitudes'} de descanso
             </Button>
           </> : <p className="text-sm text-slate-400">El catálogo no tiene tipos de descanso disponibles.</p>)}
