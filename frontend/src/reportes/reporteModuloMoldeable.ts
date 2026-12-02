@@ -240,7 +240,7 @@ export function moldearReporte(a: Ambito, filtros: Filtros, p: Preferencias) {
   const columnasNumericas = columnas.map((c, idx) => esColumnaNumerica(c) ? idx : -1).filter((idx) => idx >= 0);
   return {
     columnas, columnasNumericas, filas: registros.map((fila) => columnas.map((c) => fila[c])), totales, totalesPorMoneda, kpis, ranking,
-    cantidad: filtradas.length, monedasMixtas: noSumar, periodo: a.fecha ? [filtros.desde || 'Sin inicio', filtros.hasta || 'Sin fin'].join(' a ') : 'No aplica',
+    filasFuente: filtradas, cantidad: filtradas.length, monedasMixtas: noSumar, periodo: a.fecha ? [filtros.desde || 'Sin inicio', filtros.hasta || 'Sin fin'].join(' a ') : 'No aplica',
     filtros: filtrosActivos.map(([nombre, valores]) => nombre + ': ' + [...valores].join(', ')),
     agrupacion: p.grupo,
     orden: p.ordenar + (p.direccion === 'asc' ? ' ↑' : ' ↓'),

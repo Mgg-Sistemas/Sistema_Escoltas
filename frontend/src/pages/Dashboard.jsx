@@ -300,7 +300,8 @@ export default function Dashboard() {
             onClick={cargar}
             disabled={cargando}
             leftIcon={RefreshCw}
-            className={cargando ? 'animate-spin' : ''}
+            aria-busy={cargando}
+            className={cargando ? 'motion-safe:animate-pulse' : ''}
           >
             Actualizar
           </Button>

@@ -124,8 +124,9 @@ export default function ExportarModuloModal({ archivo, ambitos, cargarAmbitos, o
             <Button size="sm" variant="outline" leftIcon={Table2} disabled={!listo || procesando} onClick={() => exportar('csv')}>CSV</Button>
             <Button size="sm" variant="outline" leftIcon={FileSpreadsheet} disabled={!listo || procesando} onClick={() => exportar('xlsx')}>Excel</Button>
             <Button size="sm" variant="outline" leftIcon={MessageCircle} disabled={!listo || procesando}
-              onClick={() => modelo && setMensaje(mensajeReporteWhatsApp({ titulo: ambito?.titulo,
-                columnas: modelo.columnas, filas: modelo.filas, indicadores: modelo.kpis, fecha: hoyReporte() }))}>
+              onClick={() => modelo && ambito && setMensaje(mensajeReporteWhatsApp({ titulo: ambito.titulo,
+                columnas: ambito.columnas, filas: modelo.filasFuente, indicadores: modelo.kpis,
+                filtros: modelo.filtros, fecha: hoyReporte(), columnasDetalle: modelo.columnas }))}>
               WhatsApp
             </Button>
             <Button size="sm" variant="primary" leftIcon={FileText} disabled={!listo || procesando} onClick={() => exportar('pdf')}>

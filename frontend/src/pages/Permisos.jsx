@@ -205,7 +205,7 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
     }
   };
   const calendario = (!cargando || escoltas.length > 0)
-    ? <CalendarioDescansos escoltas={escoltas} permisos={permisos} rotacion={rotacion}
+    ? <CalendarioDescansos escoltas={escoltas} permisos={permisos} tiposPermiso={mapas.tipos} rotacion={rotacion}
       alElegir={seleccionarDia} soloConsultar={!puedeSolicitar} alMover={puedeRevisar ? moverPermiso : undefined} />
     : null;
 

@@ -38,24 +38,35 @@ const leerAPI = (ruta, senal) => paginas(
 
 export async function reportePersonal(senal) {
   const hoy = hoyReporte();
-  const [fichas, categorias, permisos, rotaciones] = await Promise.all([
+  const [fichas, categorias, permisos, rotaciones, asignaciones] = await Promise.all([
     leer(TABLAS.escoltas, 'id,codigo,nombres,apellidos,cedula,direccion,estado,fecha_ingreso,notas,grados(nombre)', senal),
     apiFetch('/escoltas/categorias', { senal }),
     leer(TABLAS.permisos, 'id,escolta_id,tipos_permiso!inner(nombre)', senal, (q) => q
       .eq('estado', 'aprobado').ilike('tipos_permiso.nombre', 'vacaciones')
       .lte('fecha_inicio', hoy).gte('fecha_fin', hoy)),
     apiFetch('/escoltas/rotaciones', { senal }).catch(() => []),
+    leer(TABLAS.asignaciones, 'id,escolta_id,clientes(nombre)', senal, (q) => q
+      .in('estado', ['activa', 'activo']).lte('fecha_inicio', hoy)
+      .or(`fecha_fin.is.null,fecha_fin.gte.${hoy}`)),
   ]);
   const deVacaciones = new Set(permisos.map((p) => p.escolta_id));
   const equipos = new Map([['escolta', 'LANCERO'], ['seguridad', 'KAIBIL'], ['chofer', 'PACHACUTE']]);
   categorias.forEach(({ id, label }) => equipos.set(id, label));
   const integrantes = fichas.filter((r) => !r.notas?.includes('[PAPELERA:true]'));
   const equipo = (r) => equipos.get(categoriaEquipo(r)) ?? categoriaEquipo(r);
+  const ubicaciones = new Map();
+  for (const asignacion of asignaciones) {
+    const destino = asignacion.clientes?.nombre;
+    if (!destino) continue;
+    const destinos = ubicaciones.get(asignacion.escolta_id) ?? new Set();
+    destinos.add(destino);
+    ubicaciones.set(asignacion.escolta_id, destinos);
+  }
   const listaRotaciones = Array.isArray(rotaciones) ? rotaciones : [];
   return [definirAmbito('personal', 'Personal operativo',
-    ['Código', 'Grado', 'Nombre', 'Clasificación', 'Cédula', 'Dirección', 'Estado', 'Ingreso'],
+    ['Código', 'Grado', 'Nombre', 'Clasificación', 'Ubicación operativa', 'Cédula', 'Dirección', 'Estado', 'Ingreso'],
     integrantes.map((r) => [
-      r.codigo, r.grados?.nombre, nombre(r), equipo(r),
+      r.codigo, r.grados?.nombre, nombre(r), equipo(r), [...(ubicaciones.get(r.id) ?? [])].sort().join(', ') || null,
       r.cedula, r.direccion, r.estado === 'activo' && deVacaciones.has(r.id) ? estadoLabel('vacaciones') : etiqueta(r), r.fecha_ingreso,
     ])),
   definirAmbito('carnets', 'Vigencia de carnets', ['Nombre', 'Código', 'Clasificación', 'Vencimiento', 'Estado'],
@@ -87,12 +98,15 @@ export function diasPermiso(permiso) {
 }
 
 export function ambitoPermisos(filas, titulo = 'Solicitudes de permiso') {
+  const hoy = hoyReporte();
   return definirAmbito('descansos-y-permisos', titulo, [
-    'Personal', 'Código', 'Tipo', 'Estado', 'Inicio', 'Fin', 'Días calendario',
+    'Personal', 'Código', 'Tipo', 'Estado', 'Vigencia', 'Inicio', 'Fin', 'Días calendario',
     'Registrado', 'Solicitante', 'Revisado', 'Revisor', 'Última actualización', 'Motivo', 'Notas de revisión', 'Referencia',
   ], filas.map((r) => [
     nombre(r.escoltas), r.escoltas?.codigo, r.tipos_permiso?.nombre || r.tipos_permiso?.descripcion,
-    etiqueta(r), r.fecha_inicio, r.fecha_fin || r.fecha_inicio, diasPermiso(r),
+    etiqueta(r), r.estado === 'aprobado' ? hoy < r.fecha_inicio ? 'Programado'
+      : hoy > (r.fecha_fin || r.fecha_inicio) ? 'Finalizado' : 'Vigente' : null,
+    r.fecha_inicio, r.fecha_fin || r.fecha_inicio, diasPermiso(r),
     r.created_at, r.solicitante?.full_name, r.aprobado_at, r.revisor?.full_name, r.updated_at,
     r.motivo, r.notas_revision, r.id,
   ]));

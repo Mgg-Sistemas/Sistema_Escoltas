@@ -20,7 +20,7 @@ function formatearFechaCorta(valor) {
   return limpio(valor);
 }
 
-export function mensajeReporteWhatsApp({ titulo, columnas, filas, indicadores, fecha }) {
+export function mensajeReporteWhatsApp({ titulo, columnas, filas, indicadores, fecha, filtros = [], columnasDetalle = [] }) {
   const resumen = [
     '*SISTEMA DE ESCOLTAS*',
     '🛡️ _Seguridad y Vigilancia_',
@@ -29,7 +29,7 @@ export function mensajeReporteWhatsApp({ titulo, columnas, filas, indicadores, f
     `📅 *Emitido:* ${formatearFechaCorta(fecha)}`,
   ];
 
-  const indicesFecha = columnas.flatMap((c, i) => (['fecha', 'inicio', 'fin'].includes(clave(c)) ? [i] : []));
+  const indicesFecha = columnas.flatMap((c, i) => (['fecha', 'inicio', 'fin', 'ingreso', 'fecha de pago', 'inicio del período'].includes(clave(c)) ? [i] : []));
   const fechas = filas.flatMap((fila) => indicesFecha.map((i) => String(fila[i] ?? '').slice(0, 10)))
     .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d))).sort();
   if (fechas.length) {
@@ -38,8 +38,9 @@ export function mensajeReporteWhatsApp({ titulo, columnas, filas, indicadores, f
     resumen.push(`🗓️ *Período:* ${desde === hasta ? desde : `${desde} al ${hasta}`}`);
   }
   resumen.push(`📊 *Registros:* ${filas.length}`);
+  if (filtros.length) resumen.push(`🔎 *Filtros:* ${filtros.map(limpio).join(' · ')}`);
 
-  const indicadoresValidos = (indicadores || []).filter(([, valor]) => valor != null && String(valor).trim() !== '');
+  const indicadoresValidos = (indicadores || []).filter(([nombre, valor]) => clave(nombre) !== 'registros' && valor != null && String(valor).trim() !== '');
   if (indicadoresValidos.length) {
     resumen.push('', '📈 *INDICADORES*');
     for (const [nombre, valor] of indicadoresValidos) {
@@ -67,6 +68,52 @@ export function mensajeReporteWhatsApp({ titulo, columnas, filas, indicadores, f
       const otros = adicionales.slice(8).reduce((total, [, cantidad]) => total + cantidad, 0);
       if (otros) resumen.push(`• 🔹 *Otros:* ${otros}`);
     }
+  }
+
+  const grupoPersonal = columnas.findIndex((c) => ['grupo', 'equipo', 'clasificación'].includes(clave(c)));
+  const codigoPersonal = columnas.findIndex((c) => clave(c) === 'código');
+  const integrante = columnas.findIndex((c) => ['nombre', 'personal', 'trabajador'].includes(clave(c)));
+  const ubicacion = columnas.findIndex((c) => ['ubicación operativa', 'ubicación', 'destino'].includes(clave(c)));
+  if (grupoPersonal >= 0 && integrante >= 0 && filas.length) {
+    const grupos = new Map();
+    for (const fila of filas) {
+      const nombre = limpio(fila[grupoPersonal]) || 'Sin grupo';
+      const miembros = grupos.get(nombre) ?? new Map();
+      const persona = limpio(fila[integrante]);
+      const lugar = limpio(fila[ubicacion]);
+      if (persona) {
+        const id = limpio(fila[codigoPersonal]) || persona;
+        const ficha = miembros.get(id) ?? { persona, lugares: new Set() };
+        if (lugar) ficha.lugares.add(lugar);
+        miembros.set(id, ficha);
+      }
+      grupos.set(nombre, miembros);
+    }
+    const totalGrupos = [...grupos.keys()].filter((nombre) => nombre !== 'Sin grupo').length;
+    resumen.push('', `👥 *GRUPOS E INTEGRANTES (${totalGrupos} grupos)*`);
+    for (const [nombre, miembros] of grupos) {
+      resumen.push(`*${nombre} · ${miembros.size} integrantes*`);
+      for (const { persona, lugares } of miembros.values()) {
+        resumen.push(`• ${persona}${ubicacion >= 0 ? ' — ' + ([...lugares].join(', ') || 'Sin ubicación registrada') : ''}`);
+      }
+    }
+  } else if (ubicacion >= 0 && filas.length) {
+    const ubicaciones = new Map();
+    for (const fila of filas) {
+      const lugar = limpio(fila[ubicacion]) || 'Sin ubicación registrada';
+      ubicaciones.set(lugar, (ubicaciones.get(lugar) ?? 0) + 1);
+    }
+    resumen.push('', '📍 *POR UBICACIÓN*');
+    for (const [lugar, total] of ubicaciones) resumen.push(`• *${lugar}:* ${total}`);
+  }
+
+  if (filas.length === 1) {
+    const detalles = columnas.flatMap((campo, i) => {
+      if (!columnasDetalle.includes(campo) || ['dirección', 'cédula', 'domicilio'].includes(clave(campo))) return [];
+      const valor = limpio(filas[0][i]);
+      return valor ? [`• *${limpio(campo)}:* ${valor}`] : [];
+    });
+    if (detalles.length) resumen.push('', '📝 *DETALLE*', ...detalles);
   }
 
   const indicador = columnas.findIndex((c) => clave(c) === 'indicador');

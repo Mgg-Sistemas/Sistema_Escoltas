@@ -132,7 +132,7 @@ export async function generarPdf({
     unit: 'pt',
     format: 'letter',
     compress: true,
-    orientation: orientacion === 'auto' ? (columnas.length > 6 ? 'landscape' : 'portrait') : orientacion,
+    orientation: orientacion === 'auto' ? (presentacion !== 'fichas' && columnas.length > 6 ? 'landscape' : 'portrait') : orientacion,
   });
 
   const ancho = pdf.internal.pageSize.getWidth();
@@ -357,48 +357,69 @@ export async function generarPdf({
       y = dibujarTabla(seccion.filas, y + altura + 6) + 14;
     }
   } else if (presentacion === 'fichas' && filas.length) {
+    const indiceNombre = columnas.findIndex((columna) => /^(nombre|personal|trabajador|chofer|grupo)$/i.test(columna));
+    const indiceEstado = columnas.findIndex((columna) => /^estado$/i.test(columna));
     const bloques = filas.map((fila, indice) => ({
-      titulo: `Ficha ${indice + 1}`,
-      pares: fila.map((valor, i) => [pdfSafe(columnas[i]), pdfSafe(valor) || '-']),
-      esTotal: false,
+      titulo: pdfSafe(fila[indiceNombre]) || `Registro ${indice + 1}`,
+      estado: pdfSafe(fila[indiceEstado]),
+      pares: fila.flatMap((valor, i) => i === indiceNombre || i === indiceEstado && valor
+        ? [] : [[pdfSafe(columnas[i]), pdfSafe(valor) || '-']]),
     }));
     if (totales) {
       const filasTotales = [totales, ...desglose].flatMap((fila) =>
-        fila.map((valor, i) => [pdfSafe(columnas[i]), pdfSafe(valor)]).filter(([, v]) => v !== '' && v !== '-'),
+        fila.map((valor, i) => [pdfSafe(columnas[i]), pdfSafe(valor)]).filter(([, v]) => v !== '' && v !== '-' && v !== 'TOTAL'),
       );
       if (filasTotales.length) {
-        bloques.push({ titulo: 'Totales del reporte', pares: filasTotales, esTotal: true });
+        bloques.push({ titulo: 'Totales del reporte', pares: filasTotales });
       }
     }
     for (const bloque of bloques) {
-      const altoEstimado = 24 + bloque.pares.length * 19;
-      if (y > x && y + Math.min(altoEstimado, 120) > limiteInferiorPdf(alto)) {
-        pdf.addPage();
-        y = x;
+      const cuerpo = [];
+      let pendiente;
+      const anchoCompleto = (etiqueta, valor) => [etiqueta, { content: valor, colSpan: 3 }];
+      for (const par of bloque.pares) {
+        const [etiqueta, valor] = par;
+        if (valor.length > 54 || /^(dirección|motivo|notas|observaciones|referencia)/i.test(etiqueta)) {
+          if (pendiente) cuerpo.push(anchoCompleto(...pendiente));
+          cuerpo.push(anchoCompleto(etiqueta, valor));
+          pendiente = undefined;
+        } else if (pendiente) {
+          cuerpo.push([...pendiente, ...par]);
+          pendiente = undefined;
+        } else {
+          pendiente = par;
+        }
       }
+      if (pendiente) cuerpo.push(anchoCompleto(...pendiente));
+
+      const cabecera = bloque.estado
+        ? [{ content: bloque.titulo, colSpan: 3 }, { content: bloque.estado.toUpperCase(), styles: { halign: 'right', textColor: [252, 188, 115] } }]
+        : [{ content: bloque.titulo, colSpan: 4 }];
       autoTable(pdf, {
         startY: y,
         margin: MARGENES_TABLA_PDF,
-        head: [[{ content: bloque.titulo, colSpan: 2 }]],
-        body: bloque.pares,
+        head: [cabecera],
+        body: cuerpo,
         showHead: 'everyPage',
+        pageBreak: 'avoid',
         rowPageBreak: 'avoid',
         theme: 'grid',
         styles: {
           fontSize: 8.5,
           overflow: 'linebreak',
-          cellPadding: 4.5,
+          cellPadding: 5,
           textColor: TINTA,
           lineColor: BORDE,
           lineWidth: 0.4,
         },
-        headStyles: {
-          fillColor: bloque.esTotal ? TINTA : NARANJA,
-          textColor: [255, 255, 255],
-          fontStyle: 'bold',
-        },
+        headStyles: { fillColor: TINTA, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 10 },
         alternateRowStyles: { fillColor: FONDO_ALT },
-        columnStyles: { 0: { cellWidth: 145, fontStyle: 'bold', textColor: TINTA } },
+        columnStyles: {
+          0: { cellWidth: util * 0.20, fontStyle: 'bold' },
+          1: { cellWidth: util * 0.30 },
+          2: { cellWidth: util * 0.20, fontStyle: 'bold' },
+          3: { cellWidth: util * 0.30 },
+        },
       });
       y = pdf.lastAutoTable.finalY + 9;
     }

@@ -93,14 +93,15 @@ export function calcularRotacion(plan, personal, permisos) {
 export function tramosCalendario(filas) {
   const finalesPorColor = [];
   const libres = [];
-  const resultado = filas.map(({ estados, ...fila }) => {
+  const resultado = filas.map(({ estados, permisosPorDia, ...fila }) => {
     const tramos = [];
     estados.forEach((estado, inicio) => {
       const anterior = tramos.at(-1);
-      if (estado === 'libre' && anterior?.estado === 'libre') {
+      const permiso = permisosPorDia?.[inicio];
+      if (anterior?.estado === estado && (permiso ? anterior.permiso?.id === permiso.id : estado === 'libre')) {
         anterior.dias++;
       } else {
-        const tramo = { estado, inicio, dias: 1 };
+        const tramo = { estado, inicio, dias: 1, ...(permiso ? { permiso } : {}) };
         tramos.push(tramo);
         if (estado === 'libre') libres.push(tramo);
       }
