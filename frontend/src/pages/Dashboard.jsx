@@ -1,8 +1,7 @@
 import { asignacionEnFecha, permisoEnFecha } from '../lib/rotacion.js';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import AccionesRapidas from '../components/AccionesRapidas.jsx';
-import ReporteModulo from '../components/ReporteModulo.jsx';
-import { reporteOperacion } from '../reportes/fuentesReportes.js';
+import { catalogoEquipos } from '../lib/equipos.js';
 import DisponibilidadEscoltas from '../components/DisponibilidadEscoltas.jsx';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import { Link, useNavigate, useOutletContext } from 'react-router-dom';
@@ -11,8 +10,8 @@ import {
   Bed,
   Bell,
   Calendar,
-  CalendarCheck2,
   CalendarRange,
+  ChevronDown,
   Clock,
   DollarSign,
   MapPin,
@@ -21,10 +20,12 @@ import {
   UsersRound,
   WalletCards,
 } from 'lucide-react';
-import { Button, useToast } from '../components/ui.jsx';
-import { api } from '../lib/api.js';
+import { Button, Modal, useToast } from '../components/ui.jsx';
+import { api, apiFetch } from '../lib/api.js';
 import {
+  categoriaEquipo,
   hoyISO,
+  nombreCompleto,
   listar,
   TABLAS,
 } from '../lib/data.js';
@@ -35,13 +36,23 @@ export default function Dashboard() {
   const toast = useToast();
   const navigate = useNavigate();
   const accesos = useOutletContext();
-  const verPermisos = accesos?.seccionesDescansos?.includes('permisos') ?? false;
-  const verTurnos = accesos?.seccionesDescansos?.includes('distribucion') ?? false;
-  const cargarReporte = useMemo(() => reporteOperacion(verPermisos, verTurnos), [verPermisos, verTurnos]);
-
   const [cargando, setCargando] = useState(true);
   const [resumen, setResumen] = useState(null);
   const [gruposDisponibilidad, setGruposDisponibilidad] = useState({ turno: [], descanso: [], disponibles: [] });
+
+  const [mostrarGrupos, setMostrarGrupos] = useState(false);
+  const [personalActivo, setPersonalActivo] = useState([]);
+  const [categorias, setCategorias] = useState([]);
+  const equipos = useMemo(() => {
+    const porGrupo = new Map(catalogoEquipos(categorias).filter(({ id }) => id !== 'todos')
+      .map(({ id, label }) => [id, { id, label, integrantes: [] }]));
+    for (const persona of personalActivo) {
+      const id = categoriaEquipo(persona);
+      if (!porGrupo.has(id)) porGrupo.set(id, { id, label: id.toUpperCase(), integrantes: [] });
+      porGrupo.get(id).integrantes.push(persona);
+    }
+    return [...porGrupo.values()];
+  }, [categorias, personalActivo]);
 
   // Estado de disponibilidad personal (para rol escolta / vigilante)
   const [disponibilidadPersonal, setDisponibilidadPersonal] = useState(true);
@@ -61,16 +72,19 @@ export default function Dashboard() {
           { column: 'estado', value: 'aprobado' },
           { column: 'fecha_inicio', op: 'lte', value: fechaHoy },
         ], ordenarPor: 'fecha_inicio', ascendente: false }),
+        apiFetch('/escoltas/categorias'),
       ]);
 
+      if (resultados[4].status === 'fulfilled' && Array.isArray(resultados[4].value)) setCategorias(resultados[4].value);
       if (resultados[0].status === 'fulfilled') setResumen(resultados[0].value);
       const [personal, asignaciones, permisos] = resultados.slice(1);
+      const personasActivas = personal.status === 'fulfilled' ? personal.value.filter((persona) => !persona.notas?.includes('[PAPELERA:true]')) : null;
+      if (personasActivas) setPersonalActivo(personasActivas);
       if (personal.status === 'fulfilled' && asignaciones.status === 'fulfilled' && permisos.status === 'fulfilled') {
         const descanso = new Set(permisos.value.filter((p) => permisoEnFecha(p, p.escolta_id, fechaHoy)).map((p) => p.escolta_id));
         const turno = new Set(asignaciones.value.filter((a) => asignacionEnFecha(a, a.escolta_id, fechaHoy)).map((a) => a.escolta_id));
         const grupos = { turno: [], descanso: [], disponibles: [] };
-        for (const persona of personal.value) {
-          if (persona.notas?.includes('[PAPELERA:true]')) continue;
+        for (const persona of personasActivas) {
           const estado = descanso.has(persona.id) ? 'descanso' : turno.has(persona.id) ? 'turno' : 'disponibles';
           grupos[estado].push(persona);
         }
@@ -88,14 +102,13 @@ export default function Dashboard() {
   }, [cargar]);
 
   useRealtimeRecarga(cargar, {
-    tablas: ['escoltas', 'asignaciones', 'permisos', 'nomina_detalles', 'periodos_nomina'],
+    tablas: ['escoltas', 'asignaciones', 'permisos', 'nomina_detalles', 'periodos_nomina', 'ajustes_sistema'],
   });
 
   // Métricas calculadas operativas (estrictamente basadas en datos reales)
   const enTurnoHoy = gruposDisponibilidad.turno.length;
   const enDescansoHoy = gruposDisponibilidad.descanso.length;
   const totalPersonal = enTurnoHoy + enDescansoHoy + gruposDisponibilidad.disponibles.length;
-  const porcentajeTurno = totalPersonal > 0 ? Math.round((enTurnoHoy / totalPersonal) * 100) : 0;
   const porcentajeDescanso = totalPersonal > 0 ? Math.round((enDescansoHoy / totalPersonal) * 100) : 0;
 
   // VISTA MÓVIL DEDICADA PARA ESCOLTAS / VIGILANTES (Según maqueta 2 del usuario)
@@ -293,7 +306,6 @@ export default function Dashboard() {
         </div>
 
         <div className="flex items-center gap-2.5">
-          {(verPermisos || verTurnos) && <ReporteModulo archivo="dashboard-operativo" cargarAmbitos={cargarReporte} />}
           <Button
             variant="outline"
             size="sm"
@@ -332,23 +344,18 @@ export default function Dashboard() {
           <p className="mt-1 text-xs text-slate-400">Escoltas y vigilantes registrados</p>
         </Link>
 
-        {/* KPI 2: En Turno (Hoy) */}
-        <Link
-          to="/permisos?vista=distribucion"
-          className="group block rounded-2xl border border-[#333944] bg-[#23272e] p-5 shadow-panel transition hover:border-amber-400 hover:bg-[#282d35] hover:scale-[1.02] cursor-pointer"
-        >
+        <button type="button" onClick={() => setMostrarGrupos(true)}
+          aria-haspopup="dialog"
+          className="group block rounded-2xl border border-[#333944] bg-[#23272e] p-5 text-left shadow-panel transition hover:border-amber-400 hover:bg-[#282d35] focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400 group-hover:text-slate-200 transition">En Turno (Hoy)</span>
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/30 group-hover:bg-amber-500/25 transition">
-              <CalendarCheck2 className="h-5 w-5" />
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-400 group-hover:text-slate-200">Grupos</span>
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-amber-500/30 bg-amber-500/15 text-amber-400">
+              <UsersRound className="h-5 w-5" aria-hidden="true" />
             </span>
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-3xl font-black text-slate-100">{enTurnoHoy}</span>
-            <span className="text-xs font-bold text-amber-400">{porcentajeTurno}% de cobertura</span>
-          </div>
-          <p className="mt-1 text-xs text-slate-400">Personal asignado en guardia activa</p>
-        </Link>
+          <p className="mt-2 text-3xl font-black text-slate-100">{equipos.length}</p>
+          <p className="mt-1 flex items-center gap-1 text-xs text-slate-400">Ver grupos e integrantes <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" /></p>
+        </button>
 
         {/* KPI 3: En Descanso */}
         <Link
@@ -393,6 +400,31 @@ export default function Dashboard() {
         </Link>
       </div>
 
+      <Modal open={mostrarGrupos} onClose={() => setMostrarGrupos(false)} title="Grupos de Personal" size="lg">
+        <div className="space-y-2">
+          {equipos.map(({ id, label, integrantes }) => (
+            <details key={id} className="rounded-xl border border-slate-700 bg-slate-900/40">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3">
+                <span className="font-semibold">{label}</span>
+                <span className="flex items-center gap-2 text-xs text-slate-400">
+                  {integrantes.length} {integrantes.length === 1 ? 'integrante activo' : 'integrantes activos'}
+                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                </span>
+              </summary>
+              {integrantes.length > 0 ? (
+                <ul className="space-y-2 border-t border-slate-700 px-4 py-3 text-sm">
+                  {integrantes.map((persona) => (
+                    <li key={persona.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                      <span>{nombreCompleto(persona)}</span>
+                      {persona.codigo && <span className="font-mono text-xs text-slate-400">{persona.codigo}</span>}
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="border-t border-slate-700 px-4 py-3 text-sm text-slate-400">Sin integrantes activos.</p>}
+            </details>
+          ))}
+        </div>
+      </Modal>
       <DisponibilidadEscoltas grupos={gruposDisponibilidad}
         cargando={cargando} />
     </div>

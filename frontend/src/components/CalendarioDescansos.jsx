@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { Button, Card, Field, Input } from './ui.jsx';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
-import { nombreCompleto, TABLAS } from '../lib/data.js';
+import { categoriaEquipo, nombreCompleto, TABLAS } from '../lib/data.js';
 import { descansoProgramado, tramosCalendario } from '../lib/rotacion.js';
 import { supabase } from '../lib/supabase.js';
 
@@ -25,7 +25,7 @@ function cubre(registro, fecha, indefinido = false) {
     && (registro.fecha_fin || (indefinido ? '9999-12-31' : registro.fecha_inicio)) >= fecha;
 }
 
-export default function CalendarioDescansos({ escoltas, permisos, tiposPermiso, rotacion, alElegir, alMover, soloConsultar = false }) {
+export default function CalendarioDescansos({ escoltas, permisos, tiposPermiso, grupoId, grupos, rotacion, alElegir, alMover, soloConsultar = false }) {
   const idBusqueda = React.useId();
   const hoy = HOY.format(new Date());
   const [mes, setMes] = useState(() => new Date(hoy.slice(0, 7) + '-01T00:00:00Z'));
@@ -91,11 +91,19 @@ export default function CalendarioDescansos({ escoltas, permisos, tiposPermiso, 
       if (libre === false || asignaciones.some((a) => cubre(a, fecha, a.estado !== 'finalizada'))) return 'activo';
       return listado?.filas ? 'pendiente' : 'desconocido';
     });
-    return { id: escolta.id, nombre: nombreCompleto(escolta), estados, permisosPorDia, activo: escolta.estado === 'activo' };
+    return { id: escolta.id, equipo: categoriaEquipo(escolta), nombre: nombreCompleto(escolta), estados, permisosPorDia, activo: escolta.estado === 'activo' };
   });
-  const filasVisibles = tramosCalendario(filas.filter(({ nombre, estados }) =>
+  const filasVisibles = tramosCalendario(filas.filter(({ nombre, estados, equipo }) =>
     nombre.toLocaleUpperCase('es').includes(busqueda.trim().toLocaleUpperCase('es'))
-    && (!filtroEstado || estados.includes(filtroEstado))));
+    && (!filtroEstado || estados.includes(filtroEstado))
+    && (grupoId === 'todos' || equipo === grupoId)));
+  const filasPorEquipo = new Map();
+  for (const fila of filasVisibles) {
+    if (!filasPorEquipo.has(fila.equipo)) filasPorEquipo.set(fila.equipo, []);
+    filasPorEquipo.get(fila.equipo).push(fila);
+  }
+  const equiposVisibles = [...new Set([...grupos.map(({ id }) => id), ...filasPorEquipo.keys()])]
+    .filter((id) => filasPorEquipo.has(id));
   const cambiarMes = (paso) => setMes(new Date(Date.UTC(anio, mesIndice + paso, 1)));
 
   return (
@@ -145,8 +153,15 @@ export default function CalendarioDescansos({ escoltas, permisos, tiposPermiso, 
                   ))}
                 </tr>
               </thead>
-              <tbody>
-                {filasVisibles.map(({ id, nombre, activo, tramos }) => (
+              {equiposVisibles.map((equipo) => (
+              <tbody key={equipo}>
+                <tr className="bg-slate-900/75">
+                  <th scope="rowgroup" className="sticky left-0 border-b border-slate-700 bg-[#1e293b] px-3 py-2 text-left font-semibold text-slate-100">
+                    {grupos.find(({ id }) => id === equipo)?.label || equipo.toUpperCase()} · {filasPorEquipo.get(equipo).length}
+                  </th>
+                  <td colSpan={fechas.length} className="border-b border-slate-700" />
+                </tr>
+                {filasPorEquipo.get(equipo).map(({ id, nombre, activo, tramos }) => (
                   <tr key={id} className="h-11">
                     <th scope="row" title={nombre} className="sticky left-0 z-[1] truncate border-b border-r border-[#333944] bg-[#23272e] px-3 text-left text-[#e7ecf3]">
                       <span aria-hidden="true" className={`mr-2 inline-block h-2 w-2 rounded-full ${activo ? 'bg-emerald-400' : 'bg-slate-500'}`} />{nombre}
@@ -198,6 +213,7 @@ export default function CalendarioDescansos({ escoltas, permisos, tiposPermiso, 
                   </tr>
                 ))}
               </tbody>
+              ))}
             </table>
           </div>
         ) : <p className="text-sm text-slate-400">{escoltas.length ? 'No hay escoltas que coincidan con los filtros.' : 'No hay escoltas disponibles para el calendario.'}</p>}

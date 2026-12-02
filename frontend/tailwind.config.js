@@ -5,7 +5,7 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Paleta oficial Golden Touch · carbón neutro descansado a la vista
+        // Paleta institucional · carbón neutro descansado a la vista
         gt: {
           bg0: '#1c1f24',
           bg1: '#20242a',

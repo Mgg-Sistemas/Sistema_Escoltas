@@ -9,8 +9,7 @@ const DATA_FILE = path.join(DATA_DIR, 'modulos_store.json');
 
 const SEED_DATA = {
   rrhh_empresas: [
-    { id: '1', codigo: 'GT', nombre: 'Golden Touch 1127 CA', rif: 'J-501234567' },
-    { id: '2', codigo: 'MGG', nombre: 'Mineral Group Guayana', rif: 'J-509876543' },
+    { id: '1', codigo: 'ESC', nombre: 'Sistema de Escoltas', rif: null },
   ],
   rrhh_tabulador: [
     { id: '1', cargo: 'Escolta VIP / Protección Cercana', nivel: 'I', sueldo_base: 350, moneda: 'USD', vigencia_desde: '2026-01-01' },

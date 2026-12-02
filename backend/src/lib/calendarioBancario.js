@@ -1,5 +1,5 @@
 /**
- * Calendario Bancario Oficial de Venezuela (SUDEBAN / BCV) — portado de Golden Touch.
+ * Calendario Bancario Oficial de Venezuela (SUDEBAN / BCV).
  */
 
 export const FERIADOS_BANCARIOS_VE = {

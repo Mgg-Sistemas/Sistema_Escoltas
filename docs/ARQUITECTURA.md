@@ -46,7 +46,7 @@ La service_role key **nunca** se envía al navegador.
 | `pagos` | Pagos registrados y comprobantes. |
 | `auditoria` | Bitácora de operaciones sensibles. |
 | `roles`, `permisos_sistema`, `rol_permisos` | Catálogos y matriz granular usados por el backend. |
-| `roles_permisos` | Matriz de módulos estilo GT: lectura / escritura / full. |
+| `roles_permisos` | Matriz de módulos: lectura / escritura / full. |
 | `ajustes_sistema` | Configuración general, colores y claves temporales (secretas). |
 | `intentos_login` | Control de intentos fallidos y bloqueo temporal. |
 
@@ -78,9 +78,6 @@ La service_role key **nunca** se envía al navegador.
 - **Olvidé mi contraseña** pide el usuario (no el correo), lo resuelve internamente y envía el enlace
   de Supabase Auth a `/restablecer-clave?origen=recuperacion`. La respuesta es neutra para no revelar
   si la cuenta existe. El admin también puede enviar el restablecimiento y desbloquear cuentas desde **Usuarios**.
-- La base funcional de usuarios, roles/permisos y ajustes se tomó de `Mgg-Sistemas/Golden-Touch-1127-CA`
-  (“Sistema GT”), adaptada a los roles y módulos de escoltas; `Mgg-Sistemas/MGG` sirvió de complemento
-  para el esquema SQL de la matriz de permisos.
 
 ## Frontend responsive y didáctico
 

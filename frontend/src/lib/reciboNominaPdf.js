@@ -1,7 +1,7 @@
 /* ============================================================
-   SISTEMA ESCOLTAS · Recibo de Pago de Nómina (Formato MGG)
+   SISTEMA ESCOLTAS · Recibo de Pago de Nómina
 
-   Adaptado fielmente del formato oficial de MGG (nominaReciboPdf.ts):
+   Formato del recibo:
    - Membrete institucional: logo (56 pt), razón social, subtítulo/RIF,
      código correlativo y fecha («Pagado el dd/mm/aaaa» o «Emitido el dd/mm/aaaa»)
      a la derecha, con línea divisoria naranja (#ff8a00, 1.5 pt).
@@ -68,7 +68,7 @@ function codigoRecibo(recibo, idx) {
 }
 
 function normalizarLineas(recibo) {
-  // Si vienen valores numéricos explícitos, armamos el desglose oficial estilo MGG
+  // Si vienen valores numéricos explícitos, armamos el desglose oficial
   if (recibo.sueldoBase !== undefined || recibo.bonos !== undefined || recibo.horasExtras !== undefined || recibo.descuentos !== undefined) {
     const sueldoBase = Number(recibo.sueldoBase) || 0;
     const bonos = Number(recibo.bonos) || 0;
@@ -150,7 +150,7 @@ export async function generarRecibosNomina(recibos) {
     if (idx > 0) doc.addPage();
     let y = MARGIN;
 
-    // 1. MEMBRETE ESTILO MGG (Logo 56pt + Razón social + Código y Fecha a la derecha)
+    // 1. MEMBRETE (Logo 56pt + Razón social + Código y Fecha a la derecha)
     const LOGO = 56;
     if (logo) {
       try {
@@ -159,6 +159,13 @@ export async function generarRecibosNomina(recibos) {
     }
     const tx = logo ? MARGIN + LOGO + 14 : MARGIN;
 
+    const estado = recibo.estado || (recibo.pagado ? 'Pagado' : 'Pendiente');
+    const coloresEstado = {
+      pagado: { fondo: [220, 252, 231], texto: [22, 101, 52] },
+      aprobado: { fondo: [224, 242, 254], texto: [7, 89, 133] },
+      pendiente: { fondo: [254, 243, 199], texto: [146, 64, 14] },
+    };
+    const colores = coloresEstado[estado.trim().toLowerCase()] || { fondo: [241, 245, 249], texto: [51, 65, 85] };
     const codTxt = pdfSafe(codigoRecibo(recibo, idx));
     doc.setTextColor(15, 23, 42);
     doc.setFont('helvetica', 'bold');
@@ -192,9 +199,19 @@ export async function generarRecibosNomina(recibos) {
     doc.setTextColor(71, 85, 105);
     doc.text(pdfSafe(recibo.subtituloEmpresa || (recibo.pagado ? 'Comprobante de pago de personal' : 'Detalle de remuneración del personal')), tx, y + 32, { maxWidth: maxEmpW });
 
+    const textoBadge = pdfSafe(estado.toUpperCase());
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    const anchoBadge = doc.getTextWidth(textoBadge) + 18;
+    const xBadge = PAGE_W - MARGIN - anchoBadge;
+    doc.setFillColor(...colores.fondo);
+    doc.roundedRect(xBadge, y + 38, anchoBadge, 15, 7.5, 7.5, 'F');
+    doc.setTextColor(...colores.texto);
+    doc.text(textoBadge, xBadge + anchoBadge / 2, y + 48, { align: 'center' });
+
     y += Math.max(LOGO, 40) + 6;
 
-    // Línea naranja corporativa MGG (1.5 pt)
+    // Línea naranja corporativa (1.5 pt)
     doc.setDrawColor(...NARANJA);
     doc.setLineWidth(1.5);
     doc.line(MARGIN, y, PAGE_W - MARGIN, y);
@@ -202,7 +219,6 @@ export async function generarRecibosNomina(recibos) {
 
     // 2. TÍTULO FORMAL EN MAYÚSCULAS
     const titulo = recibo.pagado ? 'RECIBO DE PAGO DE NÓMINA' : 'DETALLE DE NÓMINA';
-    const estado = recibo.estado || (recibo.pagado ? 'Pagado' : 'Pendiente');
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(15, 23, 42);
     let fontSizeTitulo = 12;
@@ -214,7 +230,7 @@ export async function generarRecibosNomina(recibos) {
     doc.text(titulo, MARGIN, y);
     y += 14;
 
-    // 3. REJILLA DE DATOS DEL TRABAJADOR (theme: 'grid', exacto MGG)
+    // 3. REJILLA DE DATOS DEL TRABAJADOR
     const { lineas, totalDevengado, totalDeduccion, neto, sueldoBase, dias } = normalizarLineas(recibo);
     const salarioDiario = dias > 0 ? Math.round((sueldoBase / dias) * 100) / 100 : 0;
     const periodoTexto = textoPeriodoRecibo(recibo);
@@ -284,7 +300,7 @@ export async function generarRecibosNomina(recibos) {
     });
     y = finalY(y) + 8;
 
-    // 5. TEXTO DE CONFORMIDAD JUSTIFICADO (Estilo MGG)
+    // 5. TEXTO DE CONFORMIDAD JUSTIFICADO
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.5);
     doc.setTextColor(30, 41, 59);
@@ -303,7 +319,7 @@ export async function generarRecibosNomina(recibos) {
     y += 10 + lineasConf.length * 10;
 
     if (recibo.pagado) {
-      // 6. FIRMA ÚNICA CENTRADA AL PIE DE LA HOJA (Regla MGG: nunca partida entre hojas)
+      // 6. FIRMA ÚNICA CENTRADA AL PIE DE LA HOJA (sin dividir entre páginas)
       const fy = limiteInferiorPdf(PAGE_H) - 42;
       if (y + 18 > fy) doc.addPage();
       const colW = (ANCHO_UTIL - 40) / 2;

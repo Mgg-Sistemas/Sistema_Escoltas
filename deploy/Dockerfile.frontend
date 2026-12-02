@@ -14,8 +14,6 @@ COPY frontend/package*.json ./
 RUN npm install --no-audit --no-fund
 
 COPY frontend/ ./
-# `public/` vive en la raíz del repo; vite.config.js lo usa como publicDir.
-COPY public/ /public/
 
 # VITE_* se inyecta en el bundle durante el build
 ARG VITE_SUPABASE_URL

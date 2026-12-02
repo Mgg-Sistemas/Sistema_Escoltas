@@ -1,5 +1,5 @@
 /* ============================================================
-   Sistema de Escoltas · Web Push (Estilo Golden Touch)
+   Sistema de Escoltas · Web Push
    Registra public/sw.js, gestiona permisos, preferencias por módulo,
    vibración en dispositivos móviles y notificación nativa.
    ============================================================ */
@@ -49,6 +49,7 @@ export function registrarServiceWorkerPush() {
   if (!soportaPush()) return Promise.resolve(null);
   if (!registro) {
     registro = navigator.serviceWorker.register(SW_URL).catch((e) => {
+      registro = null;
       console.warn('No se pudo registrar el service worker de push:', e);
       return null;
     });

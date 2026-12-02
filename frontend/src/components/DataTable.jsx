@@ -11,7 +11,7 @@ function valorCelda(columna, fila) {
 
 /**
  * Tabla adaptativa para escritorio y lista de tarjetas táctiles en móvil.
- * Soporta columns/data y columnas/filas (compatibilidad GT).
+ * Soporta columns/data y columnas/filas.
  */
 export default function DataTable({
   columns = [],

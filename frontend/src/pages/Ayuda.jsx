@@ -23,7 +23,7 @@ const FLUJOS_VISUALES = [
     titulo: 'Flujo de Nómina y Pagos',
     icono: WalletCards,
     color: 'text-emerald-300 border-emerald-500/30 bg-emerald-500/10',
-    pasos: ['Período Abierto', 'Bonos y Extras ($)', 'Pago Único o Múltiple ($ / Bs)', 'Recibos MGG en Lote'],
+    pasos: ['Período Abierto', 'Bonos y Extras ($)', 'Pago Único o Múltiple ($ / Bs)', 'Recibos en lote'],
   },
   {
     titulo: 'Flujo de Descansos y Permisos',
@@ -77,7 +77,7 @@ const GUIA = [
     pasos: [
       'Edita cada detalle mediante el flujo guiado (horas extras, bonos, deducciones) revisando siempre la moneda activa.',
       'Puedes registrar un pago consolidado o pagos múltiples/fraccionados en $ USD o Bs. (con conversión de apoyo).',
-      'Usa «Imprimir recibos en lote» para descargar todos los comprobantes formato MGG en un solo PDF.',
+      'Usa «Imprimir recibos en lote» para descargar todos los comprobantes de nómina en un solo PDF.',
     ],
   },
   {

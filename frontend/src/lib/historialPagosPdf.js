@@ -1,5 +1,5 @@
 /* ============================================================
-   SISTEMA ESCOLTAS · Historial de Pagos al Trabajador (PDF MGG/GT)
+   SISTEMA ESCOLTAS · Historial de Pagos al Trabajador (PDF)
    ============================================================ */
 import { MARGEN_PDF, MARGENES_TABLA_PDF, anchoUtilPdf, limiteInferiorPdf, obtenerLogoDataUrl, pdfSafe } from './pdfLogo.js';
 import { decodificarMetaPago, fmtBsPago, fmtUsdPago } from './pagoMeta.js';
@@ -90,7 +90,7 @@ export async function generarHistorialPagosPdf({ pagos = [], trabajador = null, 
 
   doc.setProperties({ title: titulo, author: 'SISTEMA ESCOLTAS' });
 
-  // Encabezado estilo MGG
+  // Encabezado
   let y = M;
   if (logo) {
     try { doc.addImage(logo, 'PNG', M, y - 2, 42, 42, 'logo-escoltas'); } catch { /* opcional */ }
@@ -111,7 +111,7 @@ export async function generarHistorialPagosPdf({ pagos = [], trabajador = null, 
   doc.setTextColor(51, 65, 85);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.2);
-  const subLineas = doc.splitTextToSize(pdfSafe('ESCOLTAS · SEGURIDAD Y VIGILANCIA · ALIANZA MGG / GOLDEN LION 1127'), anchoCentro);
+  const subLineas = doc.splitTextToSize(pdfSafe('ESCOLTAS · SEGURIDAD Y VIGILANCIA'), anchoCentro);
   doc.text(subLineas, W / 2, y + 24, { align: 'center' });
 
   const yLinea3 = y + 24 + subLineas.length * 10;

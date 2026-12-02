@@ -82,7 +82,7 @@ async function restablecerPersonalBase(actorId) {
   for (const p of PERSONAL_BASE_FABRICA) {
     const fotoRef = `${ADMIN_STORAGE_PREFIX}/personal-${p.cedula}-foto.jpg`;
     const fotoCiRef = `${ADMIN_STORAGE_PREFIX}/personal-${p.cedula}-ci.jpg`;
-    const notas = `[CAT:${p.cat}] [CARGO:${p.grado} · ${p.unidad}] [AREA:ALIANZA MGG / GOLDEN LION 1127] [TURNO:Diurno (08:00 - 20:00)] [FOTO_CI:${fotoCiRef}]`;
+    const notas = `[CAT:${p.cat}] [CARGO:${p.grado} · ${p.unidad}] [AREA:Operaciones] [TURNO:Diurno (08:00 - 20:00)] [FOTO_CI:${fotoCiRef}]`;
     const payload = {
       codigo: p.codigo,
       nombres: p.nombres,

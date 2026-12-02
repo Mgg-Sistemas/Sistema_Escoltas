@@ -386,7 +386,6 @@ export default function Rrhh({ soloPersonal = false }) {
                 options={[
                   { value: '', label: 'Todas las empresas' },
                   { value: 'ESC', label: 'ESC · Escoltas' },
-                  { value: 'GT', label: 'GT · Golden Touch' },
                   { value: 'MTO', label: 'MTO · Transporte' },
                 ]}
               />
@@ -509,7 +508,7 @@ export default function Rrhh({ soloPersonal = false }) {
             />
             <Input
               label="Nº Ficha (Código)" maxLength={50}
-              placeholder="001 o GT-01"
+              placeholder="001 o ESC-01"
               value={formPersonal.ficha_nro}
               onChange={(e) => setFormPersonal({ ...formPersonal, ficha_nro: e.target.value })}
             />
@@ -522,7 +521,6 @@ export default function Rrhh({ soloPersonal = false }) {
               onChange={(e) => setFormPersonal({ ...formPersonal, empresa: e.target.value })}
               options={[
                 { value: 'ESC', label: 'ESC · Escoltas' },
-                { value: 'GT', label: 'GT · Golden Touch' },
                 { value: 'MTO', label: 'MTO · Transporte' },
               ]}
             />

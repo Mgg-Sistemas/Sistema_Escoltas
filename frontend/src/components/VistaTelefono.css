@@ -1,5 +1,5 @@
 /* ============================================================
-   Golden Touch · Vistas de Teléfono (Sistema de Escoltas)
+   Sistema de Escoltas · Vistas de teléfono
    Botones y campos GRANDES para uso con una mano en teléfono.
    ============================================================ */
 .telefono-inicio {
@@ -171,7 +171,7 @@
   overscroll-behavior: contain;
 }
 
-/* Ergonomía táctil GT en pantallas de teléfono (< 768px) */
+/* Ergonomía táctil en pantallas de teléfono (< 768px) */
 @media (max-width: 767px) {
   input:not([type="checkbox"]):not([type="radio"]),
   select,

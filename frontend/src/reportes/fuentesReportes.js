@@ -2,6 +2,7 @@ import { supabase } from '../lib/supabase.js';
 import { decodificarMetaPago } from '../lib/pagoMeta.js';
 import { apiFetch } from '../lib/api.js';
 import { categoriaEquipo, nombreCompleto, TABLAS, totalNomina } from '../lib/data.js';
+import { catalogoEquipos } from '../lib/equipos.js';
 import { estadoLabel, ROLES_LABELS } from '../lib/constants.js';
 import { definirAmbito } from './catalogoReportes.ts';
 import { hoyReporte } from './reporteModuloMoldeable.ts';
@@ -97,13 +98,14 @@ export function diasPermiso(permiso) {
   return Number.isFinite(inicio) && fin >= inicio ? (fin - inicio) / 86_400_000 + 1 : null;
 }
 
-export function ambitoPermisos(filas, titulo = 'Solicitudes de permiso') {
+export function ambitoPermisos(filas, titulo = 'Solicitudes de permiso', grupos = catalogoEquipos([])) {
   const hoy = hoyReporte();
+  const grupoDe = etiquetaGrupoOperativo(grupos);
   return definirAmbito('descansos-y-permisos', titulo, [
-    'Personal', 'Código', 'Tipo', 'Estado', 'Vigencia', 'Inicio', 'Fin', 'Días calendario',
+    'Personal', 'Código', 'Grupo', 'Tipo', 'Estado', 'Vigencia', 'Inicio', 'Fin', 'Días calendario',
     'Registrado', 'Solicitante', 'Revisado', 'Revisor', 'Última actualización', 'Motivo', 'Notas de revisión', 'Referencia',
   ], filas.map((r) => [
-    nombre(r.escoltas), r.escoltas?.codigo, r.tipos_permiso?.nombre || r.tipos_permiso?.descripcion,
+    nombre(r.escoltas), r.escoltas?.codigo, grupoDe(r.escoltas), r.tipos_permiso?.nombre || r.tipos_permiso?.descripcion,
     etiqueta(r), r.estado === 'aprobado' ? hoy < r.fecha_inicio ? 'Programado'
       : hoy > (r.fecha_fin || r.fecha_inicio) ? 'Finalizado' : 'Vigente' : null,
     r.fecha_inicio, r.fecha_fin || r.fecha_inicio, diasPermiso(r),
@@ -112,22 +114,36 @@ export function ambitoPermisos(filas, titulo = 'Solicitudes de permiso') {
   ]));
 }
 
-export function reporteOperacion(verPermisos, verTurnos) {
+function etiquetaGrupoOperativo(grupos) {
+  const etiquetas = new Map(grupos.map(({ id, label }) => [id, label]));
+  return (persona) => {
+    if (!persona) return null;
+    const id = categoriaEquipo(persona);
+    return etiquetas.get(id) || id.toUpperCase();
+  };
+}
+
+export function reporteOperacion(verPermisos, verTurnos, { grupoId = 'todos', grupos = catalogoEquipos([]) } = {}) {
+  const grupoDe = etiquetaGrupoOperativo(grupos);
+  const filtrarGrupo = (filas) => grupoId === 'todos' ? filas
+    : filas.filter(({ escoltas }) => escoltas && categoriaEquipo(escoltas) === grupoId);
+  const grupo = grupos.find(({ id }) => id === grupoId)?.label;
+  const titulo = (base) => grupoId === 'todos' ? base : `${base} · ${grupo || grupoId}`;
   return async (senal) => {
     const resultado = [];
     if (verPermisos) {
       const filas = await leer(TABLAS.permisos,
-        `id,fecha_inicio,fecha_fin,estado,motivo,notas_revision,created_at,updated_at,aprobado_at,escoltas(nombres,apellidos,codigo),tipos_permiso(nombre),${PERMISO_RELACIONES}`, senal);
-      resultado.push(ambitoPermisos(filas));
+        `id,fecha_inicio,fecha_fin,estado,motivo,notas_revision,created_at,updated_at,aprobado_at,escoltas(nombres,apellidos,codigo,notas),tipos_permiso(nombre),${PERMISO_RELACIONES}`, senal);
+      resultado.push(ambitoPermisos(filtrarGrupo(filas), titulo('Solicitudes de permiso'), grupos));
     }
     if (verTurnos) {
-      const filas = await leer(TABLAS.asignaciones, 'id,fecha_inicio,fecha_fin,estado,escoltas(nombres,apellidos),clientes(nombre),turnos(nombre)', senal);
-      resultado.push(definirAmbito('turnos-distribucion', 'Asignaciones y turnos',
-        ['Personal', 'Destino', 'Turno', 'Inicio', 'Fin', 'Estado'],
-        filas.map((r) => [nombre(r.escoltas), r.clientes?.nombre, r.turnos?.nombre, r.fecha_inicio, r.fecha_fin, etiqueta(r)])));
-      const asistencia = await leer(TABLAS.asistencias, 'id,fecha,estado,horas,check_in,check_out,escoltas(nombres,apellidos)', senal);
-      resultado.push(definirAmbito('asistencias', 'Asistencias', ['Personal', 'Fecha', 'Estado', 'Horas', 'Entrada', 'Salida'],
-        asistencia.map((r) => [nombre(r.escoltas), r.fecha, etiqueta(r), cantidad(r.horas), r.check_in, r.check_out])));
+      const filas = await leer(TABLAS.asignaciones, 'id,fecha_inicio,fecha_fin,estado,escoltas(nombres,apellidos,codigo,notas),clientes(nombre),turnos(nombre)', senal);
+      resultado.push(definirAmbito('turnos-distribucion', titulo('Asignaciones y turnos'),
+        ['Personal', 'Grupo', 'Destino', 'Turno', 'Inicio', 'Fin', 'Estado'],
+        filtrarGrupo(filas).map((r) => [nombre(r.escoltas), grupoDe(r.escoltas), r.clientes?.nombre, r.turnos?.nombre, r.fecha_inicio, r.fecha_fin, etiqueta(r)])));
+      const asistencia = await leer(TABLAS.asistencias, 'id,fecha,estado,horas,check_in,check_out,escoltas(nombres,apellidos,codigo,notas)', senal);
+      resultado.push(definirAmbito('asistencias', titulo('Asistencias'), ['Personal', 'Grupo', 'Fecha', 'Estado', 'Horas', 'Entrada', 'Salida'],
+        filtrarGrupo(asistencia).map((r) => [nombre(r.escoltas), grupoDe(r.escoltas), r.fecha, etiqueta(r), cantidad(r.horas), r.check_in, r.check_out])));
     }
     return resultado;
   };
@@ -231,12 +247,6 @@ export async function reporteTasas(senal) {
       r.motivoBancario,
     ]),
     'El servicio aplica una política de retención al historial de tasas (máx. 1.500 registros).')];
-}
-
-export async function reporteAjustes(senal) {
-  const datos = await leerAPI('/ajustes', senal);
-  return [definirAmbito('configuracion', 'Configuración del sistema', ['Ajuste', 'Categoría', 'Editable', 'Tipo', 'Actualizado'],
-    datos.map((r) => [r.clave, r.categoria, r.editable ? 'Sí' : 'No', r.tipo, r.updated_at]))];
 }
 
 const nombrePersonaChofer = (p) => p ? [p.nombre, p.apellido].filter(Boolean).join(' ') || null : null;

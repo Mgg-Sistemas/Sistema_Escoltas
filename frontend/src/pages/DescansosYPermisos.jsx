@@ -9,6 +9,9 @@ import ReporteModulo from '../components/ReporteModulo.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { listar } from '../lib/data.js';
 import { CLAVE_ROTACION, leerRotacion } from '../lib/rotacion.js';
+import { apiFetch } from '../lib/api.js';
+import { catalogoEquipos } from '../lib/equipos.js';
+import { Select } from '../components/ui.jsx';
 import Permisos from './Permisos.jsx';
 
 export function RedirigirOperacion({ vista }) {
@@ -26,10 +29,21 @@ export default function DescansosYPermisos() {
   const [revisionRotacion, setRevisionRotacion] = useState(0);
   const [rotacion, setRotacion] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [solicitudesPendientes, setSolicitudesPendientes] = useState(0);
+  const [grupoId, setGrupoId] = useState('todos');
+  const [categorias, setCategorias] = useState([]);
   const verPermisos = seccionesDescansos.includes('permisos');
   const verTurnos = seccionesDescansos.includes('distribucion');
 
-  const cargarReporte = useMemo(() => reporteOperacion(verPermisos, verTurnos), [verPermisos, verTurnos]);
+  const grupos = useMemo(() => catalogoEquipos(categorias), [categorias]);
+  const cargarReporte = useMemo(() => reporteOperacion(verPermisos, verTurnos, { grupoId, grupos }), [verPermisos, verTurnos, grupoId, grupos]);
+  useEffect(() => {
+    let vigente = true;
+    apiFetch('/escoltas/categorias').then((lista) => {
+      if (vigente && Array.isArray(lista)) setCategorias(lista);
+    }).catch(() => {});
+    return () => { vigente = false; };
+  }, [refreshKey]);
   useEffect(() => {
     if (role !== 'admin' || (!verPermisos && !verTurnos)) return;
     let vigente = true;
@@ -56,7 +70,7 @@ export default function DescansosYPermisos() {
           <ReporteModulo
             archivo="descansos-y-permisos"
             cargarAmbitos={cargarReporte}
-            extraSeccion={<PanelCalendarioImagen rotacion={planActivo} />}
+            extraSeccion={<PanelCalendarioImagen rotacion={planActivo} grupoId={grupoId} onGrupo={setGrupoId} />}
           />
           <BotonRestablecerModulo
           modulo="descansos"
@@ -80,14 +94,18 @@ export default function DescansosYPermisos() {
                 className={`flex min-h-10 items-center rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${activa
                   ? 'bg-[#ff8a00] text-black'
                   : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'}`}>
-                {titulo}
+                {vista === 'solicitudes' && solicitudesPendientes > 0 ? `${titulo} (${solicitudesPendientes})` : titulo}
               </Link>
             );
           })}
         </nav>
       )}
+      <div className="max-w-xs">
+        <Select label="Grupo de Personal" value={grupoId} onChange={(evento) => setGrupoId(evento.target.value)}
+          options={grupos.map(({ id, label }) => ({ value: id, label }))} />
+      </div>
       {!mostrarSolicitudes && <MatrizRotacion key={`rot-${refreshKey}`} alGuardar={setRotacion} />}
-      {verPermisos && <Permisos key={`perm-${refreshKey}`} mostrarSolicitudes={mostrarSolicitudes} rotacion={planActivo} />}
+      {verPermisos && <Permisos key={`perm-${refreshKey}`} mostrarSolicitudes={mostrarSolicitudes} rotacion={planActivo} onPendientes={setSolicitudesPendientes} grupoId={grupoId} grupos={grupos} />}
     </section>
   );
 }

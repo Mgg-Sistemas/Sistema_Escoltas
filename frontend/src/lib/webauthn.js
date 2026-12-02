@@ -1,6 +1,6 @@
 /* ============================================================
    SISTEMA ESCOLTAS · Login con huella (WebAuthn / passkeys)
-   Portado del módulo auth de Golden Touch (webauthn.repository.ts).
+   Registro y autenticación mediante credenciales WebAuthn.
    ============================================================ */
 import { startRegistration, startAuthentication } from '@simplewebauthn/browser';
 import { apiFetch } from './api.js';

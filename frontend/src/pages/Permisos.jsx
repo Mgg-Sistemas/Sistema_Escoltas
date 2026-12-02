@@ -4,8 +4,10 @@ import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import {
   CalendarClock,
   CheckCircle2,
+  Copy,
   FileCheck2,
   FileText,
+  FileSpreadsheet,
   Filter,
   MessageCircle,
   Plus,
@@ -27,11 +29,15 @@ import {
 } from '../components/ui.jsx';
 import { api, apiFetch } from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { crear, formatearFecha, formatearFechaHora, hoyISO, listar, nombreCompleto, TABLAS } from '../lib/data.js';
+import { categoriaEquipo, crear, formatearFecha, formatearFechaHora, hoyISO, listar, nombreCompleto, TABLAS } from '../lib/data.js';
 import { fechaRotacion } from '../lib/rotacion.js';
 import { estadoLabel, estadoTone, OPCIONES_ESTADO_PERMISO } from '../lib/constants.js';
 
-import ExportarModuloModal from '../reportes/ExportarModuloModal.tsx';
+import { detallePermisoWhatsApp } from '../lib/reporteWhatsApp.js';
+import VistaPreviaPdf from '../components/VistaPreviaPdf.jsx';
+import { descargarArchivo } from '../lib/reportes.js';
+import { exportarExcel, exportarPDF, esErrorCargaReporte } from '../reportes/exportarModulo.ts';
+import { moldearReporte, preferenciasSeguras } from '../reportes/reporteModuloMoldeable.ts';
 import { ambitoPermisos, diasPermiso, PERMISO_RELACIONES } from '../reportes/fuentesReportes.js';
 
 const FORM_VACIO = {
@@ -55,7 +61,7 @@ function finPermiso(inicio, duracion) {
   return fechaRotacion(fecha.toISOString().slice(0, 10), dia > ultimoDia ? 0 : -1);
 }
 
-export default function Permisos({ rotacion, mostrarSolicitudes }) {
+export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, grupoId = "todos", grupos = [] }) {
   const { role, user } = useAuth();
   const toast = useToast();
   const puedeRevisar = ['admin', 'supervisor'].includes(role);
@@ -68,7 +74,9 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
   const [busqueda, setBusqueda] = useState('');
   const [filtroEstado, setFiltroEstado] = useState('todos');
   const [permisoCalendario, setPermisoCalendario] = useState(null);
-  const [reportePermiso, setReportePermiso] = useState(false);
+  const [pdfPermiso, setPdfPermiso] = useState(null);
+  const [exportando, setExportando] = useState('');
+  const [errorCarga, setErrorCarga] = useState(false);
   const [mensajePermiso, setMensajePermiso] = useState(null);
   const [modalSolicitud, setModalSolicitud] = useState(false);
   const [formulario, setFormulario] = useState(FORM_VACIO);
@@ -107,6 +115,10 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
     cargar();
   }, [cargar]);
 
+  useEffect(() => {
+    onPendientes?.(permisos.filter((permiso) => permiso.estado === 'pendiente').length);
+  }, [onPendientes, permisos]);
+
   useRealtimeRecarga(cargar, { tablas: ['permisos', 'tipos_permiso', 'escoltas'] });
 
   const mapas = useMemo(() => ({
@@ -123,9 +135,9 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
         nombreCompleto(escolta), nombreTipo(tipo), permiso.motivo,
       ].some((valor) => String(valor || '').toLowerCase().includes(texto));
       const coincideEstado = filtroEstado === 'todos' || permiso.estado === filtroEstado;
-      return coincideTexto && coincideEstado;
+      return coincideTexto && coincideEstado && (grupoId === 'todos' || (escolta && categoriaEquipo(escolta) === grupoId));
     });
-  }, [permisos, mapas, busqueda, filtroEstado]);
+  }, [permisos, mapas, busqueda, filtroEstado, grupoId]);
 
   const abrirSolicitud = ({ escoltaId, fecha } = {}) => {
     const propio = escoltas.find((escolta) => escolta.user_id === user?.id);
@@ -148,6 +160,7 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
   const cerrarDetalle = () => {
     setPermisoCalendario(null);
     setMensajePermiso(null);
+    setErrorCarga(false);
   };
 
   const abrirDetalle = (permiso) => {
@@ -156,17 +169,21 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
   };
 
   const mensajeWhatsApp = (permiso) => {
-    const desde = formatearFecha(permiso.fecha_inicio);
-    const hasta = formatearFecha(permiso.fecha_fin || permiso.fecha_inicio);
-    return [
-      permiso.estado === 'aprobado' ? '*Constancia de permiso aprobado*' : '*Detalle de solicitud de permiso*',
-      `Personal: ${nombreCompleto(mapas.escoltas[permiso.escolta_id])}`,
-      `Tipo: ${nombreTipo(mapas.tipos[permiso.tipo_id])}`,
-      `Estado: ${estadoLabel(permiso.estado)}`,
-      `Período: ${desde === hasta ? desde : desde + ' al ' + hasta}`,
-      permiso.aprobado_at && `Revisión: ${formatearFechaHora(permiso.aprobado_at)}`,
-      `Referencia: ${permiso.id}`,
-    ].filter(Boolean).join('\n');
+    const personal = mapas.escoltas[permiso.escolta_id];
+    const detalle = detallePermisoWhatsApp({
+      personal: personal ? nombreCompleto(personal) : null,
+      codigo: personal?.codigo,
+      grupo: personal ? grupos.find((equipo) => equipo.id === categoriaEquipo(personal))?.label : null,
+      tipo: nombreTipo(mapas.tipos[permiso.tipo_id]),
+      estado: estadoLabel(permiso.estado),
+      inicio: permiso.fecha_inicio,
+      fin: permiso.fecha_fin,
+      dias: diasPermiso(permiso),
+      referencia: permiso.id,
+    });
+    const titulo = permiso.estado === 'aprobado' ? 'Constancia de permiso aprobado' : 'Detalle de solicitud de permiso';
+    if (permiso.aprobado_at) detalle.push(`🕒 *Revisión:* ${formatearFechaHora(permiso.aprobado_at)}`);
+    return [`📋 *${titulo}*`, '', ...detalle].join('\n');
   };
 
   const seleccionarDia = (escoltaId, fecha) => {
@@ -205,7 +222,7 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
     }
   };
   const calendario = (!cargando || escoltas.length > 0)
-    ? <CalendarioDescansos escoltas={escoltas} permisos={permisos} tiposPermiso={mapas.tipos} rotacion={rotacion}
+    ? <CalendarioDescansos escoltas={escoltas} permisos={permisos} tiposPermiso={mapas.tipos} grupoId={grupoId} grupos={grupos} rotacion={rotacion}
       alElegir={seleccionarDia} soloConsultar={!puedeSolicitar} alMover={puedeRevisar ? moverPermiso : undefined} />
     : null;
 
@@ -333,7 +350,31 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
     hoy < permisoVigente.fecha_inicio ? 'Programado'
     : hoy > (permisoVigente.fecha_fin || permisoVigente.fecha_inicio) ? 'Finalizado' : 'Vigente'
   );
-  const identPermiso = permisoVigente ? String(permisoVigente.id).slice(0, 8).toUpperCase() : '';
+  const exportarPermiso = async (formato) => {
+    if (!permisoVigente || exportando) return;
+    const nombre = personalPermiso ? nombreCompleto(personalPermiso) : 'personal';
+    const codigo = String(personalPermiso?.codigo || 'personal').replace(/[^a-z0-9-]/gi, '-');
+    const archivo = `permiso-${codigo}-${permisoVigente.fecha_inicio}.${formato}`;
+    const ambito = ambitoPermisos([{ ...permisoVigente, escoltas: personalPermiso, tipos_permiso: tipoPermiso }], undefined, grupos);
+    const preferencias = preferenciasSeguras(ambito, { presentacion: 'fichas' });
+    const modelo = moldearReporte(ambito, { desde: '', hasta: '', valores: {} }, preferencias);
+    const titulo = `Permiso · ${nombre}`;
+    setExportando(formato);
+    setErrorCarga(false);
+    try {
+      if (formato === 'pdf') {
+        setPdfPermiso({ pdf: await exportarPDF(titulo, modelo, preferencias), archivo });
+      } else {
+        descargarArchivo(await exportarExcel(titulo, modelo),
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', archivo);
+      }
+    } catch (error) {
+      if (esErrorCargaReporte(error)) setErrorCarga(true);
+      else toast.error('No se pudo generar el reporte', error.message);
+    } finally {
+      setExportando('');
+    }
+  };
   const datosPermiso = permisoVigente ? [
     ['Inicio', formatearFecha(permisoVigente.fecha_inicio)],
     ['Fin', formatearFecha(permisoVigente.fecha_fin || permisoVigente.fecha_inicio)],
@@ -451,8 +492,8 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
         </Card>
       </div>}
 
-      <Modal open={Boolean(permisoVigente) && !reportePermiso} title="Detalle del permiso" size="lg"
-        onClose={() => { if (!guardando) cerrarDetalle(); }}
+      <Modal open={Boolean(permisoVigente) && !pdfPermiso} title="Detalle del permiso" size="lg"
+        onClose={() => { if (!guardando && !exportando) cerrarDetalle(); }}
         footer={editable && (
           <Button onClick={guardarFechas} loading={guardando}
             disabled={!fechaModificada || !permisoCalendario.inicio || Boolean(permisoCalendario.fin && permisoCalendario.fin < permisoCalendario.inicio)}>
@@ -464,7 +505,6 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
             <section className="space-y-4 rounded-2xl border border-slate-700 bg-slate-900/50 p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <p className="font-mono text-xs font-semibold text-brand-300" title={permisoVigente.id}>Permiso {identPermiso}</p>
                   <p className="mt-1 text-lg font-bold">{nombreCompleto(personalPermiso)}</p>
                   <p className="text-sm text-slate-400">{[nombreTipo(tipoPermiso), personalPermiso?.codigo].filter(Boolean).join(' · ')}</p>
                 </div>
@@ -488,18 +528,34 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
                 <div className="min-w-0"><dt className="text-xs text-slate-400">Notas de revisión</dt>
                   <dd className="mt-1 whitespace-pre-wrap break-words">{permisoVigente.notas_revision || '—'}</dd></div>
               </dl>
-              <div className="grid gap-2 sm:grid-cols-2">
-                <Button variant="outline" leftIcon={FileText} disabled={guardando} onClick={() => setReportePermiso(true)}>Reporte dinámico</Button>
+              <div className="grid gap-2 sm:grid-cols-3">
+                <Button variant="outline" leftIcon={FileText} loading={exportando === 'pdf'}
+                  disabled={guardando || Boolean(exportando)} onClick={() => exportarPermiso('pdf')}>PDF</Button>
+                <Button variant="outline" leftIcon={FileSpreadsheet} loading={exportando === 'xlsx'}
+                  disabled={guardando || Boolean(exportando)} onClick={() => exportarPermiso('xlsx')}>Excel</Button>
                 <Button variant="outline" leftIcon={MessageCircle} aria-expanded={mensajePermiso !== null}
                   className="border-emerald-700 text-emerald-300" onClick={() => setMensajePermiso((actual) =>
                     actual === null ? mensajeWhatsApp(permisoVigente) : null)}>WhatsApp</Button>
               </div>
+              {errorCarga && (
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <p>Actualiza la página para cargar el exportador y vuelve a abrir el permiso.</p>
+                  <Button size="sm" variant="outline" onClick={() => window.location.reload()}>Actualizar página</Button>
+                </div>
+              )}
               {mensajePermiso !== null && (
                 <div className="space-y-2">
                   <Textarea label="Mensaje para WhatsApp" rows={7} value={mensajePermiso} onChange={(e) => setMensajePermiso(e.target.value)} />
-                  <Button size="sm" variant="success" leftIcon={MessageCircle} disabled={!mensajePermiso.trim()}
-                    onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(mensajePermiso)}`, '_blank', 'noopener,noreferrer')}>
-                    Abrir WhatsApp
+                  <Button size="sm" variant="success" leftIcon={Copy} disabled={!mensajePermiso.trim()}
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(mensajePermiso.trim());
+                        toast.success('Mensaje copiado');
+                      } catch {
+                        toast.error('No se pudo copiar el mensaje');
+                      }
+                    }}>
+                    Copiar mensaje
                   </Button>
                 </div>
               )}
@@ -516,14 +572,7 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
           </div>
         )}
       </Modal>
-      {reportePermiso && permisoVigente && (
-        <ExportarModuloModal archivo="permiso-individual" presentacionInicial="fichas"
-          ambitos={[{
-            ...ambitoPermisos([{ ...permisoVigente, escoltas: personalPermiso, tipos_permiso: tipoPermiso }], `permiso ${identPermiso}`),
-            id: `permiso-${identPermiso}`,
-          }]}
-          onClose={() => setReportePermiso(false)} />
-      )}
+      {pdfPermiso && <VistaPreviaPdf documento={pdfPermiso} onClose={() => setPdfPermiso(null)} />}
 
       <Modal
         open={modalSolicitud}

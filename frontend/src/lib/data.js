@@ -252,6 +252,11 @@ export function formatearHoras(horas) {
   return minutos ? `${enteras} h ${minutos} min` : `${enteras} h`;
 }
 
+export function areaOperativa(notas) {
+  const area = notas?.match(/\[AREA:([^\]]+)\]/)?.[1]?.trim();
+  return area && !/^alianza mgg \/ golden lion 1127$/i.test(area) ? area : 'Operaciones';
+}
+
 export function categoriaEquipo(escolta) {
   const etiqueta = escolta?.notas?.match(/\[CAT:([^\]]+)\]/)?.[1];
   if (etiqueta) return etiqueta;

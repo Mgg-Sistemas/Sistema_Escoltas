@@ -146,7 +146,7 @@ export function AuthProvider({ children }) {
       throw new Error(mensaje);
     }
 
-    // Control de intentos heredado de la base funcional GT.
+    // Control de intentos de inicio de sesión.
     try {
       const [{ data: bloqueado }, { data: inhabilitado }] = await Promise.all([
         supabase.rpc('auth_estado_bloqueo', { p_email: correo }),

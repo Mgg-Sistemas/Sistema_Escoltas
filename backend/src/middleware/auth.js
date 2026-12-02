@@ -91,7 +91,7 @@ export function requireRole(...roles) {
 }
 
 /**
- * Restringe una ruta por la matriz de permisos estilo GT
+ * Restringe una ruta por la matriz de permisos
  * (`roles_permisos.permisos`). Admin siempre pasa.
  */
 export function requirePermission(modulo, nivel = 'lectura') {

@@ -90,7 +90,7 @@ export default function Usuarios() {
   const [guardando, setGuardando] = useState(false);
   const [credencial, setCredencial] = useState(null);
 
-  // Roles y Permisos (Estilo GT)
+  // Roles y Permisos
   const [roles, setRoles] = useState([]);
   const rolesEditados = useRef(new Set());
   const [matrices, setMatrices] = useState({});
@@ -507,7 +507,7 @@ export default function Usuarios() {
         </div>
       </div>
 
-      {/* Selector de subvista estilo GT */}
+      {/* Selector de subvista */}
       <div className="flex flex-wrap gap-2 border-b border-slate-700/60 pb-3">
         <button
           type="button"

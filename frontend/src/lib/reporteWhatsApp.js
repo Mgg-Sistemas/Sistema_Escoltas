@@ -20,7 +20,21 @@ function formatearFechaCorta(valor) {
   return limpio(valor);
 }
 
-export function mensajeReporteWhatsApp({ titulo, columnas, filas, indicadores, fecha, filtros = [], columnasDetalle = [] }) {
+export function detallePermisoWhatsApp({ personal, codigo, grupo, tipo, estado, inicio, fin, dias, referencia }) {
+  return [
+    `👤 *Trabajador:* ${limpio(personal) || 'Sin identificar'}`,
+    codigo && `🪪 *Código del trabajador:* ${limpio(codigo)}`,
+    grupo && `👥 *Grupo:* ${limpio(grupo)}`,
+    tipo && `📄 *Tipo de permiso:* ${limpio(tipo)}`,
+    estado && `${icono(clave(estado))} *Estado:* ${limpio(estado)}`,
+    inicio && `📅 *Inicio:* ${formatearFechaCorta(inicio)}`,
+    (fin || inicio) && `🏁 *Último día:* ${formatearFechaCorta(fin || inicio)}`,
+    dias != null && `⏱️ *Duración:* ${dias} ${Number(dias) === 1 ? 'día calendario' : 'días calendario'}`,
+    referencia && `🔖 *Referencia interna:* ${limpio(referencia)}`,
+  ].filter(Boolean);
+}
+
+export function mensajeReporteWhatsApp({ titulo, columnas, filas, indicadores, fecha, filtros = [], columnasDetalle = [], esReportePermisos = false }) {
   const resumen = [
     '*SISTEMA DE ESCOLTAS*',
     '🛡️ _Seguridad y Vigilancia_',
@@ -28,6 +42,21 @@ export function mensajeReporteWhatsApp({ titulo, columnas, filas, indicadores, f
     `📋 *REPORTE DE ${limpio(titulo).toUpperCase()}*`,
     `📅 *Emitido:* ${formatearFechaCorta(fecha)}`,
   ];
+
+  if (esReportePermisos && filas.length) {
+    const indice = (campo) => columnas.indexOf(campo);
+    resumen.push('', filas.length === 1 ? '*DATOS DEL TRABAJADOR*' : `*PERMISOS DEL PERSONAL (${filas.length})*`);
+    for (const fila of filas) {
+      resumen.push(...detallePermisoWhatsApp({
+        personal: fila[indice('Personal')], codigo: fila[indice('Código')], grupo: fila[indice('Grupo')],
+        tipo: fila[indice('Tipo')], estado: fila[indice('Estado')],
+        inicio: fila[indice('Inicio')], fin: fila[indice('Fin')],
+        dias: fila[indice('Días calendario')], referencia: fila[indice('Referencia')],
+      }), '');
+    }
+    if (filtros.length) resumen.push(`🔎 *Filtros:* ${filtros.map(limpio).join(' · ')}`);
+    return resumen.join('\n').trimEnd();
+  }
 
   const indicesFecha = columnas.flatMap((c, i) => (['fecha', 'inicio', 'fin', 'ingreso', 'fecha de pago', 'inicio del período'].includes(clave(c)) ? [i] : []));
   const fechas = filas.flatMap((fila) => indicesFecha.map((i) => String(fila[i] ?? '').slice(0, 10)))

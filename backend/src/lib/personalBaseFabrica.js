@@ -1,4 +1,4 @@
-// Snapshot oficial de fábrica de los 23 integrantes base (Alianza MGG / Golden Lion 1127).
+// Snapshot oficial de fábrica de los 23 integrantes base.
 // Utilizado exclusivamente para restaurar su estado base sin borrar nunca la data oficial del personal.
 
 export const ADMIN_STORAGE_PREFIX = 'storage:fotos/1f53c41f-9262-46a4-89bb-a9621e5fbcfa';

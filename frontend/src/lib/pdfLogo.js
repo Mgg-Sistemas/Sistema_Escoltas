@@ -1,5 +1,5 @@
 /**
- * Margen único de TODOS los documentos PDF (Estilo Golden Touch - GT)
+ * Margen único de TODOS los documentos PDF
  * Regla: 2 cm por cada lado en todos los documentos.
  * En puntos (pt): 1 cm = 72 / 2.54 pt ≈ 56.7 pt.
  */

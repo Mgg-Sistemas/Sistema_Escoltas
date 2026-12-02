@@ -2,7 +2,7 @@ import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { execSync } from 'node:child_process';
 import path from 'node:path';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -56,12 +56,8 @@ export default defineConfig(({ mode }) => {
     || env.SUPABASE_URL
     || 'https://rznkopetlmitfxcixjcr.supabase.co';
 
-  const publicDir = existsSync(path.resolve(__dirname, '../public'))
-    ? path.resolve(__dirname, '../public')
-    : path.resolve(__dirname, 'public');
-
   return {
-    publicDir,
+    publicDir: path.resolve(__dirname, 'public'),
     plugins: [react(), versionJsonPlugin],
     define: {
       'import.meta.env.VITE_APP_VERSION': JSON.stringify(APP_VERSION),

@@ -1,7 +1,7 @@
 /* ============================================================
-   SISTEMA ESCOLTAS · Motor de PDFs y Exportación (Estilo MGG / GT)
+   SISTEMA ESCOLTAS · Motor de PDFs y Exportación
 
-   Estética unificada con Golden Touch 1127 y Mineral Group Guayana:
+   Formato institucional:
    - Membrete dual institucional: logo + datos corporativos a la izquierda
      y caja ejecutiva formal con barra superior naranja (#ff8a00, texto
      blanco) a la derecha con emisión, alcance y registros.
@@ -12,12 +12,12 @@
    ============================================================ */
 import { MARGEN_PDF, MARGENES_TABLA_PDF, anchoUtilPdf, limiteInferiorPdf, pdfSafe, obtenerLogoDataUrl } from './pdfLogo.js';
 
-const NARANJA = [255, 138, 0];      // #ff8a00 (GT / MGG corporativo)
+const NARANJA = [255, 138, 0];      // #ff8a00
 const NARANJA_OSCURO = [217, 83, 30]; // #d9531e (borde / acento)
 const TINTA = [30, 41, 59];         // #1e293b
 const GRIS = [100, 116, 139];       // #64748b
 const BORDE = [203, 213, 225];      // #cbd5e1
-const FONDO_ALT = [250, 246, 240];  // #faf6f0 (crema suave GT)
+const FONDO_ALT = [250, 246, 240];  // #faf6f0 (crema suave)
 const FONDO_TOTAL = [241, 245, 249]; // #f1f5f9
 const ACENTOS_KPI = [
   NARANJA,
@@ -84,7 +84,7 @@ function tarjetasResumen(pdf, tarjetas, ancho, y, altoPagina) {
       const idxGlobal = fila[columna].indice;
       const acento = ACENTOS_KPI[idxGlobal % ACENTOS_KPI.length];
 
-      // Tarjeta blanca con borde fino y barra vertical izquierda estilo GT/MGG
+      // Tarjeta blanca con borde fino y barra vertical izquierda
       pdf.setFillColor(255, 255, 255);
       pdf.setDrawColor(...BORDE);
       pdf.setLineWidth(0.6);
@@ -142,7 +142,7 @@ export async function generarPdf({
   const derecha = ancho - x;
   pdf.setProperties({ title: titulo, author: 'SISTEMA ESCOLTAS' });
 
-  // ── 1. MEMBRETE DUAL INSTITUCIONAL ESTILO GT / MGG ──
+  // ── 1. MEMBRETE DUAL INSTITUCIONAL ──
   const cajaLogo = 46;
   let y = x;
   if (logo) {
@@ -221,7 +221,7 @@ export async function generarPdf({
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7.4);
   pdf.setTextColor(...GRIS);
-  const subLineas = pdf.splitTextToSize(pdfSafe('ALIANZA MGG / GOLDEN LION 1127 · CONTROL OPERATIVO'), anchoIzq);
+  const subLineas = pdf.splitTextToSize(pdfSafe('CONTROL OPERATIVO'), anchoIzq);
   pdf.text(subLineas, textoX, subY);
 
   y = Math.max(y + cajaLogo, y + boxH, subY + subLineas.length * 9.5) + 8;
@@ -233,7 +233,7 @@ export async function generarPdf({
   pdf.setLineWidth(0.6);
   y += 10;
 
-  // ── 2. PÍLDORA DE ALCANCE / METADATOS (Estilo GT) ──
+  // ── 2. PÍLDORA DE ALCANCE / METADATOS ──
   if (metadatos.length) {
     const partesAlcance = metadatos.map(([k, v]) => `${pdfSafe(k)}: ${pdfSafe(v)}`);
     const textoAlcance = partesAlcance.join('  ·  ');
@@ -448,7 +448,7 @@ export async function generarPdf({
     });
   }
 
-  // ── 6. PIE DE PÁGINA FORMAL ESTILO MGG / GT ──
+  // ── 6. PIE DE PÁGINA FORMAL ──
   const paginas = pdf.getNumberOfPages();
   for (let i = 1; i <= paginas; i++) {
     pdf.setPage(i);

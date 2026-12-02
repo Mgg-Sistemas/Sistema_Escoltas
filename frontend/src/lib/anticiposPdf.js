@@ -1,7 +1,7 @@
 /* ============================================================
-   SISTEMA ESCOLTAS · Estado de Cuenta de Préstamos y Anticipos (Formato MGG)
+   SISTEMA ESCOLTAS · Estado de Cuenta de Préstamos y Anticipos
 
-   Adaptado fielmente de MGG (src/modules/rrhh/prestamosPdf.ts):
+   Formato del estado de cuenta:
    - Encabezado centrado: logo institucional (42×42 pt), título en naranja
      #d9531e, subtítulo con empresa y línea de período / fecha de emisión.
    - 5 cajas métricas KPI con franja superior de color:
@@ -472,7 +472,7 @@ export async function construirAnticiposPdf(registros, { individual = false, ran
     detalleEncabezado,
   );
 
-  // 1. Cinco cajas métricas superiores estilo MGG
+  // 1. Cinco cajas métricas superiores
   const kpiConSaldo = esIndividual ? cantConSaldo : grupos.filter((g) => g.debe > 0).length;
   y = cajasTotales5(doc, W, M, y, totalPrestado, totalPagado, totalDebe, registros.length, kpiConSaldo, monedaBase);
 
@@ -486,7 +486,7 @@ export async function construirAnticiposPdf(registros, { individual = false, ran
     y = tablaCuentaTrabajador(doc, autoTable, y, grupo.registros, grupo.moneda) + 16;
   }
 
-  // 3. Nota aclaratoria estilo MGG
+  // 3. Nota aclaratoria
   if (y > limiteInferiorPdf(H) - (esIndividual ? 90 : 34)) {
     doc.addPage();
     y = M;

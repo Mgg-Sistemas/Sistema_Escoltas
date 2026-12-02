@@ -1,5 +1,5 @@
 /* ============================================================
-   SISTEMA ESCOLTAS · Mensajes de WhatsApp con Emojis (Estilo GT)
+   SISTEMA ESCOLTAS · Mensajes de WhatsApp con Emojis
    ============================================================ */
 import { decodificarMetaPago, fmtBsPago, fmtUsdPago } from './pagoMeta.js';
 import { estadoLabel } from './constants.js';

@@ -205,7 +205,14 @@ if (fs.existsSync(distFrontend)) {
 
   app.get('/', enviarIndexHtml);
   app.get('/index.html', enviarIndexHtml);
+  app.get('/sw.js', (_req, res) => {
+    const archivo = path.join(distFrontend, 'sw.js');
+    res.setHeader('Cache-Control', 'no-cache');
+    if (!fs.existsSync(archivo)) return res.status(404).end();
+    return res.sendFile(archivo);
+  });
   app.use(express.static(distFrontend, { index: false }));
+  app.get('/assets/*', (_req, res) => res.status(404).set('Cache-Control', 'no-store').end());
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api') || req.path === '/health' || req.path === '/healthz') return next();
     enviarIndexHtml(req, res);

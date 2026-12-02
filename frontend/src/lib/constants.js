@@ -29,7 +29,7 @@ export const ROLES_POR_MODULO = {
   papelera: TODOS_LOS_ROLES,
 };
 
-// Módulos de la matriz de permisos traída de la base funcional GT.
+// Módulos de la matriz de permisos.
 export const MODULOS_SISTEMA = [
   { key: 'dashboard', label: 'Inicio', descripcion: 'Resumen general del sistema.' },
   { key: 'escoltas', label: 'Escoltas', descripcion: 'Fichas del personal.' },

@@ -13,7 +13,7 @@ const router = Router();
 
 router.use(requireRole('admin'));
 
-/** Devuelve catálogos, matriz estilo GT y códigos granulares. */
+/** Devuelve catálogos, matriz y códigos granulares. */
 router.get(
   '/',
   asyncHandler(async (req, res) => {

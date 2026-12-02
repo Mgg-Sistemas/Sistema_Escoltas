@@ -236,7 +236,7 @@ router.post(
   }),
 );
 
-/** Desbloquea una cuenta tras 3 intentos fallidos (flujo GT). */
+/** Desbloquea una cuenta tras 3 intentos fallidos. */
 router.post(
   '/:id/desbloquear',
   asyncHandler(async (req, res) => {

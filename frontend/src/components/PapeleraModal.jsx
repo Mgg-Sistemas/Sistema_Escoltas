@@ -11,7 +11,7 @@ import { Badge, Button, ConfirmDialog, Modal } from './ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
 /**
- * Papelera Universal estilo Golden Touch (GT)
+ * Papelera universal
  * Permite listar registros eliminados lógicamente, restaurarlos o vaciarlos permanentemente.
  */
 export default function PapeleraModal({
@@ -155,7 +155,7 @@ export default function PapeleraModal({
         </div>
       </Modal>
 
-      {/* Modal de confirmación para vaciar papelera estilo Golden Touch */}
+      {/* Modal de confirmación para vaciar papelera */}
       <Modal
         open={confirmarVaciar}
         onClose={() => setConfirmarVaciar(false)}

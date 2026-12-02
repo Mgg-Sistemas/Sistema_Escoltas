@@ -62,7 +62,7 @@ import {
 } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api, apiFetch } from '../lib/api.js';
-import { actualizar, categoriaEquipo, crear, eliminar, formatearFecha, hoyISO, listar, nombreCompleto, obtenerOCrearDestino, TABLAS } from '../lib/data.js';
+import { actualizar, areaOperativa, categoriaEquipo, crear, eliminar, formatearFecha, hoyISO, listar, nombreCompleto, obtenerOCrearDestino, TABLAS } from '../lib/data.js';
 import { estadoLabel, estadoTone, OPCIONES_ESTADO_ESCOLTA } from '../lib/constants.js';
 
 const EMOJIS_EQUIPO = ['🛡️', '🚓', '🚗', '👮', '📍', '🔍', '⭐', '🎯'];
@@ -79,7 +79,7 @@ const FORM_VACIO = {
   estado: 'activo',
   categoria: 'escolta', // 'escolta' (LANCERO) | 'seguridad' (KAIBIL) | 'chofer' (PACHACUTE)
   cargo: 'Personal Profesional de LANCERO',
-  area: 'ALIANZA MGG / GOLDEN LION 1127',
+  area: 'Operaciones',
   turno: 'Diurno (08:00 - 20:00)',
   vigencia_carnet: '',
   notas: '',
@@ -278,7 +278,6 @@ export default function Escoltas() {
       const procesados = datos.map((item) => {
         const notasTexto = String(item.notas || '');
         const cargoTag = notasTexto.match(/\[CARGO:([^\]]+)\]/)?.[1];
-        const areaTag = notasTexto.match(/\[AREA:([^\]]+)\]/)?.[1];
         const turnoTag = notasTexto.match(/\[TURNO:([^\]]+)\]/)?.[1];
         const vigencia = notasTexto.match(/\[VIGENCIA:(\d{4}-\d{2}-\d{2})\]/)?.[1] || '';
         const fotoCiUrl = notasTexto.match(/\[FOTO_CI:([^\]]+)\]/)?.[1] || '';
@@ -292,7 +291,7 @@ export default function Escoltas() {
           estado: item.estado === 'activo' && deVacaciones.has(item.id) ? 'vacaciones' : item.estado,
           categoria: cat,
           cargo: cargoTag || (cat === 'seguridad' ? 'Personal Profesional de KAIBIL' : cat === 'chofer' ? 'Personal Profesional de PACHACUTE' : 'Personal Profesional de LANCERO'),
-          area: areaTag || 'ALIANZA MGG / GOLDEN LION 1127',
+          area: areaOperativa(notasTexto),
           turno: turnoTag || 'Diurno',
           vigencia_carnet: vigencia,
           foto_ci_url: fotoCiUrl,
@@ -371,7 +370,7 @@ export default function Escoltas() {
   }, [personal, cargosExtra]);
 
   const opcionesAreas = useMemo(() => {
-    const base = ['ALIANZA MGG / GOLDEN LION 1127', 'Sede Principal', 'Operaciones', 'Seguridad Ejecutiva'];
+    const base = ['Sede Principal', 'Operaciones', 'Seguridad Ejecutiva'];
     const dinamicos = [...personal.map((p) => p.area), ...destinos.map((d) => d.nombre)].filter(Boolean);
     return [...new Set([...base, ...dinamicos, ...areasExtra])].sort((a, b) => a.localeCompare(b, 'es'));
   }, [personal, destinos, areasExtra]);
@@ -558,7 +557,7 @@ export default function Escoltas() {
       grado_id: escolta.grado_id || '',
       categoria: escolta.categoria || 'escolta',
       cargo: escolta.cargo || 'Personal Profesional de LANCERO',
-      area: escolta.area || 'ALIANZA MGG / GOLDEN LION 1127',
+      area: escolta.area || 'Operaciones',
       turno: escolta.turno || 'Diurno',
       vigencia_carnet: escolta.vigencia_carnet || '',
       estado: escolta.estado || 'activo',
@@ -831,7 +830,7 @@ export default function Escoltas() {
             label="Restablecer"
             onRestablecido={cargar}
           />
-          {/* Botón Papelera estilo GT */}
+          {/* Botón Papelera */}
           <Button
             variant="outline"
             size="md"
@@ -1434,7 +1433,7 @@ export default function Escoltas() {
                 label="Área / Sede Asignada"
                 value={formulario.area}
                 placeholder="Selecciona un área o sede"
-                nuevoPlaceholder="Ej. ALIANZA MGG / GOLDEN LION 1127"
+                nuevoPlaceholder="Ej. Sede Principal"
                 options={opcionesAreas.map((a) => ({ value: a, label: a }))}
                 onChange={(e) => cambiarCampo('area', e.target.value)}
                 onCrear={(nuevo) => {
@@ -1498,7 +1497,7 @@ export default function Escoltas() {
         </div>
       </Modal>
 
-      {/* Modal Papelera Universal estilo Golden Touch conectado a Supabase */}
+      {/* Modal Papelera Universal conectada a Supabase */}
       <PapeleraModal
         abierto={modalPapelera}
         alCerrar={() => setModalPapelera(false)}

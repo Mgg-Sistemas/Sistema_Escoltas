@@ -62,6 +62,7 @@ import {
 import { useAuth } from '../context/AuthContext.jsx';
 import {
   actualizar,
+  areaOperativa,
   crear,
   crearVarios,
   formatearFecha,
@@ -832,7 +833,7 @@ export default function Nomina({ pestanaActiva }) {
           cedula: personal.cedula,
           codigo: personal.codigo,
           cargo: personal.cargo || personal.notas?.match(/\[CARGO:([^\]]+)\]/)?.[1],
-          departamento: personal.notas?.match(/\[AREA:([^\]]+)\]/)?.[1] || 'Operaciones',
+          departamento: areaOperativa(personal.notas),
           periodo: periodo?.nombre || 'Periodo de nómina',
           fechaInicio: periodo?.fecha_inicio,
           fechaFin: periodo?.fecha_fin,
@@ -2072,7 +2073,7 @@ export default function Nomina({ pestanaActiva }) {
         </div>
       </Modal>
 
-      {/* MODAL WHATSAPP PAGOS CON EMOJIS (ESTILO GT) */}
+      {/* MODAL WHATSAPP PAGOS CON EMOJIS */}
       <Modal
         open={Boolean(mensajeWs)}
         onClose={() => setMensajeWs(null)}

@@ -111,7 +111,7 @@ Base: `/api`.
   `PASSWORD_INICIAL_USUARIO`). El primer ingreso obliga a cambiarla.
 - `POST /usuarios/:id/restablecer-clave` — envía correo y vuelve a exigir cambio de clave.
 - `POST /usuarios/:id/desbloquear` — borra los intentos fallidos tras 3 errores.
-- `GET /roles` — catálogos, matriz estilo GT y códigos granulares.
+- `GET /roles` — catálogos, matriz y códigos granulares.
 - `PUT /roles/permisos` — cuerpo `{ role, permisos, vistas_telefono?, solo_telefono? }`; sincroniza
   `roles_permisos` con `rol_permisos`.
 - `GET /ajustes` — ajustes públicos para cualquier rol; admin ve también los secretos.

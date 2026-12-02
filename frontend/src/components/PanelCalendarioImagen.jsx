@@ -8,10 +8,9 @@ import { catalogoEquipos } from '../lib/equipos.js';
 import { descargarArchivo } from '../lib/reportes.js';
 import { supabase } from '../lib/supabase.js';
 
-export default function PanelCalendarioImagen({ rotacion }) {
+export default function PanelCalendarioImagen({ rotacion, grupoId = 'todos', onGrupo }) {
   const toast = useToast();
   const [mes, setMes] = useState(mesActualCaracas);
-  const [grupoId, setGrupoId] = useState('todos');
   const [cargando, setCargando] = useState(true);
   const [generando, setGenerando] = useState(false);
   const [datos, setDatos] = useState({ escoltas: [], permisos: [], categorias: [] });
@@ -153,7 +152,7 @@ export default function PanelCalendarioImagen({ rotacion }) {
           label="Grupo de Personal"
           value={grupoId}
           options={opcionesGrupo}
-          onChange={(e) => setGrupoId(e.target.value)}
+          onChange={(e) => onGrupo?.(e.target.value)}
         />
       </div>
       <div className="flex flex-wrap gap-2">

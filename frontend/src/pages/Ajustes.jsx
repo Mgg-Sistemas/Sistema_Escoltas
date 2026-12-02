@@ -1,6 +1,5 @@
-import { reporteAjustes } from '../reportes/fuentesReportes.js';
+import { useOutletContext } from 'react-router-dom';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
-import ReporteModulo from "../components/ReporteModulo.jsx";
 import BotonRestablecerModulo from "../components/BotonRestablecerModulo.jsx";
 import HistorialTasasModal from "../components/HistorialTasasModal.jsx";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -35,7 +34,8 @@ const PALETAS = [
 ];
 
 export default function Ajustes() {
-  const { user, role, roleLabel } = useAuth();
+  const { user, profile, role, roleLabel } = useAuth();
+  const { abrirCuenta } = useOutletContext() || {};
   const toast = useToast();
   const [ajustes, setAjustes] = useState([]);
   const clavesEditadas = useRef(new Set());
@@ -66,7 +66,9 @@ export default function Ajustes() {
         const lista = datos.value || [];
         setAjustes(lista);
         setValores((actual) => Object.fromEntries(lista.map(({ clave, valor }) => [
-          clave, clavesEditadas.current.has(clave) ? actual[clave] : valor ?? '',
+          clave, clavesEditadas.current.has(clave) ? actual[clave]
+            : clave === 'empresa_nombre' && /^golden touch 1127 c\.a\. \/ sistema de escoltas$/i.test(valor)
+              ? 'Sistema de Escoltas' : valor ?? '',
         ])));
       }
 
@@ -161,7 +163,6 @@ export default function Ajustes() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <ReporteModulo archivo="configuracion" cargarAmbitos={reporteAjustes} />
           <Button variant="primary" leftIcon={Save} onClick={handleGuardar} disabled={cargando || guardando || !cambios.length}>
             {guardando ? 'Guardando...' : 'Guardar Ajustes'}
           </Button>
@@ -322,7 +323,7 @@ export default function Ajustes() {
                 disabled={!puedeGuardar('empresa_nombre')}
                 value={valores.empresa_nombre ?? ''}
                 onChange={(e) => handleChange('empresa_nombre', e.target.value)}
-                placeholder="Golden Touch 1127 C.A. / Seguridad y Escoltas"
+                placeholder="Sistema de Escoltas"
               />
               <Input
                 label="RIF Fiscal" maxLength={20}
@@ -337,11 +338,14 @@ export default function Ajustes() {
 
         {/* COLUMNA 2: PERFIL DEL USUARIO */}
         <div className="space-y-6">
-          <Card bodyClassName="space-y-4">
+          <Card className="relative hover:border-brand-500/50" bodyClassName="space-y-4">
             <div className="border-b border-slate-700/60 pb-4">
               <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
                 <User className="h-5 w-5 text-brand-400" />
-                <span>Tu Perfil de Usuario</span>
+                <button type="button" aria-haspopup="dialog" onClick={abrirCuenta}
+                  className="text-left after:absolute after:inset-0 after:rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-400">
+                  Tu Perfil de Usuario
+                </button>
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">Cuenta con la que has iniciado sesión</p>
             </div>
@@ -349,12 +353,12 @@ export default function Ajustes() {
             <div className="space-y-3 text-sm">
               <div className="p-3 rounded-xl bg-slate-800/40 border border-slate-700/60">
                 <span className="text-xs text-slate-400">Nombre Completo</span>
-                <p className="font-semibold text-slate-100 mt-0.5">{user?.full_name || user?.nombre_completo || user?.usuario || 'Usuario del Sistema'}</p>
+                <p className="font-semibold text-slate-100 mt-0.5">{profile?.full_name || profile?.usuario || user?.user_metadata?.full_name || 'Usuario del Sistema'}</p>
               </div>
 
               <div className="p-3 rounded-xl bg-slate-800/40 border border-slate-700/60">
                 <span className="text-xs text-slate-400">Nombre de Usuario</span>
-                <p className="font-mono text-slate-200 mt-0.5">@{user?.username || 'admin'}</p>
+                <p className="font-mono text-slate-200 mt-0.5">{profile?.usuario ? '@' + profile.usuario : '—'}</p>
               </div>
 
               <div className="p-3 rounded-xl bg-slate-800/40 border border-slate-700/60">

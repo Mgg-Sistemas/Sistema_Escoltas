@@ -72,7 +72,7 @@ export default function NotificacionesPushCard() {
             <BellOff className="h-4 w-4 text-slate-400" aria-hidden="true" />
           )}
           <div>
-            <p className="text-sm font-semibold text-slate-100">Notificaciones Push (estilo GT)</p>
+            <p className="text-sm font-semibold text-slate-100">Notificaciones Push</p>
             <p className="text-xs text-slate-400">
               {!soportado
                 ? 'Este navegador no soporta Web Push.'

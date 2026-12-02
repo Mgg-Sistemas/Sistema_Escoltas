@@ -327,7 +327,7 @@ export default function Layout() {
           </>
         ) : (
           <div className="min-w-0 px-4 py-4">
-            <Outlet context={{ ...accesosDashboardTelefono, telefono: true }} />
+            <Outlet context={{ ...accesosDashboardTelefono, telefono: true, abrirCuenta }} />
           </div>
         )}
       </main>
@@ -337,7 +337,7 @@ export default function Layout() {
   return (
     <div className="min-h-screen bg-[#1c1f24] text-[#e7ecf3]">
       {cuenta}
-      {/* Barra superior oscura carbón GT */}
+      {/* Barra superior oscura carbón */}
       <header className={`sticky top-0 z-30 border-b border-[#333944] bg-[#23272e]/95 backdrop-blur shadow-sm ${esInicio ? "hidden md:block" : ""}`}>
         <div className="mx-auto flex h-16 max-w-[1600px] items-center gap-3 px-4 sm:px-6">
           <button
@@ -489,7 +489,7 @@ export default function Layout() {
         </div>
       </header>
 
-      {/* Sidebar escritorio oscuro (Gris carbón GT #23272e) */}
+      {/* Sidebar escritorio oscuro (Gris carbón #23272e) */}
       <aside className={`fixed inset-y-0 left-0 top-16 z-20 hidden flex-col border-r border-[#333944] bg-[#23272e] md:flex shadow-panel ${menuPlegado ? 'w-16' : 'w-64'}`}>
         <div className={`flex min-h-12 items-center gap-2 border-b border-[#333944] ${menuPlegado ? 'justify-center px-2' : 'justify-between px-3'}`}>
           {!menuPlegado && <span className="text-xs font-bold uppercase tracking-wider text-[#9aa6b5]">Navegación</span>}
@@ -592,7 +592,7 @@ export default function Layout() {
         </div>
       )}
 
-      {/* Contenido principal con fondo carbón descansado GT */}
+      {/* Contenido principal con fondo carbón */}
       <main className={`mx-auto max-w-[1600px] px-4 pb-32 pt-6 sm:px-6 md:pb-12 md:pt-8 bg-[#1c1f24] min-h-[calc(100vh-64px)] ${menuPlegado ? 'md:ml-16' : 'md:ml-64'}`}>
         {esInicio && (
           <div className="md:hidden">
@@ -625,7 +625,7 @@ export default function Layout() {
               </React.Fragment>
             ))}
           </nav>
-          <Outlet context={accesosDashboard} />
+          <Outlet context={{ ...accesosDashboard, abrirCuenta }} />
         </div>
       </main>
 

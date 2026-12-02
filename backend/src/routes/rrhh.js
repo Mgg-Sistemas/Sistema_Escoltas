@@ -55,7 +55,7 @@ router.get(
                 ficha_nro: esc.codigo || `ESC-${esc.id.slice(0, 4)}`,
                 cargo: 'Escolta de Seguridad',
                 departamento: 'Operaciones',
-                empresa: 'Golden Touch 1127 CA',
+                empresa: 'ESC',
                 sueldo_base: 350,
                 moneda_sueldo: 'USD',
                 activo: esc.estado === 'activo',

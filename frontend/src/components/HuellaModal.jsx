@@ -10,7 +10,7 @@ import {
 } from '../lib/webauthn.js';
 import { Button, ConfirmDialog, Modal, useToast } from './ui.jsx';
 
-/** Gestión del login con huella del propio usuario (diseño portado de Golden Touch). */
+/** Gestión del login con huella del propio usuario. */
 export default function HuellaModal({ onClose }) {
   const { profile, user } = useAuth();
   const toast = useToast();

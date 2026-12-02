@@ -10,7 +10,7 @@ Esta carpeta contiene toda la definición de la base de datos: tablas, seguridad
 | --- | --- |
 | `migrations/20261125000000_init.sql` | Migración idempotente. Crea extensiones, tablas, índices, funciones, triggers, políticas RLS, vistas y buckets. |
 | `migrations/20261125000100_realtime.sql` | Publica 13 tablas en `supabase_realtime` y ajusta `REPLICA IDENTITY` para eventos UPDATE/DELETE. No relaja RLS. |
-| `migrations/20261125000200_usuarios_roles_ajustes.sql` | Añade catálogos de roles/permisos, matriz estilo GT, ajustes, bandera de cambio de clave y RPC de bloqueo de intentos. Publica las tablas nuevas en Realtime. |
+| `migrations/20261125000200_usuarios_roles_ajustes.sql` | Añade catálogos de roles/permisos, matriz, ajustes, bandera de cambio de clave y RPC de bloqueo de intentos. Publica las tablas nuevas en Realtime. |
 | `migrations/20261126000000_login_por_usuario.sql` | Añade `profiles.usuario` (único, case-insensitive), la RPC `auth_usuario_a_email` y actualiza `handle_new_user`. Permite ingresar con usuario en lugar de correo. |
 | `migrations/20261126010000_sesion_activa.sql` | Añade el ajuste público `permitir_mantener_sesion`. Define si el login muestra "Mantener la sesión activa". No cambia RLS. |
 | `APLICAR_TODO.sql` | Las cinco migraciones concatenadas en orden. Pegar completo en el SQL Editor del dashboard. |
@@ -183,6 +183,6 @@ SELECT * FROM public.v_permisos_pendientes;
 * Dinero: `numeric(12,2)`. Timestamps: `timestamptz DEFAULT now()`. IDs: `uuid` con `gen_random_uuid()`.
 * `auth_estado_bloqueo`, `auth_estado_inhabilitado`, `auth_fallo_login` y `auth_reset_intentos`
   son RPC públicas (`anon`) porque se invocan desde el login antes de tener sesión; están
-  implementadas en la tercera migración, tomadas de la base funcional GT.
+  implementadas en la tercera migración.
 * La matriz `roles_permisos` y los códigos granulares se sincronizan cuando un administrador guarda
   permisos en la interfaz; las políticas RLS y el middleware del backend consultan ambas fuentes.

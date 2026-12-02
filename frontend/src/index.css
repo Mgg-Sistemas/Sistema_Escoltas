@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 /* ============================================================
-   Golden Touch · Sistema de Escoltas
+   Sistema de Escoltas
    Tema descansado a la vista · gris carbón neutro + acento naranja
    ============================================================ */
 
@@ -25,7 +25,7 @@ html[data-paleta="grafito"] {
   --text-muted: #9aa6b5;
   --text-dim: #6a7585;
 
-  /* Acentos oficiales GT / Escoltas Control 360 */
+  /* Acentos de Escoltas Control 360 */
   --primary: #ff8a00;
   --primary-2: #ffa733;
   --primary-3: #ffd07a;
@@ -173,7 +173,7 @@ html[data-paleta="noche"] {
 
 /* ============================================================
    Blindaje Global Anti-Fondos Claros
-   Convierte cualquier clase clara en el tema carbón GT
+   Convierte cualquier clase clara en el tema carbón
    ============================================================ */
 
 .bg-white {

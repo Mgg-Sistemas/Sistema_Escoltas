@@ -36,6 +36,11 @@ const formatoNumero = (n: number) => {
 
 const celdaPdf = (valor: Celda): string => valor == null || valor === '' ? '' : formatearCeldaReporte(valor);
 
+export function esErrorCargaReporte(error: unknown) {
+  return error instanceof Error
+    && /dynamically imported module|importing a module script failed|failed to load module script|unable to preload css/i.test(error.message);
+}
+
 export async function exportarPDF(titulo: string, modelo: ModeloReporte, p: Preferencias) {
   const tarjetas = modelo.kpis.map(([nombre, valor]) => [nombre, formatearCeldaReporte(valor)]);
   return generarPdf({

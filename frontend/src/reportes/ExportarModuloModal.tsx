@@ -6,6 +6,7 @@ import { descargarArchivo } from '../lib/reportes.js';
 import { mensajeReporteWhatsApp } from '../lib/reporteWhatsApp.js';
 import VistaPreviaReporte, { FILAS_PREVIA } from './VistaPreviaReporte.tsx';
 import { atajosFecha, columnasDe, gruposDe, hoyReporte, moldearReporte, opcionesDe, ordenesDe, preferenciasSeguras } from './reporteModuloMoldeable.ts';
+import { esErrorCargaReporte, exportarCSV, exportarExcel, exportarPDF } from './exportarModulo.ts';
 import type { Ambito, Filtros, Preferencias } from './reporteModuloMoldeable.ts';
 
 interface Props {
@@ -38,7 +39,7 @@ export default function ExportarModuloModal({ archivo, ambitos, cargarAmbitos, o
   const [busquedaFiltro, setBusquedaFiltro] = useState('');
   const [pagina, setPagina] = useState(1);
   const [procesando, setProcesando] = useState(false);
-  const [pdf, setPdf] = useState<null | { pdf: Awaited<ReturnType<typeof import('./exportarModulo.ts')['exportarPDF']>>; archivo: string }>(null);
+  const [pdf, setPdf] = useState<null | { pdf: Awaited<ReturnType<typeof exportarPDF>>; archivo: string }>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
 
   useEffect(() => {
@@ -56,6 +57,7 @@ export default function ExportarModuloModal({ archivo, ambitos, cargarAmbitos, o
 
   const lista = cargarAmbitos ? fuentes ?? [] : ambitos;
   const ambito = lista.find(({ id }) => id === ambitoId) ?? lista[0];
+  const esReportePermisos = ambito?.id === 'descansos-y-permisos' || Boolean(ambito?.id.startsWith('permiso-'));
   const clave = `escoltas.reportes.${archivo}.${ambito?.id}.v1`;
   const p = useMemo(() => {
     if (!ambito) return null;
@@ -93,13 +95,14 @@ export default function ExportarModuloModal({ archivo, ambitos, cargarAmbitos, o
     const nombre = `${ambito.id}-${hoyReporte()}.${formato}`;
     setProcesando(true);
     try {
-      const { exportarPDF, exportarExcel, exportarCSV } = await import('./exportarModulo.ts');
       if (formato === 'pdf') setPdf({ pdf: await exportarPDF(ambito.titulo, modelo, p), archivo: nombre });
       else if (formato === 'xlsx') descargarArchivo(await exportarExcel(ambito.titulo, modelo),
         'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', nombre);
       else descargarArchivo(exportarCSV(modelo), 'text/csv;charset=utf-8', nombre);
     } catch (err) {
-      toast.error('No se pudo generar el reporte', err instanceof Error ? err.message : undefined);
+      toast.error('No se pudo generar el reporte', esErrorCargaReporte(err)
+        ? 'Actualiza la página para cargar el exportador y vuelve a intentar.'
+        : err instanceof Error ? err.message : undefined);
     } finally { setProcesando(false); }
   };
 
@@ -126,7 +129,7 @@ export default function ExportarModuloModal({ archivo, ambitos, cargarAmbitos, o
             <Button size="sm" variant="outline" leftIcon={MessageCircle} disabled={!listo || procesando}
               onClick={() => modelo && ambito && setMensaje(mensajeReporteWhatsApp({ titulo: ambito.titulo,
                 columnas: ambito.columnas, filas: modelo.filasFuente, indicadores: modelo.kpis,
-                filtros: modelo.filtros, fecha: hoyReporte(), columnasDetalle: modelo.columnas }))}>
+                filtros: modelo.filtros, fecha: hoyReporte(), columnasDetalle: modelo.columnas, esReportePermisos }))}>
               WhatsApp
             </Button>
             <Button size="sm" variant="primary" leftIcon={FileText} disabled={!listo || procesando} onClick={() => exportar('pdf')}>
@@ -144,10 +147,12 @@ export default function ExportarModuloModal({ archivo, ambitos, cargarAmbitos, o
           <textarea aria-label="Mensaje para WhatsApp" rows={11} value={mensaje} onChange={(e) => setMensaje(e.target.value)}
             className="w-full rounded-xl border border-slate-700 bg-slate-900 p-3 text-sm text-slate-100" />
           <div className="flex flex-wrap gap-2">
-            <Button variant="success" disabled={!mensaje.trim()}
-              onClick={() => window.open('https://wa.me/?text=' + encodeURIComponent(mensaje.trim()), '_blank', 'noopener,noreferrer')}>Compartir por WhatsApp</Button>
+            {!esReportePermisos && (
+              <Button variant="success" disabled={!mensaje.trim()}
+                onClick={() => window.open('https://wa.me/?text=' + encodeURIComponent(mensaje.trim()), '_blank', 'noopener,noreferrer')}>Compartir por WhatsApp</Button>
+            )}
             <Button variant="outline" leftIcon={Copy} onClick={() => navigator.clipboard.writeText(mensaje.trim())
-              .then(() => toast.success('Mensaje copiado')).catch(() => toast.error('No se pudo copiar el mensaje'))}>Copiar</Button>
+              .then(() => toast.success('Mensaje copiado')).catch(() => toast.error('No se pudo copiar el mensaje'))}>{esReportePermisos ? 'Copiar mensaje' : 'Copiar'}</Button>
           </div>
         </div> : <div className="space-y-3.5">
           {extraSeccion}
@@ -282,7 +287,7 @@ export default function ExportarModuloModal({ archivo, ambitos, cargarAmbitos, o
             </div>
           </div>
 
-          {/* 🔍 Filtros estilo pestañas GT */}
+          {/* 🔍 Filtros por pestañas */}
           {filtrosDisponibles.length > 0 && (
             <div className={BLOQUE_CARD}>
               <div className="flex flex-wrap items-center justify-between gap-2">
