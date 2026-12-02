@@ -3,6 +3,7 @@ import CalculadoraTasas from './CalculadoraTasas.jsx';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   CalendarDays,
+  ChevronDown,
   DollarSign,
   Landmark,
   Pencil,
@@ -15,7 +16,7 @@ import {
 import { SelectorBuscable, Button, Modal, useToast } from './ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api } from '../lib/api.js';
-import { hoyVE, proximoDiaHabilBancario } from '../lib/calendarioBancario.js';
+import { diaSemanaNombre, hoyVE, proximoDiaHabilBancario } from '../lib/calendarioBancario.js';
 import CalendarioBancarioView from './CalendarioBancarioView.jsx';
 import ExportarModuloModal from '../reportes/ExportarModuloModal.tsx';
 import { reporteTasas } from '../reportes/fuentesReportes.js';
@@ -97,6 +98,16 @@ export default function HistorialTasasModal({ open, onClose, tasasActivas, onTas
   const [guardando, setGuardando] = useState(false);
   const [refrescando, setRefrescando] = useState(false);
   const [reporte, setReporte] = useState(false);
+  const [diasColapsados, setDiasColapsados] = useState(() => new Set());
+
+  const alternarDia = (dia) => {
+    setDiasColapsados((anteriores) => {
+      const siguientes = new Set(anteriores);
+      if (siguientes.has(dia)) siguientes.delete(dia);
+      else siguientes.add(dia);
+      return siguientes;
+    });
+  };
 
   // Filtros de búsqueda por fecha y moneda
   const [filtros, setFiltros] = useState({ fecha: '', desde: '', hasta: '', moneda: '' });
@@ -573,11 +584,19 @@ export default function HistorialTasasModal({ open, onClose, tasasActivas, onTas
                     ).map(([dia, grupoDia]) => (
                       <React.Fragment key={dia}>
                         <tr className="border-t border-slate-700/80 bg-[#1a202c]">
-                          <td colSpan={puedeEditar ? 5 : 4} className="px-2.5 py-1.5 text-[11px] font-bold text-[#ffd07a]">
-                            📅 {fmtFecha(dia)} · {grupoDia.length} {grupoDia.length === 1 ? 'tasa' : 'tasas'}
+                          <td colSpan={puedeEditar ? 5 : 4} className="p-0">
+                            <button
+                              type="button"
+                              aria-expanded={!diasColapsados.has(dia)}
+                              onClick={() => alternarDia(dia)}
+                              className="flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-[11px] font-bold text-[#ffd07a] hover:bg-slate-700/40 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-amber-400"
+                            >
+                              <span><span aria-hidden="true">📅 </span>{diaSemanaNombre(dia)} {fmtFecha(dia)} · {grupoDia.length} {grupoDia.length === 1 ? 'tasa' : 'tasas'}</span>
+                              <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 ${diasColapsados.has(dia) ? '-rotate-90' : ''}`} />
+                            </button>
                           </td>
                         </tr>
-                        {grupoDia.map((fila) => {
+                        {!diasColapsados.has(dia) && grupoDia.map((fila) => {
                           const esManual = fila.fuente === 'manual';
                           return (
                             <tr key={fila.id || `${fila.fecha}-${fila.moneda}`} className="border-t border-slate-800/80 hover:bg-slate-800/30">

@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   FileCheck2,
   Filter,
+  MessageCircle,
   Plus,
   Search,
   XCircle,
@@ -38,6 +39,17 @@ const FORM_VACIO = {
 };
 
 const nombreTipo = (tipo) => tipo?.nombre || tipo?.descripcion || 'Tipo sin nombre';
+
+function finPermiso(inicio, duracion) {
+  if (duracion !== 'mes') return fechaRotacion(inicio, duracion - 1);
+  const fecha = new Date(inicio + 'T00:00:00Z');
+  const ultimoDia = new Date(Date.UTC(fecha.getUTCFullYear(), fecha.getUTCMonth() + 2, 0)).getUTCDate();
+  const dia = fecha.getUTCDate();
+  fecha.setUTCDate(1);
+  fecha.setUTCMonth(fecha.getUTCMonth() + 1);
+  fecha.setUTCDate(Math.min(dia, ultimoDia));
+  return fechaRotacion(fecha.toISOString().slice(0, 10), dia > ultimoDia ? 0 : -1);
+}
 
 export default function Permisos({ rotacion, mostrarSolicitudes }) {
   const { role, user } = useAuth();
@@ -354,6 +366,21 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
             emptyIcon={FileCheck2}
             actions={(fila) => (
               <>
+                {fila.estado === 'aprobado' && (
+                  <Button variant="outline" size="sm" leftIcon={MessageCircle} onClick={() => {
+                    const persona = nombreCompleto(mapas.escoltas[fila.escolta_id]);
+                    const desde = formatearFecha(fila.fecha_inicio);
+                    const hasta = formatearFecha(fila.fecha_fin || fila.fecha_inicio);
+                    const mensaje = [
+                      '*Constancia de permiso aprobado*',
+                      `Personal: ${persona}`,
+                      `Tipo: ${nombreTipo(mapas.tipos[fila.tipo_id])}`,
+                      `Vigencia: ${desde === hasta ? desde : desde + ' al ' + hasta}`,
+                      `Referencia: ${fila.id}`,
+                    ].join('\n');
+                    window.open(`https://wa.me/?text=${encodeURIComponent(mensaje)}`, '_blank', 'noopener,noreferrer');
+                  }}>Compartir por WhatsApp</Button>
+                )}
                 {puedeRevisar && fila.estado === 'pendiente' && (
                   <>
                     <Button variant="success" size="sm" leftIcon={CheckCircle2} onClick={() => abrirRevision(fila, 'aprobado')}>Aprobar</Button>
@@ -410,7 +437,7 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
         onBack={solicitarPermiso.abierta ? solicitarPermiso.volver : undefined}
         backDisabled={guardando}
         title="Nueva solicitud de permiso"
-        description="Cuéntanos qué permiso necesitas y las fechas. El supervisor revisará la solicitud."
+        description="El supervisor revisará la solicitud."
         size="lg"
         footer={
           <div className="flex flex-col gap-2 sm:flex-row-reverse">
@@ -421,7 +448,7 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
       >
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Select
-            label="Escolta" required value={formulario.escolta_id} error={errores.escolta_id}
+            label="¿Quién solicita el permiso?" required value={formulario.escolta_id} error={errores.escolta_id}
             onChange={(evento) => cambiar('escolta_id', evento.target.value)}
             disabled={role === 'escolta'}
             help={role === 'escolta' ? 'Se selecciona automáticamente tu ficha.' : undefined}
@@ -432,7 +459,7 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
             ))}
           </Select>
           <Select
-            label="Tipo de permiso" required value={formulario.tipo_id} error={errores.tipo_id}
+            label="¿Qué tipo de permiso necesitas?" required value={formulario.tipo_id} error={errores.tipo_id}
             onChange={(evento) => cambiar('tipo_id', evento.target.value)}
             help={tipos.length ? undefined : 'Aún no hay tipos de permiso configurados.'}
           >
@@ -442,17 +469,30 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
             ))}
           </Select>
           <Input
-            label="Fecha de inicio" type="date" alElegirFecha={(fecha) => cambiar('fecha_inicio', fecha)} required value={formulario.fecha_inicio} error={errores.fecha_inicio}
+            label="¿Cuándo empieza?" type="date" alElegirFecha={(fecha) => cambiar('fecha_inicio', fecha)} required value={formulario.fecha_inicio} error={errores.fecha_inicio}
             onChange={(evento) => cambiar('fecha_inicio', evento.target.value)}
           />
-          <Input
-            label="Fecha de fin" type="date" min={formulario.fecha_inicio || undefined} mostrarAyer={false}
-            alElegirFecha={(fecha) => cambiar('fecha_fin', fecha)} value={formulario.fecha_fin} error={errores.fecha_fin}
-            onChange={(evento) => cambiar('fecha_fin', evento.target.value)}
-            help="Para un solo día puedes dejarla igual o vacía."
-          />
+          <div className="space-y-2">
+            <Input
+              label="¿Cuándo termina?" type="date" min={formulario.fecha_inicio || undefined}
+              value={formulario.fecha_fin} error={errores.fecha_fin}
+              onChange={(evento) => cambiar('fecha_fin', evento.target.value)}
+            />
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Duración del permiso">
+              {[[7, '1 semana'], [15, '15 días'], ['mes', '1 mes']].map(([duracion, texto]) => {
+                const fin = formulario.fecha_inicio ? finPermiso(formulario.fecha_inicio, duracion) : '';
+                return (
+                  <Button key={duracion} type="button" size="sm" variant={fin && formulario.fecha_fin === fin ? 'primary' : 'outline'}
+                    className="!rounded-full" disabled={!fin || guardando}
+                    aria-pressed={Boolean(fin && formulario.fecha_fin === fin)}
+                    onClick={() => cambiar('fecha_fin', fin)}>{texto}</Button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-slate-400">El día de inicio cuenta. Deja el fin vacío para un solo día.</p>
+          </div>
           <Textarea
-            label="Motivo" required value={formulario.motivo} error={errores.motivo} containerClassName="sm:col-span-2"
+            label="¿Por qué necesitas el permiso?" required value={formulario.motivo} error={errores.motivo} containerClassName="sm:col-span-2"
             onChange={(evento) => cambiar('motivo', evento.target.value)}
             placeholder="Explica por qué necesitas el permiso…"
           />

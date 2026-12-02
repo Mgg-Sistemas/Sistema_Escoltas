@@ -5,7 +5,7 @@
    - Membrete institucional: logo (56 pt), razón social, subtítulo/RIF,
      código correlativo y fecha («Pagado el dd/mm/aaaa» o «Emitido el dd/mm/aaaa»)
      a la derecha, con línea divisoria naranja (#ff8a00, 1.5 pt).
-   - Título formal en mayúsculas: «RECIBO DE PAGO DE NOMINA».
+   - Título y contenido según el estado de pago.
    - Cuadro de datos del trabajador en rejilla (Trabajador, Cédula, Cargo,
      Departamento/Equipo, Período, Días, Salario Quincenal y Salario Diario).
    - Tabla de conceptos con cabecera naranja (#ff8a00, texto blanco),
@@ -74,7 +74,7 @@ function normalizarLineas(recibo) {
     const bonos = Number(recibo.bonos) || 0;
     const horasExtras = Number(recibo.horasExtras) || 0;
     const descuentos = Math.abs(Number(recibo.descuentos) || 0);
-    const dias = Number(recibo.diasTrabajados) || 15;
+    const dias = recibo.diasTrabajados == null ? null : Number(recibo.diasTrabajados);
     const lineas = [
       { concepto: 'Días trabajados / Sueldo base', dias, devengado: sueldoBase, deduccion: 0 },
       { concepto: 'Bonos y primas', dias: null, devengado: bonos, deduccion: 0 },
@@ -108,7 +108,7 @@ function normalizarLineas(recibo) {
     else totalDevengado += absVal;
     return {
       concepto: String(concepto || '-'),
-      dias: i === 0 && recibo.diasTrabajados ? Number(recibo.diasTrabajados) : null,
+      dias: i === 0 && recibo.diasTrabajados != null ? Number(recibo.diasTrabajados) : null,
       devengado: esDeduccion ? 0 : absVal,
       deduccion: esDeduccion ? absVal : 0,
     };
@@ -122,7 +122,7 @@ function normalizarLineas(recibo) {
     totalDeduccion,
     neto,
     sueldoBase: lineas[0]?.devengado || 0,
-    dias: Number(recibo.diasTrabajados) || 15,
+    dias: recibo.diasTrabajados == null ? null : Number(recibo.diasTrabajados),
   };
 }
 
@@ -136,7 +136,7 @@ export async function generarRecibosNomina(recibos) {
   ]);
 
   const doc = new jsPDF({ unit: 'pt', format: 'letter', compress: true });
-  doc.setProperties({ title: 'Recibos de pago de nómina', author: 'SISTEMA ESCOLTAS' });
+  doc.setProperties({ title: 'Nómina de personal', author: 'SISTEMA ESCOLTAS' });
 
   const PAGE_W = doc.internal.pageSize.getWidth();
   const PAGE_H = doc.internal.pageSize.getHeight();
@@ -190,7 +190,7 @@ export async function generarRecibosNomina(recibos) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
     doc.setTextColor(71, 85, 105);
-    doc.text(pdfSafe(recibo.subtituloEmpresa || 'Comprobante de Pago de Personal'), tx, y + 32, { maxWidth: maxEmpW });
+    doc.text(pdfSafe(recibo.subtituloEmpresa || (recibo.pagado ? 'Comprobante de pago de personal' : 'Detalle de remuneración del personal')), tx, y + 32, { maxWidth: maxEmpW });
 
     y += Math.max(LOGO, 40) + 6;
 
@@ -201,7 +201,8 @@ export async function generarRecibosNomina(recibos) {
     y += 14;
 
     // 2. TÍTULO FORMAL EN MAYÚSCULAS
-    const titulo = 'RECIBO DE PAGO DE NOMINA';
+    const titulo = recibo.pagado ? 'RECIBO DE PAGO DE NÓMINA' : 'DETALLE DE NÓMINA';
+    const estado = recibo.estado || (recibo.pagado ? 'Pagado' : 'Pendiente');
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(15, 23, 42);
     let fontSizeTitulo = 12;
@@ -222,8 +223,9 @@ export async function generarRecibosNomina(recibos) {
     const filasDatos = [
       ['Trabajador', pdfSafe(recibo.nombre || '—'), 'Cédula / Código', pdfSafe(cedulaCod)],
       ['Cargo', pdfSafe(recibo.cargo || 'Escolta de Seguridad'), 'Departamento', pdfSafe(recibo.departamento || 'Operaciones')],
-      ['Período', pdfSafe(periodoTexto), 'Días', pdfSafe(`${dias} trabajados`)],
-      ['Salario Quincenal', pdfSafe(usd(sueldoBase)), 'Salario Diario', pdfSafe(usd(salarioDiario))],
+      ['Período', pdfSafe(periodoTexto), 'Días', pdfSafe(dias == null ? 'Sin registrar' : `${dias} trabajados`)],
+      ['Estado de pago', pdfSafe(estado), 'Abonos confirmados', pdfSafe(recibo.abonos == null ? 'Sin datos' : usd(recibo.abonos))],
+      ['Salario del período', pdfSafe(usd(sueldoBase)), 'Salario Diario', pdfSafe(usd(salarioDiario))],
     ];
 
     autoTable(doc, {
@@ -262,7 +264,7 @@ export async function generarRecibosNomina(recibos) {
         ],
         [
           '',
-          'NETO A PAGAR (USD)',
+          recibo.pagado ? 'NETO PAGADO (USD)' : 'NETO DEL PERÍODO (USD)',
           '',
           '',
           { content: pdfSafe(usd(neto)), styles: { halign: 'right' } },
@@ -287,7 +289,11 @@ export async function generarRecibosNomina(recibos) {
     doc.setFontSize(8.5);
     doc.setTextColor(30, 41, 59);
     const delPeriodo = periodoTexto && periodoTexto !== '—' ? ` correspondiente al período del ${periodoTexto}` : '';
-    const conformidad = `Certifico haber recibido la cantidad de ${usd(neto)}, conforme a la totalidad de mi remuneración${delPeriodo}. Y firmo en señal de conformidad.`;
+    const conformidad = recibo.pagado
+      ? `Certifico haber recibido la cantidad de ${usd(neto)}, conforme a la totalidad de mi remuneración${delPeriodo}. Y firmo en señal de conformidad.`
+      : recibo.abonos == null
+        ? 'Detalle informativo. El saldo de pago no está disponible.'
+        : `Saldo pendiente según los abonos confirmados: ${usd(Math.max(0, neto - recibo.abonos))}.`;
     const lineasConf = doc.splitTextToSize(pdfSafe(conformidad), ANCHO_UTIL);
     if (y + 10 + lineasConf.length * 10 > limiteInferiorPdf(PAGE_H)) {
       doc.addPage();
@@ -296,20 +302,22 @@ export async function generarRecibosNomina(recibos) {
     doc.text(lineasConf, MARGIN, y + 10, { align: 'justify', maxWidth: ANCHO_UTIL });
     y += 10 + lineasConf.length * 10;
 
-    // 6. FIRMA ÚNICA CENTRADA AL PIE DE LA HOJA (Regla MGG: nunca partida entre hojas)
-    const fy = limiteInferiorPdf(PAGE_H) - 42;
-    if (y + 18 > fy) doc.addPage();
-    const colW = (ANCHO_UTIL - 40) / 2;
-    const x0 = (PAGE_W - colW) / 2;
-    doc.setDrawColor(120);
-    doc.setLineWidth(0.7);
-    doc.line(x0, fy, x0 + colW, fy);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9);
-    doc.setTextColor(30, 41, 59);
-    doc.text('Firma del trabajador', x0 + colW / 2, fy + 12, { align: 'center' });
-    doc.setFont('helvetica', 'bold');
-    doc.text(pdfSafe(recibo.nombre || ''), x0 + colW / 2, fy + 24, { align: 'center' });
+    if (recibo.pagado) {
+      // 6. FIRMA ÚNICA CENTRADA AL PIE DE LA HOJA (Regla MGG: nunca partida entre hojas)
+      const fy = limiteInferiorPdf(PAGE_H) - 42;
+      if (y + 18 > fy) doc.addPage();
+      const colW = (ANCHO_UTIL - 40) / 2;
+      const x0 = (PAGE_W - colW) / 2;
+      doc.setDrawColor(120);
+      doc.setLineWidth(0.7);
+      doc.line(x0, fy, x0 + colW, fy);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(30, 41, 59);
+      doc.text('Firma del trabajador', x0 + colW / 2, fy + 12, { align: 'center' });
+      doc.setFont('helvetica', 'bold');
+      doc.text(pdfSafe(recibo.nombre || ''), x0 + colW / 2, fy + 24, { align: 'center' });
+    }
 
     // Nota discreta de estado y paginación en lote
     doc.setDrawColor(214, 220, 229);
@@ -319,7 +327,7 @@ export async function generarRecibosNomina(recibos) {
     doc.setFontSize(7.5);
     doc.setTextColor(100, 116, 139);
     doc.text(
-      pdfSafe(recibo.pagado ? 'Comprobante de pago · SISTEMA ESCOLTAS' : 'Detalle de nómina pendiente de pago · SISTEMA ESCOLTAS'),
+      pdfSafe(recibo.pagado ? 'Comprobante de pago · SISTEMA ESCOLTAS' : `Detalle de nómina · ${estado} · SISTEMA ESCOLTAS`),
       MARGIN,
       PAGE_H - 16,
     );

@@ -104,7 +104,7 @@ export default function CalendarioDescansos({ escoltas, permisos, rotacion, alEl
           </div>
         </div>
         <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-          <span className="font-semibold text-brand-300">Barra · Libre</span>
+          <span className="font-semibold text-brand-300">L o barra de color · Libre</span>
           <span className="text-emerald-300">A · Activo</span>
           <span className="text-slate-400">— · Sin programación</span>
         </p>
@@ -138,22 +138,26 @@ export default function CalendarioDescansos({ escoltas, permisos, rotacion, alEl
                     {(alElegir
                       ? tramos.flatMap((tramo) => Array.from({ length: tramo.dias }, (_, offset) => ({
                         ...tramo, inicio: tramo.inicio + offset, dias: 1,
+                        uneAnterior: offset > 0,
+                        uneSiguiente: offset < tramo.dias - 1,
                       })))
-                      : tramos).map(({ estado, inicio, dias, color }) => {
+                      : tramos).map(({ estado, inicio, dias, color, uneAnterior, uneSiguiente }) => {
                       const detalle = `${nombre} · ${ESTADOS[estado]} · ${fechas[inicio]}${dias > 1 ? ' a ' + fechas[inicio + dias - 1] : ''}`;
                       const fecha = fechas[inicio];
                       const permisoDelDia = permisosPorEscolta.get(id)?.find((permiso) =>
                         permiso.fecha_inicio <= fecha && (permiso.fecha_fin || permiso.fecha_inicio) >= fecha);
+                      const pendiente = alElegir && permisoDelDia?.estado === 'pendiente';
                       const movible = alMover && permisoDelDia?.fecha_inicio === fecha;
                       const etiqueta = permisoDelDia
                         ? detalle + (permisoDelDia.estado === 'pendiente' ? ' · Permiso pendiente' : ' · Permiso aprobado')
                         : detalle;
                       const contenido = (
                         <>
-                          {estado === 'libre' ? <span className="block truncate rounded-md px-1 py-1.5 font-bold text-[#141414]"
+                          {estado === 'libre' ? <span className={`block min-h-8 truncate px-1 py-2 font-bold text-[#141414] ${uneAnterior ? '' : 'rounded-l-md'} ${uneSiguiente ? '' : 'rounded-r-md'}`}
                             style={{ backgroundColor: COLORES[color % COLORES.length] }}
-                            aria-label={detalle}>{dias > 1 ? `${dias} d · Libre` : 'L'}</span>
-                            : <span aria-label={detalle} className={estado === 'activo' ? 'font-semibold text-emerald-300' : 'text-slate-500'}>{estado === 'activo' ? 'A' : estado === 'desconocido' ? '…' : '—'}</span>}
+                            aria-label={detalle}>{pendiente ? 'P' : dias === 1 && !uneAnterior && !uneSiguiente ? 'L' : null}</span>
+                            : pendiente ? <span className="font-semibold text-amber-300">P</span>
+                              : <span aria-label={detalle} className={estado === 'activo' ? 'font-semibold text-emerald-300' : 'text-slate-500'}>{estado === 'activo' ? 'A' : estado === 'desconocido' ? '…' : '—'}</span>}
                         </>
                       );
                       return (
@@ -167,15 +171,13 @@ export default function CalendarioDescansos({ escoltas, permisos, rotacion, alEl
                             evento.preventDefault();
                             alMover(permisoId, id, fecha);
                           } : undefined}
-                          className={`border-b border-r border-[#333944] px-0.5 py-1 text-center ${fecha === hoy ? 'bg-[#30281f]' : 'bg-[#272c34]'}`}>
+                          className={`border-b border-[#333944] py-1 text-center ${uneAnterior ? '' : 'pl-0.5'} ${uneSiguiente ? '' : 'border-r pr-0.5'} ${fecha === hoy ? 'bg-[#30281f]' : 'bg-[#272c34]'}`}>
                           {alElegir ? (
                             <button type="button" aria-label={etiqueta} draggable={Boolean(movible)}
                               onDragStart={movible ? (evento) => evento.dataTransfer.setData(TIPO_ARRASTRE, permisoDelDia.id) : undefined}
                               onClick={() => alElegir(id, fecha)}
-                              className={`block min-h-8 w-full rounded-md hover:bg-slate-700 ${movible ? 'cursor-grab ring-1 ring-inset ring-amber-400/50' : ''}`}>
-                              {permisoDelDia?.estado === 'pendiente'
-                                ? <span className="font-semibold text-amber-300">P</span>
-                                : contenido}
+                              className={`relative block min-h-8 w-full rounded-md hover:bg-slate-700 focus-visible:z-[1] ${movible ? 'cursor-grab ring-1 ring-inset ring-amber-400/50' : ''}`}>
+                              {contenido}
                             </button>
                           ) : contenido}
                         </td>

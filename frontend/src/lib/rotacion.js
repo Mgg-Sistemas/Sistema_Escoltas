@@ -35,6 +35,17 @@ export function permisoEnFecha(permiso, escoltaId, fecha) {
     && permiso.fecha_inicio <= fecha && (permiso.fecha_fin || permiso.fecha_inicio) >= fecha;
 }
 
+export function diasSinDescanso(periodo, escoltaId, permisos, rotacion) {
+  if (!periodo?.fecha_inicio || !periodo?.fecha_fin || !escoltaId) return null;
+  const permisosPersona = permisos.filter((permiso) => permiso.escolta_id === escoltaId);
+  let dias = 0;
+  for (let fecha = periodo.fecha_inicio; fecha <= periodo.fecha_fin; fecha = fechaRotacion(fecha, 1)) {
+    if (descansoProgramado(rotacion, escoltaId, fecha) !== true
+      && !permisosPersona.some((permiso) => permisoEnFecha(permiso, escoltaId, fecha))) dias++;
+  }
+  return dias;
+}
+
 export function asignacionEnFecha(asignacion, escoltaId, fecha) {
   const { estado, fecha_inicio, fecha_fin, escolta_id } = asignacion;
   return escolta_id === escoltaId && ['activa', 'activo', 'planificada', 'finalizada'].includes(estado)
