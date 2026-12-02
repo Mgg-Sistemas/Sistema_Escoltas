@@ -5,6 +5,7 @@ import {
   CalendarClock,
   CheckCircle2,
   FileCheck2,
+  FileText,
   Filter,
   MessageCircle,
   Plus,
@@ -26,9 +27,12 @@ import {
 } from '../components/ui.jsx';
 import { api, apiFetch } from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { crear, formatearFecha, listar, nombreCompleto, TABLAS } from '../lib/data.js';
+import { crear, formatearFecha, formatearFechaHora, hoyISO, listar, nombreCompleto, TABLAS } from '../lib/data.js';
 import { fechaRotacion } from '../lib/rotacion.js';
 import { estadoLabel, estadoTone, OPCIONES_ESTADO_PERMISO } from '../lib/constants.js';
+
+import ExportarModuloModal from '../reportes/ExportarModuloModal.tsx';
+import { ambitoPermisos, diasPermiso, PERMISO_RELACIONES } from '../reportes/fuentesReportes.js';
 
 const FORM_VACIO = {
   escolta_id: '',
@@ -64,6 +68,8 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
   const [busqueda, setBusqueda] = useState('');
   const [filtroEstado, setFiltroEstado] = useState('todos');
   const [permisoCalendario, setPermisoCalendario] = useState(null);
+  const [reportePermiso, setReportePermiso] = useState(false);
+  const [mensajePermiso, setMensajePermiso] = useState(null);
   const [modalSolicitud, setModalSolicitud] = useState(false);
   const [formulario, setFormulario] = useState(FORM_VACIO);
   const [errores, setErrores] = useState({});
@@ -75,7 +81,7 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
     setCargando(true);
     try {
       const resultados = await Promise.allSettled([
-        listar(TABLAS.permisos, { ordenarPor: 'fecha_inicio', ascendente: false }),
+        listar(TABLAS.permisos, { select: `*,${PERMISO_RELACIONES}`, ordenarPor: 'fecha_inicio', ascendente: false }),
         listar(TABLAS.tiposPermiso, { ordenarPor: 'nombre', ascendente: true }),
         listar(TABLAS.escoltas, { ordenarPor: 'nombres', ascendente: true }),
       ]);
@@ -139,13 +145,37 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
     setModalSolicitud(false);
     if (solicitarPermiso.abierta) solicitarPermiso.cerrar();
   };
+  const cerrarDetalle = () => {
+    setPermisoCalendario(null);
+    setMensajePermiso(null);
+  };
+
+  const abrirDetalle = (permiso) => {
+    setMensajePermiso(null);
+    setPermisoCalendario({ permiso, inicio: permiso.fecha_inicio, fin: permiso.fecha_fin || '' });
+  };
+
+  const mensajeWhatsApp = (permiso) => {
+    const desde = formatearFecha(permiso.fecha_inicio);
+    const hasta = formatearFecha(permiso.fecha_fin || permiso.fecha_inicio);
+    return [
+      permiso.estado === 'aprobado' ? '*Constancia de permiso aprobado*' : '*Detalle de solicitud de permiso*',
+      `Personal: ${nombreCompleto(mapas.escoltas[permiso.escolta_id])}`,
+      `Tipo: ${nombreTipo(mapas.tipos[permiso.tipo_id])}`,
+      `Estado: ${estadoLabel(permiso.estado)}`,
+      `Período: ${desde === hasta ? desde : desde + ' al ' + hasta}`,
+      permiso.aprobado_at && `Revisión: ${formatearFechaHora(permiso.aprobado_at)}`,
+      `Referencia: ${permiso.id}`,
+    ].filter(Boolean).join('\n');
+  };
+
   const seleccionarDia = (escoltaId, fecha) => {
     const existente = permisos.find((permiso) => permiso.escolta_id === escoltaId
       && ['pendiente', 'aprobado'].includes(permiso.estado)
       && permiso.fecha_inicio <= fecha && (permiso.fecha_fin || permiso.fecha_inicio) >= fecha);
     if (proximosDescansos.abierta) proximosDescansos.cerrar();
-    if (existente) setPermisoCalendario({ permiso: existente, inicio: existente.fecha_inicio, fin: existente.fecha_fin || '' });
-    else abrirSolicitud({ escoltaId, fecha });
+    if (existente) abrirDetalle(existente);
+    else if (puedeSolicitar) abrirSolicitud({ escoltaId, fecha });
   };
   const moverPermiso = (id, escoltaId, fecha) => {
     const permiso = permisos.find((fila) => String(fila.id) === id && fila.escolta_id === escoltaId
@@ -153,6 +183,7 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
     if (!puedeRevisar || !permiso || permiso.fecha_inicio === fecha) return;
     const duracion = permiso.fecha_fin ? (Date.parse(permiso.fecha_fin) - Date.parse(permiso.fecha_inicio)) / 86_400_000 : 0;
     if (proximosDescansos.abierta) proximosDescansos.cerrar();
+    setMensajePermiso(null);
     setPermisoCalendario({ permiso, inicio: fecha, fin: permiso.fecha_fin ? fechaRotacion(fecha, duracion) : '' });
   };
   const guardarFechas = async () => {
@@ -164,7 +195,7 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
         method: 'PATCH', body: { fecha_inicio: inicio, fecha_fin: fin || inicio, fecha_inicio_anterior: permiso.fecha_inicio,
           fecha_fin_anterior: permiso.fecha_fin || null },
       });
-      setPermisoCalendario(null);
+      cerrarDetalle();
       await cargar();
       toast.success('Fechas actualizadas');
     } catch (error) {
@@ -175,7 +206,7 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
   };
   const calendario = (!cargando || escoltas.length > 0)
     ? <CalendarioDescansos escoltas={escoltas} permisos={permisos} rotacion={rotacion}
-      alElegir={puedeSolicitar ? seleccionarDia : undefined} alMover={puedeRevisar ? moverPermiso : undefined} />
+      alElegir={seleccionarDia} soloConsultar={!puedeSolicitar} alMover={puedeRevisar ? moverPermiso : undefined} />
     : null;
 
   const cambiar = (campo, valor) => setFormulario((actual) => ({ ...actual, [campo]: valor }));
@@ -290,6 +321,30 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
     { key: 'estado', label: 'Estado', render: (fila) => <Badge tone={estadoTone(fila.estado)}>{estadoLabel(fila.estado)}</Badge> },
   ];
 
+  const permisoAbierto = permisoCalendario?.permiso;
+  const permisoVigente = permisos.find((permiso) => permiso.id === permisoAbierto?.id) ?? permisoAbierto;
+  const personalPermiso = mapas.escoltas[permisoVigente?.escolta_id];
+  const tipoPermiso = mapas.tipos[permisoVigente?.tipo_id];
+  const editable = puedeRevisar && ['pendiente', 'aprobado'].includes(permisoVigente?.estado);
+  const fechaModificada = permisoCalendario && (permisoCalendario.inicio !== permisoAbierto.fecha_inicio
+    || (permisoCalendario.fin || permisoCalendario.inicio) !== (permisoAbierto.fecha_fin || permisoAbierto.fecha_inicio));
+  const hoy = hoyISO();
+  const vigencia = permisoVigente?.estado === 'aprobado' && (
+    hoy < permisoVigente.fecha_inicio ? 'Programado'
+    : hoy > (permisoVigente.fecha_fin || permisoVigente.fecha_inicio) ? 'Finalizado' : 'Vigente'
+  );
+  const identPermiso = permisoVigente ? String(permisoVigente.id).slice(0, 8).toUpperCase() : '';
+  const datosPermiso = permisoVigente ? [
+    ['Inicio', formatearFecha(permisoVigente.fecha_inicio)],
+    ['Fin', formatearFecha(permisoVigente.fecha_fin || permisoVigente.fecha_inicio)],
+    ['Duración', diasPermiso(permisoVigente) ?? '—'],
+    ['Registrado', formatearFechaHora(permisoVigente.created_at)],
+    ['Solicitante', permisoVigente.solicitante?.full_name || '—'],
+    ['Revisado', formatearFechaHora(permisoVigente.aprobado_at)],
+    ['Revisor', permisoVigente.revisor?.full_name || '—'],
+    ['Última actualización', formatearFechaHora(permisoVigente.updated_at)],
+  ] : [];
+
   const pendientes = filtrados.filter((permiso) => permiso.estado === 'pendiente').length;
 
 
@@ -366,20 +421,12 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
             emptyIcon={FileCheck2}
             actions={(fila) => (
               <>
+                <Button variant="outline" size="sm" leftIcon={FileText} onClick={() => abrirDetalle(fila)}>Ver detalle</Button>
                 {fila.estado === 'aprobado' && (
                   <Button variant="outline" size="sm" leftIcon={MessageCircle} onClick={() => {
-                    const persona = nombreCompleto(mapas.escoltas[fila.escolta_id]);
-                    const desde = formatearFecha(fila.fecha_inicio);
-                    const hasta = formatearFecha(fila.fecha_fin || fila.fecha_inicio);
-                    const mensaje = [
-                      '*Constancia de permiso aprobado*',
-                      `Personal: ${persona}`,
-                      `Tipo: ${nombreTipo(mapas.tipos[fila.tipo_id])}`,
-                      `Vigencia: ${desde === hasta ? desde : desde + ' al ' + hasta}`,
-                      `Referencia: ${fila.id}`,
-                    ].join('\n');
-                    window.open(`https://wa.me/?text=${encodeURIComponent(mensaje)}`, '_blank', 'noopener,noreferrer');
-                  }}>Compartir por WhatsApp</Button>
+                    abrirDetalle(fila);
+                    setMensajePermiso(mensajeWhatsApp(fila));
+                  }}>WhatsApp</Button>
                 )}
                 {puedeRevisar && fila.estado === 'pendiente' && (
                   <>
@@ -404,32 +451,79 @@ export default function Permisos({ rotacion, mostrarSolicitudes }) {
         </Card>
       </div>}
 
-      <Modal open={Boolean(permisoCalendario)} title={puedeRevisar ? 'Cambiar fechas del permiso' : 'Detalle del permiso'}
-        onClose={() => { if (!guardando) setPermisoCalendario(null); }}
-        footer={puedeRevisar && permisoCalendario && (
+      <Modal open={Boolean(permisoVigente) && !reportePermiso} title="Detalle del permiso" size="lg"
+        onClose={() => { if (!guardando) cerrarDetalle(); }}
+        footer={editable && (
           <Button onClick={guardarFechas} loading={guardando}
-            disabled={!permisoCalendario.inicio || Boolean(permisoCalendario.fin && permisoCalendario.fin < permisoCalendario.inicio)}>Guardar fechas</Button>
+            disabled={!fechaModificada || !permisoCalendario.inicio || Boolean(permisoCalendario.fin && permisoCalendario.fin < permisoCalendario.inicio)}>
+            Guardar fechas
+          </Button>
         )}>
-        {permisoCalendario && (
-          <div className="space-y-3">
-            <div className="rounded-xl border border-slate-800 bg-[#0e1217] p-3 text-sm text-slate-200">
-              <p className="font-semibold">{nombreTipo(mapas.tipos[permisoCalendario.permiso.tipo_id])} · {estadoLabel(permisoCalendario.permiso.estado)}</p>
-              <p className="mt-1 text-xs text-slate-300">
-                <strong className="text-slate-100">Motivo:</strong> {permisoCalendario.permiso.motivo || 'Sin motivo registrado'}
-              </p>
-              {permisoCalendario.permiso.notas_revision && (
-                <p className="mt-1 text-xs text-slate-400">
-                  <strong className="text-slate-300">Notas de revisión:</strong> {permisoCalendario.permiso.notas_revision}
-                </p>
+        {permisoVigente && (
+          <div className="space-y-4">
+            <section className="space-y-4 rounded-2xl border border-slate-700 bg-slate-900/50 p-4 sm:p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="font-mono text-xs font-semibold text-brand-300" title={permisoVigente.id}>Permiso {identPermiso}</p>
+                  <p className="mt-1 text-lg font-bold">{nombreCompleto(personalPermiso)}</p>
+                  <p className="text-sm text-slate-400">{[nombreTipo(tipoPermiso), personalPermiso?.codigo].filter(Boolean).join(' · ')}</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone={estadoTone(permisoVigente.estado)}>{estadoLabel(permisoVigente.estado)}</Badge>
+                  {vigencia && <Badge>{vigencia}</Badge>}
+                </div>
+              </div>
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-slate-700 pt-4 text-sm sm:grid-cols-3">
+                {datosPermiso.map(([campo, valor]) => (
+                  <div key={campo} className="min-w-0">
+                    <dt className="text-xs text-slate-400">{campo}</dt>
+                    <dd className="mt-0.5 break-words font-semibold">{campo === 'Duración' && typeof valor === 'number'
+                      ? `${valor} ${valor === 1 ? 'día calendario' : 'días calendario'}` : valor}</dd>
+                  </div>
+                ))}
+              </dl>
+              <dl className="grid gap-3 border-t border-slate-700 pt-4 text-sm sm:grid-cols-2">
+                <div className="min-w-0"><dt className="text-xs text-slate-400">Motivo</dt>
+                  <dd className="mt-1 whitespace-pre-wrap break-words">{permisoVigente.motivo || '—'}</dd></div>
+                <div className="min-w-0"><dt className="text-xs text-slate-400">Notas de revisión</dt>
+                  <dd className="mt-1 whitespace-pre-wrap break-words">{permisoVigente.notas_revision || '—'}</dd></div>
+              </dl>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Button variant="outline" leftIcon={FileText} disabled={guardando} onClick={() => setReportePermiso(true)}>Reporte dinámico</Button>
+                <Button variant="outline" leftIcon={MessageCircle} aria-expanded={mensajePermiso !== null}
+                  className="border-emerald-700 text-emerald-300" onClick={() => setMensajePermiso((actual) =>
+                    actual === null ? mensajeWhatsApp(permisoVigente) : null)}>WhatsApp</Button>
+              </div>
+              {mensajePermiso !== null && (
+                <div className="space-y-2">
+                  <Textarea label="Mensaje para WhatsApp" rows={7} value={mensajePermiso} onChange={(e) => setMensajePermiso(e.target.value)} />
+                  <Button size="sm" variant="success" leftIcon={MessageCircle} disabled={!mensajePermiso.trim()}
+                    onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(mensajePermiso)}`, '_blank', 'noopener,noreferrer')}>
+                    Abrir WhatsApp
+                  </Button>
+                </div>
               )}
-            </div>
-            <Input label="Fecha de inicio" type="date" required value={permisoCalendario.inicio} disabled={guardando || !puedeRevisar}
-              onChange={(e) => setPermisoCalendario((prev) => ({ ...prev, inicio: e.target.value }))} />
-            <Input label="Fecha de fin" type="date" value={permisoCalendario.fin} min={permisoCalendario.inicio} disabled={guardando || !puedeRevisar}
-              onChange={(e) => setPermisoCalendario((prev) => ({ ...prev, fin: e.target.value }))} />
+            </section>
+            {editable && (
+              <fieldset className="grid gap-3 rounded-xl border border-slate-700 px-4 pb-4 pt-2 sm:grid-cols-2">
+                <legend className="px-1 text-sm font-semibold">Cambiar fechas</legend>
+                <Input label="Fecha de inicio" type="date" required value={permisoCalendario.inicio} disabled={guardando}
+                  onChange={(e) => setPermisoCalendario((prev) => ({ ...prev, inicio: e.target.value }))} />
+                <Input label="Fecha de fin" type="date" value={permisoCalendario.fin} min={permisoCalendario.inicio} disabled={guardando}
+                  onChange={(e) => setPermisoCalendario((prev) => ({ ...prev, fin: e.target.value }))} />
+              </fieldset>
+            )}
           </div>
         )}
       </Modal>
+      {reportePermiso && permisoVigente && (
+        <ExportarModuloModal archivo="permiso-individual" presentacionInicial="fichas"
+          ambitos={[{
+            ...ambitoPermisos([{ ...permisoVigente, escoltas: personalPermiso, tipos_permiso: tipoPermiso }], `permiso ${identPermiso}`),
+            id: `permiso-${identPermiso}`,
+          }]}
+          onClose={() => setReportePermiso(false)} />
+      )}
 
       <Modal
         open={modalSolicitud}

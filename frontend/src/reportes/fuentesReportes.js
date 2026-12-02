@@ -78,14 +78,33 @@ export async function reportePersonal(senal) {
     ]))];
 }
 
+export const PERMISO_RELACIONES = 'solicitante:profiles!permisos_solicitado_por_fkey(full_name),revisor:profiles!permisos_aprobado_por_fkey(full_name)';
+
+export function diasPermiso(permiso) {
+  const inicio = Date.parse(permiso.fecha_inicio);
+  const fin = Date.parse(permiso.fecha_fin || permiso.fecha_inicio);
+  return Number.isFinite(inicio) && fin >= inicio ? (fin - inicio) / 86_400_000 + 1 : null;
+}
+
+export function ambitoPermisos(filas, titulo = 'Solicitudes de permiso') {
+  return definirAmbito('descansos-y-permisos', titulo, [
+    'Personal', 'Código', 'Tipo', 'Estado', 'Inicio', 'Fin', 'Días calendario',
+    'Registrado', 'Solicitante', 'Revisado', 'Revisor', 'Última actualización', 'Motivo', 'Notas de revisión', 'Referencia',
+  ], filas.map((r) => [
+    nombre(r.escoltas), r.escoltas?.codigo, r.tipos_permiso?.nombre || r.tipos_permiso?.descripcion,
+    etiqueta(r), r.fecha_inicio, r.fecha_fin || r.fecha_inicio, diasPermiso(r),
+    r.created_at, r.solicitante?.full_name, r.aprobado_at, r.revisor?.full_name, r.updated_at,
+    r.motivo, r.notas_revision, r.id,
+  ]));
+}
+
 export function reporteOperacion(verPermisos, verTurnos) {
   return async (senal) => {
     const resultado = [];
     if (verPermisos) {
-      const filas = await leer(TABLAS.permisos, 'id,fecha_inicio,fecha_fin,estado,motivo,escoltas(nombres,apellidos),tipos_permiso(nombre)', senal);
-      resultado.push(definirAmbito('descansos-y-permisos', 'Solicitudes de permiso',
-        ['Personal', 'Tipo', 'Inicio', 'Fin', 'Estado', 'Motivo'],
-        filas.map((r) => [nombre(r.escoltas), r.tipos_permiso?.nombre, r.fecha_inicio, r.fecha_fin, etiqueta(r), r.motivo])));
+      const filas = await leer(TABLAS.permisos,
+        `id,fecha_inicio,fecha_fin,estado,motivo,notas_revision,created_at,updated_at,aprobado_at,escoltas(nombres,apellidos,codigo),tipos_permiso(nombre),${PERMISO_RELACIONES}`, senal);
+      resultado.push(ambitoPermisos(filas));
     }
     if (verTurnos) {
       const filas = await leer(TABLAS.asignaciones, 'id,fecha_inicio,fecha_fin,estado,escoltas(nombres,apellidos),clientes(nombre),turnos(nombre)', senal);

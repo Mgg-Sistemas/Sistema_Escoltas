@@ -6,7 +6,7 @@ const catalogo: Record<string, Campos> = {
   carnets: { entidad: 'Nombre', dimensiones: ['Clasificación', 'Estado'], fecha: 'Vencimiento' },
   'fichas-administrativas': { entidad: 'Nombre', dimensiones: ['Empresa', 'Cargo', 'Estado'], fecha: 'Ingreso' },
   'anticipos-prestamos': { entidad: 'Personal', dimensiones: ['Tipo', 'Moneda', 'Estado'], fecha: 'Fecha', metricas: ['Otorgado', 'Saldo'], moneda: 'Moneda' },
-  'descansos-y-permisos': { entidad: 'Personal', dimensiones: ['Tipo', 'Estado'], fecha: 'Inicio' },
+  'descansos-y-permisos': { entidad: 'Personal', dimensiones: ['Tipo', 'Estado'], fecha: 'Inicio', metricas: ['Días calendario'] },
   'turnos-distribucion': { entidad: 'Personal', dimensiones: ['Destino', 'Turno', 'Estado'], fecha: 'Inicio' },
   asistencias: { entidad: 'Personal', dimensiones: ['Estado'], fecha: 'Fecha', metricas: ['Horas'] },
   'rotacion-grupos': { entidad: 'Equipo', dimensiones: ['Turno', 'Estado'], fecha: 'Fecha', metricas: ['Presencias'] },

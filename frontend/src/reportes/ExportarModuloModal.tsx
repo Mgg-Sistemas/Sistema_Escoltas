@@ -15,6 +15,7 @@ interface Props {
   onClose: () => void;
   deshabilitado?: boolean;
   extraSeccion?: React.ReactNode;
+  presentacionInicial?: Preferencias['presentacion'];
 }
 
 const VACIOS: Filtros = { desde: '', hasta: '', valores: {} };
@@ -25,7 +26,7 @@ const PILL_ACTIVA = 'bg-[#ff8a00] text-black font-bold shadow-md shadow-[#ff8a00
 const PILL_INACTIVA = 'border border-slate-700/80 bg-[#1c212b] text-slate-300 hover:border-slate-500 hover:text-white';
 const BLOQUE_CARD = 'space-y-2.5 rounded-2xl border border-slate-800 bg-[#141820] p-3.5';
 
-export default function ExportarModuloModal({ archivo, ambitos, cargarAmbitos, onClose, deshabilitado, extraSeccion }: Props) {
+export default function ExportarModuloModal({ archivo, ambitos, cargarAmbitos, onClose, deshabilitado, extraSeccion, presentacionInicial }: Props) {
   const toast = useToast();
   const [fuentes, setFuentes] = useState<Ambito[] | null>(null);
   const [error, setError] = useState('');
@@ -59,9 +60,10 @@ export default function ExportarModuloModal({ archivo, ambitos, cargarAmbitos, o
   const p = useMemo(() => {
     if (!ambito) return null;
     if (preferencias?.clave === clave) return preferencias.valores;
-    try { return preferenciasSeguras(ambito, JSON.parse(localStorage.getItem(clave) ?? 'null')); }
-    catch { return preferenciasSeguras(ambito); }
-  }, [ambito, clave, preferencias]);
+    const inicial = { presentacion: presentacionInicial };
+    try { return preferenciasSeguras(ambito, JSON.parse(localStorage.getItem(clave) ?? 'null') ?? inicial); }
+    catch { return preferenciasSeguras(ambito, inicial); }
+  }, [ambito, clave, preferencias, presentacionInicial]);
   const filtrosDisponibles = useMemo(() => ambito ? opcionesDe(ambito) : [], [ambito]);
   const tabActiva = filtrosDisponibles.find((f) => f.nombre === filtroTab)?.nombre ?? filtrosDisponibles[0]?.nombre ?? '';
   const filtroActual = filtrosDisponibles.find((f) => f.nombre === tabActiva);

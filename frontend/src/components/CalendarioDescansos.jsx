@@ -18,7 +18,7 @@ function cubre(registro, fecha, indefinido = false) {
     && (registro.fecha_fin || (indefinido ? '9999-12-31' : registro.fecha_inicio)) >= fecha;
 }
 
-export default function CalendarioDescansos({ escoltas, permisos, rotacion, alElegir, alMover }) {
+export default function CalendarioDescansos({ escoltas, permisos, rotacion, alElegir, alMover, soloConsultar = false }) {
   const idBusqueda = React.useId();
   const hoy = HOY.format(new Date());
   const [mes, setMes] = useState(() => new Date(hoy.slice(0, 7) + '-01T00:00:00Z'));
@@ -108,7 +108,7 @@ export default function CalendarioDescansos({ escoltas, permisos, rotacion, alEl
           <span className="text-emerald-300">A · Activo</span>
           <span className="text-slate-400">— · Sin programación</span>
         </p>
-        {alElegir && <p className="text-xs text-slate-400">Selecciona un día para abrir un permiso. P indica un permiso pendiente.</p>}
+        {alElegir && <p className="text-xs text-slate-400">{soloConsultar ? 'Selecciona un día con permiso para ver sus detalles.' : 'Selecciona un día para abrir un permiso. P indica un permiso pendiente.'}</p>}
         {!listado && escoltas.length > 0 && <p role="status">Cargando asignaciones…</p>}
         {listado?.error && <p role="status">No se pudieron cargar las asignaciones.</p>}
         {filasVisibles.length ? (
@@ -172,7 +172,7 @@ export default function CalendarioDescansos({ escoltas, permisos, rotacion, alEl
                             alMover(permisoId, id, fecha);
                           } : undefined}
                           className={`border-b border-[#333944] py-1 text-center ${uneAnterior ? '' : 'pl-0.5'} ${uneSiguiente ? '' : 'border-r pr-0.5'} ${fecha === hoy ? 'bg-[#30281f]' : 'bg-[#272c34]'}`}>
-                          {alElegir ? (
+                          {alElegir && (!soloConsultar || permisoDelDia) ? (
                             <button type="button" aria-label={etiqueta} draggable={Boolean(movible)}
                               onDragStart={movible ? (evento) => evento.dataTransfer.setData(TIPO_ARRASTRE, permisoDelDia.id) : undefined}
                               onClick={() => alElegir(id, fecha)}
