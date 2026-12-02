@@ -2,42 +2,25 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { Button, Card, Field, Input } from './ui.jsx';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
-import { categoriaEquipo, nombreCompleto, TABLAS } from '../lib/data.js';
-import { descansoProgramado, tramosCalendario } from '../lib/rotacion.js';
+import { TABLAS } from '../lib/data.js';
+import { construirMatrizCalendario, COLORES_LIBRE, ESTADOS_CALENDARIO as ESTADOS, nombreTipoPermiso } from '../lib/calendarioImagen.js';
 import { supabase } from '../lib/supabase.js';
 
 const MESES = new Intl.DateTimeFormat('es-VE', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const HOY = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Caracas' });
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 const TIPO_ARRASTRE = 'application/x-escoltas-permiso';
-const COLORES = ['#ff8c00', '#ffd700', '#c0c0c0', '#ffeb80', '#ffb800', '#ff6600', '#f2f2f2', '#a6a6a6'];
-const ESTADOS = {
-  libre: { texto: 'Libre', marca: 'L', estilo: 'border-orange-500/40 text-orange-300' },
-  permiso_aprobado: { texto: 'Permiso aprobado', marca: '✓', estilo: 'border-sky-500/40 text-sky-300', barra: 'bg-sky-500' },
-  permiso_pendiente: { texto: 'Permiso pendiente', marca: 'P', estilo: 'border-amber-500/40 text-amber-300', barra: 'bg-amber-400' },
-  activo: { texto: 'Activo', marca: 'A', estilo: 'border-emerald-500/40 text-emerald-300' },
-  pendiente: { texto: 'Sin programación', marca: '—', estilo: 'border-slate-600 text-slate-400' },
-  desconocido: { texto: 'Sin confirmar', marca: '…', estilo: 'border-slate-600 text-slate-400' },
-};
-
-function cubre(registro, fecha, indefinido = false) {
-  return registro.fecha_inicio && registro.fecha_inicio <= fecha
-    && (registro.fecha_fin || (indefinido ? '9999-12-31' : registro.fecha_inicio)) >= fecha;
-}
-
-export default function CalendarioDescansos({ escoltas, permisos, tiposPermiso, grupoId, grupos, rotacion, alElegir, alMover, soloConsultar = false }) {
+export default function CalendarioDescansos({ escoltas, permisos, tiposPermiso, grupoId, grupos, rotacion, alElegir, alMover, soloConsultar = false, filtrosCalendario, onFiltrosCalendario }) {
   const idBusqueda = React.useId();
   const hoy = HOY.format(new Date());
-  const [mes, setMes] = useState(() => new Date(hoy.slice(0, 7) + '-01T00:00:00Z'));
-  const [busqueda, setBusqueda] = useState('');
-  const [filtroEstado, setFiltroEstado] = useState('');
+  const { mes: prefijo, busqueda, filtroEstado } = filtrosCalendario;
+  const mes = new Date(prefijo + '-01T00:00:00Z');
+  const cambiarFiltro = (campo, valor) => onFiltrosCalendario((actual) => ({ ...actual, [campo]: valor }));
   const [consulta, setConsulta] = useState(null);
   const ultimaConsulta = useRef(0);
   const anio = mes.getUTCFullYear();
   const mesIndice = mes.getUTCMonth();
   const ultimoDia = new Date(Date.UTC(anio, mesIndice + 1, 0)).getUTCDate();
-  const prefijo = mes.toISOString().slice(0, 7);
-  const fechas = Array.from({ length: ultimoDia }, (_, i) => prefijo + '-' + String(i + 1).padStart(2, '0'));
   const cargarTurnos = useCallback(async () => {
     const solicitud = ++ultimaConsulta.current;
     try {
@@ -66,45 +49,11 @@ export default function CalendarioDescansos({ escoltas, permisos, tiposPermiso, 
   useRealtimeRecarga(cargarTurnos, { tablas: ['asignaciones'] });
 
   const listado = consulta?.prefijo === prefijo ? consulta : null;
-  const permisosPorEscolta = new Map();
-  for (const permiso of permisos) {
-    if (!['pendiente', 'aprobado'].includes(permiso.estado)) continue;
-    const anteriores = permisosPorEscolta.get(permiso.escolta_id) || [];
-    anteriores.push(permiso);
-    permisosPorEscolta.set(permiso.escolta_id, anteriores);
-  }
-  const asignacionesPorEscolta = new Map();
-  for (const asignacion of listado?.filas || []) {
-    const anteriores = asignacionesPorEscolta.get(asignacion.escolta_id) || [];
-    anteriores.push(asignacion);
-    asignacionesPorEscolta.set(asignacion.escolta_id, anteriores);
-  }
-  const filas = escoltas.map((escolta) => {
-    const permisosPersona = permisosPorEscolta.get(escolta.id) || [];
-    const permisosPorDia = fechas.map((fecha) => permisosPersona.find((permiso) => cubre(permiso, fecha)));
-    const asignaciones = asignacionesPorEscolta.get(escolta.id) || [];
-    const estados = fechas.map((fecha, i) => {
-      const permiso = permisosPorDia[i];
-      if (permiso) return `permiso_${permiso.estado}`;
-      const libre = descansoProgramado(escolta.estado === 'activo' ? rotacion : null, escolta.id, fecha);
-      if (libre === true) return 'libre';
-      if (libre === false || asignaciones.some((a) => cubre(a, fecha, a.estado !== 'finalizada'))) return 'activo';
-      return listado?.filas ? 'pendiente' : 'desconocido';
-    });
-    return { id: escolta.id, equipo: categoriaEquipo(escolta), nombre: nombreCompleto(escolta), estados, permisosPorDia, activo: escolta.estado === 'activo' };
+  const { fechas, grupos: equiposVisibles, totalPersonal } = construirMatrizCalendario({
+    escoltas, permisos, asignaciones: listado?.filas || [], asignacionesConfirmadas: Boolean(listado?.filas),
+    rotacion, categorias: grupos, grupoId, mes: prefijo, busqueda, filtroEstado,
   });
-  const filasVisibles = tramosCalendario(filas.filter(({ nombre, estados, equipo }) =>
-    nombre.toLocaleUpperCase('es').includes(busqueda.trim().toLocaleUpperCase('es'))
-    && (!filtroEstado || estados.includes(filtroEstado))
-    && (grupoId === 'todos' || equipo === grupoId)));
-  const filasPorEquipo = new Map();
-  for (const fila of filasVisibles) {
-    if (!filasPorEquipo.has(fila.equipo)) filasPorEquipo.set(fila.equipo, []);
-    filasPorEquipo.get(fila.equipo).push(fila);
-  }
-  const equiposVisibles = [...new Set([...grupos.map(({ id }) => id), ...filasPorEquipo.keys()])]
-    .filter((id) => filasPorEquipo.has(id));
-  const cambiarMes = (paso) => setMes(new Date(Date.UTC(anio, mesIndice + paso, 1)));
+  const cambiarMes = (paso) => cambiarFiltro('mes', new Date(Date.UTC(anio, mesIndice + paso, 1)).toISOString().slice(0, 7));
 
   return (
     <Card title="Calendario de descansos y trabajo">
@@ -114,7 +63,7 @@ export default function CalendarioDescansos({ escoltas, permisos, tiposPermiso, 
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
               <Input id={idBusqueda} type="search" className="pl-10" placeholder="Nombre o apellido"
-                value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+                value={busqueda} onChange={(e) => cambiarFiltro('busqueda', e.target.value)} />
             </div>
           </Field>
           <div className="flex items-center gap-2">
@@ -126,7 +75,7 @@ export default function CalendarioDescansos({ escoltas, permisos, tiposPermiso, 
         <div role="group" aria-label="Filtrar calendario por estado" className="flex flex-wrap gap-2 text-xs">
           {[['', { texto: 'Todos', estilo: 'border-slate-600 text-slate-200' }], ...Object.entries(ESTADOS)].map(([estado, { texto, marca, estilo }]) => (
             <button key={estado} type="button" aria-pressed={filtroEstado === estado}
-              onClick={() => setFiltroEstado(filtroEstado === estado ? '' : estado)}
+              onClick={() => cambiarFiltro('filtroEstado', filtroEstado === estado ? '' : estado)}
               className={`inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 font-semibold transition-colors ${estilo} ${filtroEstado === estado ? 'bg-slate-700 ring-1 ring-current' : 'bg-slate-900/30 hover:bg-slate-800'}`}>
               {marca && <span aria-hidden="true" className="font-mono">{marca}</span>}{texto}
             </button>
@@ -135,7 +84,7 @@ export default function CalendarioDescansos({ escoltas, permisos, tiposPermiso, 
         {alElegir && <p className="text-xs text-slate-400">{soloConsultar ? 'Selecciona una barra de permiso para ver sus detalles.' : 'Selecciona un permiso para ver sus detalles o un día para abrir una solicitud.'}</p>}
         {!listado && escoltas.length > 0 && <p role="status">Cargando asignaciones…</p>}
         {listado?.error && <p role="status">No se pudieron cargar las asignaciones.</p>}
-        {filasVisibles.length ? (
+        {totalPersonal ? (
           <div tabIndex={0} role="region" aria-label="Calendario mensual por escolta"
             className="scrollbar-thin max-h-[65vh] overflow-auto rounded-xl border border-[#333944]">
             <table className="w-full table-fixed border-separate border-spacing-0 text-xs">
@@ -153,15 +102,15 @@ export default function CalendarioDescansos({ escoltas, permisos, tiposPermiso, 
                   ))}
                 </tr>
               </thead>
-              {equiposVisibles.map((equipo) => (
+              {equiposVisibles.map(({ id: equipo, label, filas }) => (
               <tbody key={equipo}>
                 <tr className="bg-slate-900/75">
                   <th scope="rowgroup" className="sticky left-0 border-b border-slate-700 bg-[#1e293b] px-3 py-2 text-left font-semibold text-slate-100">
-                    {grupos.find(({ id }) => id === equipo)?.label || equipo.toUpperCase()} · {filasPorEquipo.get(equipo).length}
+                    {label} · {filas.length}
                   </th>
                   <td colSpan={fechas.length} className="border-b border-slate-700" />
                 </tr>
-                {filasPorEquipo.get(equipo).map(({ id, nombre, activo, tramos }) => (
+                {filas.map(({ id, nombre, activo, tramos }) => (
                   <tr key={id} className="h-11">
                     <th scope="row" title={nombre} className="sticky left-0 z-[1] truncate border-b border-r border-[#333944] bg-[#23272e] px-3 text-left text-[#e7ecf3]">
                       <span aria-hidden="true" className={`mr-2 inline-block h-2 w-2 rounded-full ${activo ? 'bg-emerald-400' : 'bg-slate-500'}`} />{nombre}
@@ -176,12 +125,12 @@ export default function CalendarioDescansos({ escoltas, permisos, tiposPermiso, 
                     )).map(({ estado, inicio, dias, color, uneAnterior, uneSiguiente, permiso }) => {
                       const { texto, marca, barra } = ESTADOS[estado];
                       const fecha = fechas[inicio];
-                      const tipo = permiso ? tiposPermiso?.[permiso.tipo_id]?.nombre || tiposPermiso?.[permiso.tipo_id]?.descripcion || 'Permiso' : '';
+                      const tipo = permiso ? nombreTipoPermiso(permiso, tiposPermiso) : '';
                       const etiqueta = [nombre, texto, tipo, dias === 1 ? fecha : `${fecha} a ${fechas[inicio + dias - 1]}`].filter(Boolean).join(' · ');
                       const movible = alMover && permiso?.fecha_inicio === fecha;
                       const contenido = permiso || estado === 'libre'
                         ? <span className={`block min-h-8 truncate px-1 py-2 font-bold text-slate-950 ${uneAnterior ? '' : 'rounded-l-md'} ${uneSiguiente ? '' : 'rounded-r-md'} ${barra || ''}`}
-                            style={permiso ? undefined : { backgroundColor: COLORES[color % COLORES.length] }}>
+                            style={permiso ? undefined : { backgroundColor: COLORES_LIBRE[color % COLORES_LIBRE.length] }}>
                             {permiso ? tipo : dias === 1 && !uneAnterior && !uneSiguiente ? marca : null}
                           </span>
                         : <span className={estado === 'activo' ? 'font-semibold text-emerald-300' : 'text-slate-500'}>{marca}</span>;

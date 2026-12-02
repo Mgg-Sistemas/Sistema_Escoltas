@@ -12,6 +12,7 @@ import { CLAVE_ROTACION, leerRotacion } from '../lib/rotacion.js';
 import { apiFetch } from '../lib/api.js';
 import { catalogoEquipos } from '../lib/equipos.js';
 import { Select } from '../components/ui.jsx';
+import { mesActualCaracas } from '../lib/calendarioImagen.js';
 import Permisos from './Permisos.jsx';
 
 export function RedirigirOperacion({ vista }) {
@@ -31,6 +32,7 @@ export default function DescansosYPermisos() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [solicitudesPendientes, setSolicitudesPendientes] = useState(0);
   const [grupoId, setGrupoId] = useState('todos');
+  const [filtrosCalendario, setFiltrosCalendario] = useState(() => ({ mes: mesActualCaracas(), busqueda: '', filtroEstado: '' }));
   const [categorias, setCategorias] = useState([]);
   const verPermisos = seccionesDescansos.includes('permisos');
   const verTurnos = seccionesDescansos.includes('distribucion');
@@ -70,7 +72,8 @@ export default function DescansosYPermisos() {
           <ReporteModulo
             archivo="descansos-y-permisos"
             cargarAmbitos={cargarReporte}
-            extraSeccion={<PanelCalendarioImagen rotacion={planActivo} grupoId={grupoId} onGrupo={setGrupoId} />}
+            extraSeccion={<PanelCalendarioImagen rotacion={planActivo} grupoId={grupoId} onGrupo={setGrupoId} grupos={grupos}
+              filtrosCalendario={filtrosCalendario} onFiltrosCalendario={setFiltrosCalendario} />}
           />
           <BotonRestablecerModulo
           modulo="descansos"
@@ -105,7 +108,8 @@ export default function DescansosYPermisos() {
           options={grupos.map(({ id, label }) => ({ value: id, label }))} />
       </div>
       {!mostrarSolicitudes && <MatrizRotacion key={`rot-${refreshKey}`} alGuardar={setRotacion} />}
-      {verPermisos && <Permisos key={`perm-${refreshKey}`} mostrarSolicitudes={mostrarSolicitudes} rotacion={planActivo} onPendientes={setSolicitudesPendientes} grupoId={grupoId} grupos={grupos} />}
+      {verPermisos && <Permisos key={`perm-${refreshKey}`} mostrarSolicitudes={mostrarSolicitudes} rotacion={planActivo} onPendientes={setSolicitudesPendientes} grupoId={grupoId} grupos={grupos}
+        filtrosCalendario={filtrosCalendario} onFiltrosCalendario={setFiltrosCalendario} />}
     </section>
   );
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { construirMatrizCalendario } from '../lib/calendarioImagen.js';
+import { construirMatrizCalendario, nombreTipoPermiso } from '../lib/calendarioImagen.js';
 
 const ESCOLTAS = [
   { id: '1', nombres: 'Carlos', apellidos: 'Pérez', codigo: 'ESC-01', notas: '[CAT:escolta]', estado: 'activo' },
@@ -12,7 +12,7 @@ const ESCOLTAS = [
 const CATEGORIAS = [{ id: 'vip', label: 'ESCOLTA VIP' }];
 
 const PERMISOS = [
-  { id: 'p1', escolta_id: '1', fecha_inicio: '2026-12-02', fecha_fin: '2026-12-03', estado: 'aprobado' },
+  { id: 'p1', escolta_id: '1', tipo_id: 'post-turno', fecha_inicio: '2026-12-02', fecha_fin: '2026-12-03', estado: 'aprobado' },
   { id: 'p2', escolta_id: '2', fecha_inicio: '2026-12-05', fecha_fin: '2026-12-05', estado: 'pendiente' },
 ];
 
@@ -39,11 +39,12 @@ test('construirMatrizCalendario agrupa por grupos de Personal en modo todos', ()
   );
 
   const lancero = matriz.grupos[0].filas[0];
-  assert.equal(lancero.tramos[1].estado, 'libre');
+  assert.equal(lancero.tramos[1].estado, 'permiso_aprobado');
+  assert.equal(nombreTipoPermiso(lancero.tramos[1].permiso, { 'post-turno': { nombre: 'Descanso de guardia (Post-Turno)' } }), 'Descanso de guardia (Post-Turno)');
   assert.equal(lancero.tramos[1].dias, 2);
 
   const kaibil = matriz.grupos[1].filas[0];
-  assert.equal(kaibil.pendientes[4], true);
+  assert.equal(kaibil.tramos.find(({ inicio }) => inicio === 4)?.estado, 'permiso_pendiente');
   assert.equal(kaibil.tramos[0].estado, 'activo');
 });
 
@@ -62,4 +63,12 @@ test('construirMatrizCalendario filtra correctamente por un grupo específico', 
   assert.equal(matriz.grupos.length, 1);
   assert.equal(matriz.grupos[0].label, 'KAIBIL');
   assert.equal(matriz.grupoLabel, 'KAIBIL');
+});
+
+test('construirMatrizCalendario combina los filtros de grupo, nombre y estado del módulo', () => {
+  const base = { escoltas: ESCOLTAS, permisos: PERMISOS, asignaciones: ASIGNACIONES, mes: '2026-12' };
+  const filtrada = construirMatrizCalendario({ ...base, busqueda: 'carlos', filtroEstado: 'permiso_aprobado' });
+  assert.equal(filtrada.totalPersonal, 1);
+  assert.equal(filtrada.grupos[0].filas[0].id, '1');
+  assert.equal(construirMatrizCalendario({ ...base, grupoId: 'seguridad', filtroEstado: 'permiso_aprobado' }).totalPersonal, 0);
 });

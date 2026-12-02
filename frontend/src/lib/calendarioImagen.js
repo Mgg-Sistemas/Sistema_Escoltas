@@ -15,7 +15,21 @@ function nombreCompleto(registro) {
 }
 
 const DIAS_SEMANA = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-const COLORES_LIBRE = ['#ff8c00', '#ffd700', '#c0c0c0', '#ffeb80', '#ffb800', '#ff6600', '#f2f2f2', '#a6a6a6'];
+export const COLORES_LIBRE = ['#ff8c00', '#ffd700', '#c0c0c0', '#ffeb80', '#ffb800', '#ff6600', '#f2f2f2', '#a6a6a6'];
+export const ESTADOS_CALENDARIO = {
+  libre: { texto: 'Libre', marca: 'L', estilo: 'border-orange-500/40 text-orange-300' },
+  permiso_aprobado: { texto: 'Permiso aprobado', marca: '✓', estilo: 'border-sky-500/40 text-sky-300', barra: 'bg-sky-500', color: '#0ea5e9' },
+  permiso_pendiente: { texto: 'Permiso pendiente', marca: 'P', estilo: 'border-amber-500/40 text-amber-300', barra: 'bg-amber-400', color: '#fbbf24' },
+  activo: { texto: 'Activo', marca: 'A', estilo: 'border-emerald-500/40 text-emerald-300' },
+  pendiente: { texto: 'Sin programación', marca: '—', estilo: 'border-slate-600 text-slate-400' },
+  desconocido: { texto: 'Sin confirmar', marca: '…', estilo: 'border-slate-600 text-slate-400' },
+};
+
+export function nombreTipoPermiso(permiso, tipos = {}) {
+  const tipo = tipos[permiso.tipo_id];
+  return tipo?.nombre || tipo?.descripcion || 'Permiso';
+}
+
 const FORMATO_MES = new Intl.DateTimeFormat('es-VE', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const FORMATO_HOY = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Caracas' });
 
@@ -39,6 +53,9 @@ export function construirMatrizCalendario({
   categorias = [],
   mes = mesActualCaracas(),
   grupoId = 'todos',
+  busqueda = '',
+  filtroEstado = '',
+  asignacionesConfirmadas = true,
 }) {
   const mesSeguro = /^\d{4}-\d{2}$/.test(mes) ? mes : mesActualCaracas();
   const [anioStr, mesStr] = mesSeguro.split('-');
@@ -67,17 +84,16 @@ export function construirMatrizCalendario({
 
   const filasBase = (escoltas || []).map((escolta) => {
     const permisosEscolta = permisosPorEscolta.get(escolta.id) || [];
-    const descansos = permisosEscolta.filter((p) => p.estado === 'aprobado');
+    const permisosPorDia = fechas.map((fecha) => permisosEscolta.find((permiso) => cubre(permiso, fecha)));
     const asigs = asignacionesPorEscolta.get(escolta.id) || [];
-    const estados = fechas.map((fecha) => {
+    const estados = fechas.map((fecha, indice) => {
+      const permiso = permisosPorDia[indice];
+      if (permiso) return 'permiso_' + permiso.estado;
       const libre = descansoProgramado(escolta.estado === 'activo' ? rotacion : null, escolta.id, fecha);
-      if (libre === true || descansos.some((p) => cubre(p, fecha))) return 'libre';
+      if (libre === true) return 'libre';
       if (libre === false || asigs.some((a) => cubre(a, fecha, a.estado !== 'finalizada'))) return 'activo';
-      return 'pendiente';
+      return asignacionesConfirmadas ? 'pendiente' : 'desconocido';
     });
-    const pendientes = fechas.map((fecha) =>
-      permisosEscolta.some((p) => p.estado === 'pendiente' && cubre(p, fecha))
-    );
     const equipoId = categoriaEquipo(escolta);
     return {
       id: escolta.id,
@@ -86,17 +102,16 @@ export function construirMatrizCalendario({
       equipoId,
       equipoLabel: etiquetasPorId.get(equipoId) || String(equipoId || 'OTRO').toUpperCase(),
       estados,
-      pendientes,
+      permisosPorDia,
     };
   });
 
-  const filtradas = grupoId && grupoId !== 'todos'
-    ? filasBase.filter((f) => f.equipoId === grupoId)
-    : filasBase;
-
-  const conTramos = tramosCalendario(filtradas).sort((a, b) =>
-    a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' })
-  );
+  const texto = busqueda.trim().toLocaleUpperCase('es');
+  const filtradas = filasBase.filter((fila) =>
+    (!grupoId || grupoId === 'todos' || fila.equipoId === grupoId)
+    && (!filtroEstado || fila.estados.includes(filtroEstado))
+    && fila.nombre.toLocaleUpperCase('es').includes(texto));
+  const conTramos = tramosCalendario(filtradas);
 
   const ordenGrupos = [...catalogo.map((g) => g.id)];
   const mapaGrupos = new Map();
@@ -151,7 +166,7 @@ function ajustarTexto(ctx, texto, maxWidth) {
 export async function generarImagenCalendarioDescansos(opciones) {
   const matriz = construirMatrizCalendario(opciones);
   if (!matriz.totalPersonal) {
-    throw new Error('No hay personal en el grupo seleccionado para generar el calendario.');
+    throw new Error('No hay personal que coincida con los filtros del calendario.');
   }
 
   const padding = 24;
@@ -207,33 +222,29 @@ export async function generarImagenCalendarioDescansos(opciones) {
 
   ctx.fillStyle = '#94a3b8';
   ctx.font = '11px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
-  const fechaGen = `Generado: ${new Date().toLocaleString('es-VE')}`;
+  const filtrosTexto = [
+    opciones.busqueda?.trim() && 'Nombre: ' + opciones.busqueda.trim(),
+    ESTADOS_CALENDARIO[opciones.filtroEstado]?.texto,
+  ].filter(Boolean).join(' · ');
+  if (filtrosTexto) {
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.fillText(ajustarTexto(ctx, filtrosTexto, ancho - padding * 2 - 40), padding + 20, padding + 70);
+  }
+  const fechaGen = `Generado: ${new Date().toLocaleString('es-VE', { timeZone: 'America/Caracas' })}`;
   const anchoGen = ctx.measureText(fechaGen).width;
   ctx.fillText(fechaGen, ancho - padding - 16 - anchoGen, padding + 28);
 
   // Leyenda
   let y = padding + altoHeader;
   ctx.font = '600 11px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
-  const itemsLeyenda = [
-    { color: '#ff8c00', texto: 'Barra · Libre (descanso)', pill: true },
-    { color: '#6ee7b7', texto: 'A · Activo' },
-    { color: '#fcd34d', texto: 'P · Permiso pendiente' },
-    { color: '#64748b', texto: '— · Sin programación' },
-  ];
+  const coloresLeyenda = { libre: '#ff8c00', activo: '#6ee7b7', pendiente: '#94a3b8', desconocido: '#94a3b8' };
   let lx = padding;
-  for (const item of itemsLeyenda) {
-    if (item.pill) {
-      ctx.fillStyle = item.color;
-      redondearRect(ctx, lx, y + 4, 14, 12, 3);
-      ctx.fill();
-      ctx.fillStyle = '#e2e8f0';
-      ctx.fillText(item.texto, lx + 20, y + 14);
-      lx += 20 + ctx.measureText(item.texto).width + 20;
-    } else {
-      ctx.fillStyle = item.color;
-      ctx.fillText(item.texto, lx, y + 14);
-      lx += ctx.measureText(item.texto).width + 20;
-    }
+  for (const [estado, { texto, marca, color }] of Object.entries(ESTADOS_CALENDARIO)) {
+    const etiqueta = marca + ' · ' + texto;
+    ctx.fillStyle = color || coloresLeyenda[estado];
+    ctx.fillText(etiqueta, lx, y + 14);
+    lx += ctx.measureText(etiqueta).width + 16;
   }
   y += altoLeyenda;
 
@@ -306,62 +317,43 @@ export async function generarImagenCalendarioDescansos(opciones) {
       const nombreCorto = ajustarTexto(ctx, fila.nombre, colNombre - 32);
       ctx.fillText(nombreCorto, xTabla + 24, y + altoFila / 2 + 4);
 
-      // Celdas de días
+      // Dibujar la cuadrícula primero deja continuas las barras de varios días.
+      const indiceHoy = matriz.fechas.indexOf(matriz.hoy);
+      if (indiceHoy >= 0) {
+        ctx.fillStyle = '#30281f';
+        ctx.fillRect(xTabla + colNombre + indiceHoy * colDia, y, colDia, altoFila);
+      }
+      ctx.strokeStyle = '#333944';
+      ctx.strokeRect(xTabla, y, tablaAncho, altoFila);
+      for (let i = 0; i <= matriz.fechas.length; i++) {
+        const x = xTabla + colNombre + i * colDia;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y + altoFila);
+        ctx.stroke();
+      }
       for (const tramo of fila.tramos) {
         const tx = xTabla + colNombre + tramo.inicio * colDia;
         const tw = tramo.dias * colDia;
-
-        if (tramo.estado === 'libre') {
-          const color = COLORES_LIBRE[tramo.color % COLORES_LIBRE.length];
-          ctx.fillStyle = color;
+        const estilo = ESTADOS_CALENDARIO[tramo.estado];
+        const esLibre = tramo.estado === 'libre';
+        const barra = esLibre ? COLORES_LIBRE[tramo.color % COLORES_LIBRE.length] : estilo.color;
+        const texto = tramo.permiso ? nombreTipoPermiso(tramo.permiso, opciones.tiposPermiso)
+          : esLibre && tramo.dias > 1 ? '' : estilo.marca;
+        ctx.globalAlpha = opciones.filtroEstado && opciones.filtroEstado !== tramo.estado ? 0.4 : 1;
+        if (barra) {
+          ctx.fillStyle = barra;
           redondearRect(ctx, tx + 2, y + 5, tw - 4, altoFila - 10, 5);
           ctx.fill();
-
-          ctx.fillStyle = '#141414';
+        }
+        if (texto) {
+          ctx.fillStyle = barra ? '#020617' : coloresLeyenda[tramo.estado];
           ctx.font = 'bold 11px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
           ctx.textAlign = 'center';
-          const etiqueta = tramo.dias > 1 ? `${tramo.dias} d · Libre` : 'L';
-          ctx.fillText(ajustarTexto(ctx, etiqueta, tw - 8), tx + tw / 2, y + altoFila / 2 + 4);
+          ctx.fillText(ajustarTexto(ctx, texto, tw - 8), tx + tw / 2, y + altoFila / 2 + 4);
           ctx.textAlign = 'left';
-        } else {
-          for (let offset = 0; offset < tramo.dias; offset++) {
-            const idx = tramo.inicio + offset;
-            const cx = xTabla + colNombre + idx * colDia;
-            const fecha = matriz.fechas[idx];
-            if (fecha === matriz.hoy) {
-              ctx.fillStyle = '#30281f';
-              ctx.fillRect(cx, y, colDia, altoFila);
-            }
-            const tienePendiente = fila.pendientes[idx];
-            ctx.textAlign = 'center';
-            if (tienePendiente) {
-              ctx.fillStyle = '#fcd34d';
-              ctx.font = 'bold 11px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
-              ctx.fillText('P', cx + colDia / 2, y + altoFila / 2 + 4);
-            } else if (tramo.estado === 'activo') {
-              ctx.fillStyle = '#6ee7b7';
-              ctx.font = '600 11px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
-              ctx.fillText('A', cx + colDia / 2, y + altoFila / 2 + 4);
-            } else {
-              ctx.fillStyle = '#64748b';
-              ctx.font = '11px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
-              ctx.fillText('—', cx + colDia / 2, y + altoFila / 2 + 4);
-            }
-            ctx.textAlign = 'left';
-          }
         }
-      }
-
-      // Líneas divisorias de celda
-      ctx.strokeStyle = '#333944';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(xTabla, y, tablaAncho, altoFila);
-      for (let i = 0; i <= matriz.fechas.length; i++) {
-        const lxCol = xTabla + colNombre + i * colDia;
-        ctx.beginPath();
-        ctx.moveTo(lxCol, y);
-        ctx.lineTo(lxCol, y + altoFila);
-        ctx.stroke();
+        ctx.globalAlpha = 1;
       }
       y += altoFila;
     }

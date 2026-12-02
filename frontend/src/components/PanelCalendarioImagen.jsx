@@ -1,36 +1,34 @@
 import React, { useEffect, useState } from 'react';
 import { ImageDown, Printer } from 'lucide-react';
 import { Button, Input, Select, useToast } from './ui.jsx';
-import { apiFetch } from '../lib/api.js';
-import { generarImagenCalendarioDescansos, mesActualCaracas } from '../lib/calendarioImagen.js';
+import { useAuth } from '../context/AuthContext.jsx';
+import { generarImagenCalendarioDescansos, ESTADOS_CALENDARIO } from '../lib/calendarioImagen.js';
 import { listar, TABLAS } from '../lib/data.js';
-import { catalogoEquipos } from '../lib/equipos.js';
 import { descargarArchivo } from '../lib/reportes.js';
 import { supabase } from '../lib/supabase.js';
 
-export default function PanelCalendarioImagen({ rotacion, grupoId = 'todos', onGrupo }) {
+export default function PanelCalendarioImagen({ rotacion, grupoId = 'todos', onGrupo, grupos, filtrosCalendario, onFiltrosCalendario }) {
   const toast = useToast();
-  const [mes, setMes] = useState(mesActualCaracas);
+  const { mes, busqueda, filtroEstado } = filtrosCalendario;
+  const { role, user } = useAuth();
   const [cargando, setCargando] = useState(true);
   const [generando, setGenerando] = useState(false);
-  const [datos, setDatos] = useState({ escoltas: [], permisos: [], categorias: [] });
-  const [asignaciones, setAsignaciones] = useState([]);
+  const [datos, setDatos] = useState({ escoltas: [], permisos: [], tiposPermiso: {} });
+  const [consulta, setConsulta] = useState(null);
+  const asignacionesDelMes = consulta?.mes === mes ? consulta : null;
 
   useEffect(() => {
     let vigente = true;
     setCargando(true);
     Promise.all([
-      listar(TABLAS.escoltas, { select: 'id,nombres,apellidos,codigo,notas,estado', orden: 'nombres' }),
-      listar(TABLAS.permisos, { select: 'id,escolta_id,fecha_inicio,fecha_fin,estado' }),
-      apiFetch('/escoltas/categorias').catch(() => []),
+      listar(TABLAS.escoltas, { select: 'id,user_id,nombres,apellidos,codigo,notas,estado', ordenarPor: 'nombres' }),
+      listar(TABLAS.permisos, { select: 'id,escolta_id,tipo_id,fecha_inicio,fecha_fin,estado', ordenarPor: 'fecha_inicio', ascendente: false }),
+      listar(TABLAS.tiposPermiso, { select: 'id,nombre,descripcion' }),
     ])
-      .then(([escoltas, permisos, categorias]) => {
+      .then(([escoltas, permisos, tipos]) => {
         if (!vigente) return;
-        setDatos({
-          escoltas: escoltas || [],
-          permisos: permisos || [],
-          categorias: Array.isArray(categorias) ? categorias : [],
-        });
+        const personal = role === 'escolta' ? escoltas.filter((item) => item.user_id === user?.id) : escoltas;
+        setDatos({ escoltas: personal, permisos, tiposPermiso: Object.fromEntries(tipos.map((tipo) => [tipo.id, tipo])) });
       })
       .catch((err) => {
         if (vigente) toast.error(err?.message || 'No se pudieron cargar los datos del calendario.');
@@ -39,7 +37,7 @@ export default function PanelCalendarioImagen({ rotacion, grupoId = 'todos', onG
         if (vigente) setCargando(false);
       });
     return () => { vigente = false; };
-  }, [toast]);
+  }, [role, user?.id, toast]);
 
   useEffect(() => {
     let vigente = true;
@@ -64,15 +62,15 @@ export default function PanelCalendarioImagen({ rotacion, grupoId = 'todos', onG
           filas.push(...(data || []));
           if (!data || data.length < tamano) break;
         }
-        setAsignaciones(filas);
+        setConsulta({ mes, filas });
       } catch {
-        if (vigente) setAsignaciones([]);
+        if (vigente) setConsulta({ mes, filas: [], error: true });
       }
     })();
     return () => { vigente = false; };
   }, [mes]);
 
-  const opcionesGrupo = catalogoEquipos(datos.categorias).map((g) => ({
+  const opcionesGrupo = grupos.map((g) => ({
     value: g.id,
     label: g.id === 'todos' ? 'Todos los grupos (agrupado por equipo)' : g.label,
   }));
@@ -83,9 +81,13 @@ export default function PanelCalendarioImagen({ rotacion, grupoId = 'todos', onG
       const { blob, nombreArchivo } = await generarImagenCalendarioDescansos({
         escoltas: datos.escoltas,
         permisos: datos.permisos,
-        asignaciones,
+        asignaciones: asignacionesDelMes?.filas,
+        asignacionesConfirmadas: !asignacionesDelMes?.error,
         rotacion,
-        categorias: datos.categorias,
+        categorias: grupos,
+        tiposPermiso: datos.tiposPermiso,
+        busqueda,
+        filtroEstado,
         mes,
         grupoId,
       });
@@ -137,7 +139,7 @@ export default function PanelCalendarioImagen({ rotacion, grupoId = 'todos', onG
         <div>
           <h3 className="text-sm font-semibold text-amber-300">Calendario visual como imagen (por grupos de Personal)</h3>
           <p className="text-xs text-slate-400">
-            Descarga o imprime la matriz completa de descansos agrupada por equipos (LANCERO, KAIBIL, PACHACUTE y grupos personalizados).
+            Descarga o imprime el calendario con los filtros aplicados.
           </p>
         </div>
       </div>
@@ -146,7 +148,10 @@ export default function PanelCalendarioImagen({ rotacion, grupoId = 'todos', onG
           label="Mes del calendario"
           type="month"
           value={mes}
-          onChange={(e) => setMes(e.target.value)}
+          onChange={(e) => {
+            const nuevoMes = e.target.value;
+            if (nuevoMes) onFiltrosCalendario((actual) => ({ ...actual, mes: nuevoMes }));
+          }}
         />
         <Select
           label="Grupo de Personal"
@@ -155,13 +160,16 @@ export default function PanelCalendarioImagen({ rotacion, grupoId = 'todos', onG
           onChange={(e) => onGrupo?.(e.target.value)}
         />
       </div>
+      {(busqueda.trim() || filtroEstado) && <p className="text-xs text-slate-400">
+        {[busqueda.trim() && 'Nombre: ' + busqueda.trim(), ESTADOS_CALENDARIO[filtroEstado]?.texto].filter(Boolean).join(' · ')}
+      </p>}
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
           size="sm"
           variant="primary"
           leftIcon={ImageDown}
-          disabled={cargando || generando || !datos.escoltas.length}
+          disabled={cargando || generando || !asignacionesDelMes || !datos.escoltas.length}
           onClick={() => generar('descargar')}
         >
           {generando ? 'Generando imagen…' : 'Descargar imagen (PNG)'}
@@ -171,7 +179,7 @@ export default function PanelCalendarioImagen({ rotacion, grupoId = 'todos', onG
           size="sm"
           variant="outline"
           leftIcon={Printer}
-          disabled={cargando || generando || !datos.escoltas.length}
+          disabled={cargando || generando || !asignacionesDelMes || !datos.escoltas.length}
           onClick={() => generar('imprimir')}
         >
           Imprimir por grupos
