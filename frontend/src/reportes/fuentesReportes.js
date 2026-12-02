@@ -215,12 +215,6 @@ export function reporteRrhh(soloPersonal) {
   };
 }
 
-export async function reporteAuditoria(senal) {
-  const filas = await paginas((offset, limit) => apiFetch(`/auditoria?offset=${offset}&limit=${limit}`, { senal }), senal);
-  return [definirAmbito('auditoria', 'Auditoría', ['Fecha', 'Módulo', 'Operación', 'Usuario', 'Registro'],
-    filas.map((r) => [r.created_at, r.tabla, r.operacion, r.profiles?.full_name ?? r.usuario_id, r.registro_id]))];
-}
-
 export async function reporteUsuarios(senal) {
   const [usuarios, roles, autorizados] = await Promise.all([
     leerAPI('/usuarios', senal), apiFetch('/roles', { senal }), leerAPI('/roles/autorizados', senal),

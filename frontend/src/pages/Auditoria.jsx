@@ -1,23 +1,82 @@
-import { reporteAuditoria } from '../reportes/fuentesReportes.js';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import ReporteModulo from "../components/ReporteModulo.jsx";
 import BotonRestablecerModulo from "../components/BotonRestablecerModulo.jsx";
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity,
-  ArrowRight,
-  Clock,
   Database,
   Filter,
   History,
   RefreshCw,
   Search,
-  ShieldCheck,
-  User,
 } from 'lucide-react';
-import { SelectorBuscable, Badge, Button, Card, HelpTip, Pagination, useToast } from '../components/ui.jsx';
+import { SelectorBuscable, Badge, Button, Card, Input, Modal, Pagination, useToast } from '../components/ui.jsx';
 import { apiFetch } from '../lib/api.js';
-import { formatearFecha, TABLAS } from '../lib/data.js';
+import { formatearFecha } from '../lib/data.js';
+import { fechaRotacion } from '../lib/rotacion.js';
+import { definirAmbito } from '../reportes/catalogoReportes';
+
+const zona = 'America/Caracas';
+const nombreActor = (fila) => fila.usuario_nombre || (fila.usuario_id ? 'Usuario sin perfil' : 'Sistema');
+const fechaHora = (valor) => valor ? new Date(valor).toLocaleString('es-VE', {
+  dateStyle: 'short', timeStyle: 'short', timeZone: zona,
+}) : '—';
+const claveDia = new Intl.DateTimeFormat('en-CA', { timeZone: zona, dateStyle: 'short' });
+const duracion = (segundos) => {
+  const minutos = Math.floor(Number(segundos) / 60);
+  return minutos >= 60 ? `${Math.floor(minutos / 60)} h ${minutos % 60} min` : `${minutos} min`;
+};
+
+function contarPor(filas, clave, etiqueta = clave) {
+  const grupos = new Map();
+  filas.forEach((fila) => {
+    const id = clave(fila);
+    const grupo = grupos.get(id) ?? { id, titulo: etiqueta(fila), total: 0 };
+    grupo.total += 1;
+    grupos.set(id, grupo);
+  });
+  return [...grupos.values()].sort((a, b) => b.total - a.total || a.titulo.localeCompare(b.titulo));
+}
+
+function ResumenBarras({ titulo, filas, formato = (n) => n, alSeleccionar }) {
+  const maximo = Math.max(1, ...filas.map((fila) => fila.total));
+  return (
+    <Card title={titulo}>
+      {!filas.length && <p className="text-sm text-slate-400">Sin actividad en el período.</p>}
+      <ul className="max-h-56 space-y-2 overflow-y-auto">
+        {filas.map(({ id, titulo: nombre, total }) => (
+          <li key={id}>
+            {alSeleccionar ? (
+              <button type="button" className="flex w-full justify-between gap-3 text-left text-sm hover:text-orange-400"
+                onClick={() => alSeleccionar(id)}><span>{nombre}</span><strong>{formato(total)}</strong></button>
+            ) : <div className="flex justify-between gap-3 text-sm"><span>{nombre}</span><strong>{formato(total)}</strong></div>}
+            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-700" aria-hidden="true">
+              <div className="h-full bg-[#ff8a00]" style={{ width: `${total / maximo * 100}%` }} />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+function CambiosAuditados({ cambios }) {
+  const datos = cambios ?? {};
+  const antes = datos.old ?? datos.anterior;
+  const despues = datos.new ?? datos.nuevo;
+  const bloques = antes || despues
+    ? [['Antes', antes], ['Después', despues]].filter(([, valor]) => valor != null)
+    : [['Datos registrados', datos]];
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      {bloques.map(([titulo, valor]) => <section key={titulo} className="min-w-0">
+        <h3 className="mb-1 font-semibold">{titulo}</h3>
+        <pre className="max-h-80 overflow-auto rounded-xl border border-slate-700 bg-black/40 p-3 text-xs">
+          {JSON.stringify(valor, null, 2)}
+        </pre>
+      </section>)}
+    </div>
+  );
+}
 
 export default function Auditoria() {
   const toast = useToast();
@@ -28,24 +87,103 @@ export default function Auditoria() {
   const [filtroOperacion, setFiltroOperacion] = useState('todas');
   const [pagina, setPagina] = useState(1);
   const [registroSeleccionado, setRegistroSeleccionado] = useState(null);
+  const hoy = claveDia.format(new Date());
+  const [desde, setDesde] = useState(() => fechaRotacion(hoy, -6));
+  const [hasta, setHasta] = useState(hoy);
+  const [presencia, setPresencia] = useState([]);
+  const [errorPresencia, setErrorPresencia] = useState('');
+  const [refrescarPresencia, setRefrescarPresencia] = useState(0);
+  const [filtroActor, setFiltroActor] = useState('todos');
+  const [filtroDia, setFiltroDia] = useState('');
+  const consultaActual = useRef();
+  const periodoValido = Boolean(desde && hasta && desde <= hasta);
 
   const cargar = useCallback(async () => {
+    consultaActual.current?.abort();
+    if (!periodoValido) {
+      setRegistros([]);
+      setCargando(false);
+      return;
+    }
+    const consulta = new AbortController();
+    consultaActual.current = consulta;
     setCargando(true);
     try {
-      const data = await apiFetch('/auditoria');
-      setRegistros(Array.isArray(data) ? data : data?.data || []);
+      const params = new URLSearchParams({
+        fecha_desde: `${desde}T00:00:00-04:00`,
+        fecha_hasta: `${hasta}T23:59:59.999999-04:00`,
+        limit: '500',
+      });
+      const filas = [];
+      for (;;) {
+        const data = await apiFetch(`/auditoria?${params}`, { senal: consulta.signal });
+        filas.push(...data);
+        if (data.length < 500) break;
+        params.set('antes_id', data.at(-1).id);
+      }
+      if (!consulta.signal.aborted) setRegistros(filas);
     } catch (error) {
-      toast.error('No se pudo cargar la bitácora de auditoría', error.message);
+      if (!consulta.signal.aborted) {
+        setRegistros([]);
+        toast.error('No se pudo cargar la bitácora de auditoría', error.message);
+      }
     } finally {
-      setCargando(false);
+      if (!consulta.signal.aborted) setCargando(false);
     }
-  }, [toast]);
+  }, [desde, hasta, periodoValido, toast]);
 
   useEffect(() => {
     cargar();
+    return () => consultaActual.current?.abort();
   }, [cargar]);
 
   useRealtimeRecarga(cargar, { tablas: ['auditoria'] });
+
+  useEffect(() => {
+    setPresencia([]);
+    setErrorPresencia('');
+    if (!periodoValido) return;
+    const consulta = new AbortController();
+    async function cargarPresencia() {
+      try {
+        const filas = await apiFetch(`/auditoria/presencia?desde=${desde}&hasta=${hasta}`, { senal: consulta.signal });
+        if (!consulta.signal.aborted) {
+          setPresencia(filas);
+          setErrorPresencia('');
+        }
+      } catch (error) {
+        if (!consulta.signal.aborted) {
+          setPresencia([]);
+          setErrorPresencia(error.message);
+        }
+      }
+    }
+    void cargarPresencia();
+    const intervalo = window.setInterval(cargarPresencia, 60_000);
+    return () => { consulta.abort(); window.clearInterval(intervalo); };
+  }, [desde, hasta, periodoValido, refrescarPresencia]);
+
+  const actores = contarPor(registros, (r) => r.usuario_id ?? 'sistema', nombreActor);
+  const conectados = presencia.filter((r) => r.conectado);
+  const tiempos = presencia.filter((r) => Number(r.segundos) > 0).map((r) => ({
+    id: r.usuario_id, titulo: r.nombre || 'Usuario sin nombre', total: Number(r.segundos),
+  })).sort((a, b) => b.total - a.total);
+  const operaciones = [...new Set(registros.map((r) => r.operacion.toUpperCase()))].sort();
+
+  function seleccionarActor(id) {
+    setFiltroActor(id);
+    setPagina(1);
+  }
+
+  function cambiarPeriodo(inicio, fin) {
+    setDesde(inicio);
+    setHasta(fin);
+    setFiltroDia('');
+    setFiltroActor('todos');
+    setFiltroTabla('todas');
+    setFiltroOperacion('todas');
+    setPagina(1);
+  }
 
   // Tablas únicas presentes en auditoría
   const tablasDisponibles = useMemo(() => {
@@ -58,22 +196,32 @@ export default function Auditoria() {
     const texto = busqueda.trim().toLowerCase();
     return registros.filter((reg) => {
       const coincideTabla = filtroTabla === 'todas' || reg.tabla === filtroTabla;
-      const coincideOperacion = filtroOperacion === 'todas' || reg.operacion === filtroOperacion;
+      const coincideOperacion = filtroOperacion === 'todas' || reg.operacion.toUpperCase() === filtroOperacion;
+      const coincideActor = filtroActor === 'todos' || (reg.usuario_id ?? 'sistema') === filtroActor;
+      const coincideDia = !filtroDia || claveDia.format(new Date(reg.created_at)) === filtroDia;
       const coincideTexto =
         !texto ||
-        [reg.tabla, reg.operacion, reg.registro_id, JSON.stringify(reg.cambios || {})].some((val) =>
+        [nombreActor(reg), reg.tabla, reg.operacion, reg.registro_id, JSON.stringify(reg.cambios || {})].some((val) =>
           String(val || '').toLowerCase().includes(texto),
         );
-      return coincideTabla && coincideOperacion && coincideTexto;
+      return coincideTabla && coincideOperacion && coincideActor && coincideDia && coincideTexto;
     });
-  }, [registros, filtroTabla, filtroOperacion, busqueda]);
+  }, [registros, filtroTabla, filtroOperacion, filtroActor, filtroDia, busqueda]);
 
   const porPagina = 12;
   const totalPaginas = Math.max(1, Math.ceil(filtrados.length / porPagina));
-  const visibles = filtrados.slice((pagina - 1) * porPagina, pagina * porPagina);
+  const paginaVisible = Math.min(pagina, totalPaginas);
+  const visibles = filtrados.slice((paginaVisible - 1) * porPagina, paginaVisible * porPagina);
+  const ambitos = [
+    definirAmbito('eventos', 'Historial de auditoría', ['Fecha y hora', 'Usuario', 'Módulo', 'Operación', 'Registro'],
+      filtrados.map((r) => [fechaHora(r.created_at), nombreActor(r), r.tabla, r.operacion, r.registro_id])),
+    definirAmbito('actividad', 'Tiempo activo estimado', ['Usuario', 'Tiempo activo', 'Última actividad'],
+      presencia.filter((r) => filtroActor === 'todos' || r.usuario_id === filtroActor)
+        .map((r) => [r.nombre, duracion(r.segundos), fechaHora(r.ultimo_latido)])),
+  ];
 
   const toneOperacion = (op) => {
-    switch (op) {
+    switch (op.toUpperCase()) {
       case 'INSERT':
         return 'verde';
       case 'UPDATE':
@@ -107,30 +255,75 @@ export default function Auditoria() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <ReporteModulo archivo="auditoria" cargarAmbitos={reporteAuditoria} />
+          <ReporteModulo archivo={`auditoria-${desde}-${hasta}`} ambitos={ambitos} deshabilitado={cargando || !periodoValido} />
           <BotonRestablecerModulo
             modulo="auditoria"
             size="md"
             label="Restablecer Bitácora"
             onRestablecido={cargar}
           />
-          <Button size="md" variant="outline" leftIcon={RefreshCw} onClick={cargar} loading={cargando}>
+          <Button size="md" variant="outline" leftIcon={RefreshCw} onClick={() => {
+            void cargar();
+            setRefrescarPresencia((n) => n + 1);
+          }} loading={cargando}>
             Actualizar Bitácora
           </Button>
         </div>
       </header>
 
+      <Card title="Actividad del sistema">
+        <div className="flex flex-wrap items-end gap-3">
+          <Input label="Desde" type="date" value={desde} max={hasta || undefined}
+            onChange={(e) => cambiarPeriodo(e.target.value, hasta)} />
+          <Input label="Hasta" type="date" value={hasta} min={desde || undefined}
+            onChange={(e) => cambiarPeriodo(desde, e.target.value)} />
+          <Button size="sm" variant="outline" onClick={() => cambiarPeriodo(fechaRotacion(hoy, -6), hoy)}>Últimos 7 días</Button>
+          <Button size="sm" variant="outline" onClick={() => cambiarPeriodo(fechaRotacion(hoy, -29), hoy)}>Últimos 30 días</Button>
+        </div>
+        {!periodoValido && <p role="alert" className="mt-3 text-sm text-amber-300">Selecciona un período válido.</p>}
+        {errorPresencia && <p role="status" className="mt-3 text-sm text-amber-300">Actividad de sesiones no disponible. {errorPresencia}</p>}
+        <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {[
+            ['Acciones registradas', cargando ? '…' : registros.length],
+            ['Usuarios con acciones', cargando ? '…' : actores.filter((r) => r.id !== 'sistema').length],
+            ['Conectados recientemente', errorPresencia || !periodoValido ? '—' : conectados.length],
+            ['Tiempo activo estimado', errorPresencia || !periodoValido ? '—' : duracion(tiempos.reduce((sum, r) => sum + r.total, 0))],
+          ].map(([etiqueta, valor]) => (
+            <div key={etiqueta} className="rounded-xl border border-slate-700 p-3">
+              <dt className="text-sm text-slate-400">{etiqueta}</dt><dd className="mt-1 text-2xl font-bold">{valor}</dd>
+            </div>
+          ))}
+        </dl>
+        {!!conectados.length && <div className="mt-3 flex flex-wrap gap-2">
+          {conectados.map((r) => (
+            <Button key={r.usuario_id} size="sm" variant="outline" onClick={() => seleccionarActor(r.usuario_id)}>
+              {r.nombre || 'Usuario sin nombre'}
+            </Button>
+          ))}
+        </div>}
+        <p className="mt-3 text-xs text-slate-400">La presencia usa los últimos 3 minutos. El tiempo se estima mientras la aplicación está visible.</p>
+      </Card>
+
+      {periodoValido && <div className="grid gap-4 lg:grid-cols-2">
+        <ResumenBarras titulo="Acciones por usuario" filas={actores} alSeleccionar={seleccionarActor} />
+        <ResumenBarras titulo="Tiempo activo por usuario" filas={tiempos} formato={duracion} alSeleccionar={seleccionarActor} />
+        <ResumenBarras titulo="Acciones por módulo" filas={contarPor(registros, (r) => r.tabla)}
+          alSeleccionar={(id) => { setFiltroTabla(id); setPagina(1); }} />
+        <ResumenBarras titulo="Actividad diaria" filas={contarPor(registros,
+          (r) => claveDia.format(new Date(r.created_at)), (r) => formatearFecha(claveDia.format(new Date(r.created_at))))
+          .sort((a, b) => b.id.localeCompare(a.id))}
+          alSeleccionar={(id) => { setFiltroDia(id); setPagina(1); }} />
+      </div>}
+
       <Card
-        title="Historial de Transacciones"
+        title="Historial de auditoría"
         subtitle={`${filtrados.length} eventos registrados`}
-        actions={
-          <HelpTip title="Auditoría del Sistema">
-            Cada creación, edición o eliminación en la base de datos genera automáticamente un registro con el usuario, fecha y valores modificados.
-          </HelpTip>
-        }
+        actions={filtroDia && <Button size="sm" variant="outline" onClick={() => { setFiltroDia(''); setPagina(1); }}>
+          {formatearFecha(filtroDia)} · Quitar filtro
+        </Button>}
       >
         {/* Filtros */}
-        <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-3 h-5 w-5 text-slate-400" aria-hidden="true" />
             <input
@@ -140,7 +333,8 @@ export default function Auditoria() {
                 setBusqueda(e.target.value.toLocaleUpperCase("es"));
                 setPagina(1);
               }}
-              placeholder="Buscar por tabla, ID o contenido…"
+              aria-label="Buscar eventos de auditoría"
+              placeholder="Buscar usuario, módulo o registro…"
               className="block min-h-11 w-full rounded-xl border border-slate-700 bg-slate-900/80 pl-10 pr-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-[#ff8a00] focus:outline-none focus:ring-2 focus:ring-[#ff8a00]/20"
             />
           </div>
@@ -173,11 +367,16 @@ export default function Auditoria() {
               className="block min-h-11 w-full appearance-none rounded-xl border border-slate-700 bg-slate-900/80 pl-10 pr-3 text-sm text-slate-100 focus:border-[#ff8a00] focus:outline-none focus:ring-2 focus:ring-[#ff8a00]/20"
             >
               <option value="todas">Todas las operaciones</option>
-              <option value="INSERT">INSERT (Creaciones)</option>
-              <option value="UPDATE">UPDATE (Modificaciones)</option>
-              <option value="DELETE">DELETE (Eliminaciones)</option>
+              {operaciones.map((op) => <option key={op} value={op}>{op}</option>)}
             </SelectorBuscable>
           </div>
+          <SelectorBuscable nombre="usuario de auditoría" value={filtroActor}
+            onChange={(e) => seleccionarActor(e.target.value)}>
+            <option value="todos">Todos los usuarios</option>
+            {[...new Map([...actores, ...presencia.map((r) => ({
+              id: r.usuario_id, titulo: r.nombre || 'Usuario sin nombre',
+            }))].map((r) => [r.id, r.titulo]))].map(([id, nombre]) => <option key={id} value={id}>{nombre}</option>)}
+          </SelectorBuscable>
         </div>
 
         {/* Tabla de Registros */}
@@ -200,6 +399,7 @@ export default function Auditoria() {
                   <th className="py-3 px-4">ID</th>
                   <th className="py-3 px-4">Operación</th>
                   <th className="py-3 px-4">Tabla</th>
+                  <th className="py-3 px-4">Usuario</th>
                   <th className="py-3 px-4">Registro Afectado</th>
                   <th className="py-3 px-4">Fecha y Hora</th>
                   <th className="py-3 px-4 text-right">Detalle</th>
@@ -214,20 +414,17 @@ export default function Auditoria() {
                         {reg.operacion}
                       </Badge>
                     </td>
-                    <td className="py-3 px-4 font-bold text-slate-100 flex items-center gap-1.5">
-                      <Database className="h-3.5 w-3.5 text-[#ff8a00]" />
-                      {reg.tabla}
+                    <td className="py-3 px-4 font-bold text-slate-100">
+                      <span className="flex items-center gap-1.5">
+                        <Database className="h-3.5 w-3.5 text-[#ff8a00]" />{reg.tabla}
+                      </span>
                     </td>
+                    <td className="py-3 px-4">{nombreActor(reg)}</td>
                     <td className="py-3 px-4 font-mono text-slate-400 text-[11px]">
-                      {reg.registro_id ? String(reg.registro_id).slice(0, 16) + '…' : '—'}
+                      {reg.registro_id ? String(reg.registro_id).slice(0, 8) + '…' : '—'}
                     </td>
                     <td className="py-3 px-4 text-slate-300">
-                      {reg.created_at
-                        ? new Date(reg.created_at).toLocaleString('es-VE', {
-                            dateStyle: 'short',
-                            timeStyle: 'medium',
-                          })
-                        : '—'}
+                      {fechaHora(reg.created_at)}
                     </td>
                     <td className="py-3 px-4 text-right">
                       <Button
@@ -246,55 +443,27 @@ export default function Auditoria() {
         )}
 
         <div className="mt-4">
-          <Pagination page={pagina} totalPages={totalPaginas} totalItems={filtrados.length} onChange={setPagina} />
+          <Pagination page={paginaVisible} totalPages={totalPaginas} totalItems={filtrados.length} onChange={setPagina} />
         </div>
       </Card>
 
-      {/* Modal de Detalle de Cambios */}
       {registroSeleccionado && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in">
-          <div className="relative w-full max-w-2xl rounded-2xl bg-[#14171c] border border-slate-700 p-5 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <Badge tone={toneOperacion(registroSeleccionado.operacion)}>
-                  {registroSeleccionado.operacion}
-                </Badge>
-                <h3 className="text-sm font-bold text-white">
-                  Auditoría #{registroSeleccionado.id} · Tabla: {registroSeleccionado.tabla}
-                </h3>
-              </div>
-              <Button size="sm" variant="ghost" onClick={() => setRegistroSeleccionado(null)}>
-                Cerrar
-              </Button>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl border border-slate-800 bg-[#1e222a] p-3">
-                  <span className="text-slate-400 block font-bold uppercase text-[10px]">Registro ID</span>
-                  <span className="font-mono text-slate-200 mt-1 block truncate">
-                    {registroSeleccionado.registro_id || 'No disponible'}
-                  </span>
-                </div>
-                <div className="rounded-xl border border-slate-800 bg-[#1e222a] p-3">
-                  <span className="text-slate-400 block font-bold uppercase text-[10px]">Fecha / Hora</span>
-                  <span className="text-slate-200 mt-1 block">
-                    {new Date(registroSeleccionado.created_at).toLocaleString('es-VE')}
-                  </span>
-                </div>
-              </div>
-
-              <div>
-                <span className="text-slate-400 block font-bold uppercase text-[10px] mb-1">
-                  Valores y Carga Útil (Payload)
-                </span>
-                <pre className="rounded-xl border border-slate-800 bg-black/60 p-4 font-mono text-[11px] text-emerald-400 overflow-x-auto max-h-72">
-                  {JSON.stringify(registroSeleccionado.cambios || {}, null, 2)}
-                </pre>
-              </div>
-            </div>
+        <Modal open size="lg" onClose={() => setRegistroSeleccionado(null)}
+          title={`Auditoría #${registroSeleccionado.id} · ${registroSeleccionado.tabla}`}>
+          <div className="space-y-4">
+            <Badge tone={toneOperacion(registroSeleccionado.operacion)}>{registroSeleccionado.operacion}</Badge>
+            <dl className="grid gap-3 text-sm sm:grid-cols-2">
+              {[
+                ['Usuario', nombreActor(registroSeleccionado)],
+                ['Fecha y hora', fechaHora(registroSeleccionado.created_at)],
+                ['Registro', registroSeleccionado.registro_id || '—'],
+              ].map(([etiqueta, valor]) => <div key={etiqueta} className="rounded-xl border border-slate-700 p-3">
+                <dt className="text-slate-400">{etiqueta}</dt><dd className="break-all font-medium">{valor}</dd>
+              </div>)}
+            </dl>
+            <CambiosAuditados cambios={registroSeleccionado.cambios} />
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

@@ -6,8 +6,6 @@ import { apiFetch } from '../lib/api.js';
 import { formatearFecha, hoyISO } from '../lib/data.js';
 import { fechaRotacion } from '../lib/rotacion.js';
 
-const camposDestino = [['razon_social', 'Razón social'], ['rif', 'RIF'], ['direccion', 'Dirección'], ['atencion_a', 'Atención a'], ['condicion', 'Condición']];
-const destinoVacio = Object.fromEntries(camposDestino.map(([id]) => [id, '']));
 const base = '/documentacion';
 const formatos = 'application/pdf,image/jpeg,image/png,image/webp';
 const formatosTexto = 'PDF, JPG, PNG o WebP · Hasta 10 MB';
@@ -15,7 +13,7 @@ const formatosTexto = 'PDF, JPG, PNG o WebP · Hasta 10 MB';
 export default function Documentacion({ editable }) {
   const toast = useToast();
   const [vista, setVista] = useState('archivos');
-  const [datos, setDatos] = useState({ archivos: [], categorias: [], destinatarios: [] });
+  const [datos, setDatos] = useState({ archivos: [], categorias: [] });
   const [criterio, setCriterio] = useState('');
   const [categoria, setCategoria] = useState('');
   const [vigencia, setVigencia] = useState('');
@@ -31,7 +29,7 @@ export default function Documentacion({ editable }) {
     setCargando(true);
     setError('');
     try {
-      const claves = ['archivos', 'categorias', 'destinatarios'];
+      const claves = ['archivos', 'categorias'];
       const listas = await Promise.all(claves.map((clave) => apiFetch(base + '/' + clave, { senal })));
       if (!senal?.aborted) setDatos(Object.fromEntries(claves.map((clave, i) => [clave, listas[i]])));
     } catch (err) {
@@ -48,7 +46,7 @@ export default function Documentacion({ editable }) {
   }, []);
 
   function abrir(tipo, fila) {
-    const valores = fila || (tipo === 'destinatarios' ? { ...destinoVacio } : { categoria_id: datos.categorias[0]?.id || '' });
+    const valores = fila || (tipo === 'archivos' ? { categoria_id: datos.categorias[0]?.id || '' } : {});
     setArchivo(null);
     setEditor({ tipo, fila, valores });
   }
@@ -112,7 +110,7 @@ export default function Documentacion({ editable }) {
   const filas = datos[vista].filter((fila) => {
     if (vista === 'archivos') return (!categoria || fila.categoria_id === categoria)
       && (!vigencia || estadoArchivo(fila) === vigencia) && coincide(fila.titulo, fila.referencia, fila.notas);
-    return coincide(fila.nombre, fila.razon_social, fila.rif);
+    return coincide(fila.nombre);
   });
   const opcionesCategorias = datos.categorias.map(({ id, nombre }) => ({ value: id, label: nombre }));
   const campoEditor = (id, label, tipo = 'text', required = false) => (
@@ -123,7 +121,7 @@ export default function Documentacion({ editable }) {
     <Card title="Documentación">
       <div className="space-y-4">
         <div role="group" aria-label="Apartados de documentación" className="flex flex-wrap gap-2">
-          {[['archivos', 'Documentos'], ['destinatarios', 'Destinatarios'], ['categorias', 'Categorías']].map(([id, texto]) => (
+          {[['archivos', 'Documentos'], ['categorias', 'Categorías']].map(([id, texto]) => (
             <Button key={id} size="sm" variant={vista === id ? 'primary' : 'outline'} aria-pressed={vista === id}
               onClick={() => { setVista(id); setCriterio(''); }}>{texto}</Button>
           ))}
@@ -137,7 +135,7 @@ export default function Documentacion({ editable }) {
               options={['', 'Vigente', 'Por vencer', 'Vencido', 'Sin vencimiento'].map((v) => ({ value: v, label: v || 'Todos' }))} />
           </>}
           {editable && <Button leftIcon={Plus} className="ml-auto" disabled={cargando} onClick={() => abrir(vista)}>
-            {{ archivos: 'Nuevo documento', destinatarios: 'Nuevo destinatario', categorias: 'Nueva categoría' }[vista]}
+            {vista === 'archivos' ? 'Nuevo documento' : 'Nueva categoría'}
           </Button>}
         </div>
         {editable && vista === 'archivos' && <ImportarCarpetaDocumentos categorias={opcionesCategorias}
@@ -149,7 +147,7 @@ export default function Documentacion({ editable }) {
             {filas.map((fila) => (
               <li key={fila.id} className="min-w-0 space-y-2 rounded-xl border border-slate-700 bg-slate-900/40 p-4">
                 <div className="flex items-start justify-between gap-2">
-                  <p className="break-words font-semibold">{fila.titulo || fila.razon_social || fila.nombre}</p>
+                  <p className="break-words font-semibold">{fila.titulo || fila.nombre}</p>
                   {vista === 'archivos' && <Badge tone={estadoArchivo(fila) === 'Vencido' ? 'rojo' : estadoArchivo(fila) === 'Por vencer' ? 'amarillo' : 'gris'}>{estadoArchivo(fila)}</Badge>}
                 </div>
                 {vista === 'archivos' && <p className="text-xs text-slate-400">
@@ -158,7 +156,6 @@ export default function Documentacion({ editable }) {
                 </p>}
                 {vista === 'archivos' && fila.notas?.startsWith('Ruta de carpeta: ') &&
                   <p className="break-all text-xs text-slate-400">{fila.notas.slice('Ruta de carpeta: '.length)}</p>}
-                {vista === 'destinatarios' && <p className="text-xs text-slate-400">{[fila.rif, fila.direccion, fila.atencion_a].filter(Boolean).join(' · ')}</p>}
                 <div className="flex flex-wrap gap-2">
                   {fila.archivo_path && <Button size="sm" variant="outline" leftIcon={FolderOpen}
                     onClick={() => verArchivo(vista, fila)}>Abrir archivo</Button>}
@@ -172,12 +169,9 @@ export default function Documentacion({ editable }) {
         )}
       </div>
       {editor && <Modal open onClose={() => { if (!ocupado) setEditor(null); }} size="lg"
-        title={{ archivos: 'Documento', destinatarios: 'Destinatario', categorias: 'Categoría' }[editor.tipo]}>
+        title={editor.tipo === 'archivos' ? 'Documento' : 'Categoría'}>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (!ocupado) void guardar(); }}>
           {editor.tipo === 'categorias' && campoEditor('nombre', 'Nombre', 'text', true)}
-          {editor.tipo === 'destinatarios' && <div className="grid gap-3 sm:grid-cols-2">
-            {camposDestino.map(([id, titulo]) => campoEditor(id, titulo, 'text', id === 'razon_social'))}
-          </div>}
           {editor.tipo === 'archivos' && <div className="grid gap-3 sm:grid-cols-2">
             {campoEditor('titulo', 'Título', 'text', true)}
             <Select label="Categoría" required options={opcionesCategorias} value={editor.valores.categoria_id} onChange={(e) => campo('categoria_id', e.target.value)} />

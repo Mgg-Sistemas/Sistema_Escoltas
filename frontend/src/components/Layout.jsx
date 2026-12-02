@@ -125,6 +125,26 @@ function EnlaceNav({ item, alNavegar, barra = false, soloIcono = false }) {
 
 export default function Layout() {
   const { user, profile, role, roleLabel, signOut, puede } = useAuth();
+  const usuarioId = user?.id;
+  const claveTemporal = profile?.must_change_password !== false;
+  useEffect(() => {
+    if (!usuarioId || claveTemporal) return;
+    const consulta = new AbortController();
+    let ultimoEnvio = 0;
+    function registrar() {
+      if (document.visibilityState !== 'visible' || Date.now() - ultimoEnvio < 30_000) return;
+      ultimoEnvio = Date.now();
+      void apiFetch('/auditoria/presencia', { method: 'POST', senal: consulta.signal }).catch(() => {});
+    }
+    registrar();
+    const intervalo = window.setInterval(registrar, 60_000);
+    document.addEventListener('visibilitychange', registrar);
+    return () => {
+      consulta.abort();
+      window.clearInterval(intervalo);
+      document.removeEventListener('visibilitychange', registrar);
+    };
+  }, [usuarioId, claveTemporal]);
   const { conectado, estado: estadoTiempoReal } = useRealtime();
   const location = useLocation();
   const navigate = useNavigate();

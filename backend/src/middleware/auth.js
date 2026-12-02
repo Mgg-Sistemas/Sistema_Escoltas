@@ -56,7 +56,8 @@ export const authenticate = asyncHandler(async (req, res, next) => {
 
   // Los roles personalizados no heredan rutas privilegiadas de los roles del sistema.
   const lecturaCategorias = req.method === 'GET' && req.path === '/escoltas/categorias';
-  if (!ROLES_BASE.includes(req.user.role) && !rutasPermitidas.includes(req.path) && !lecturaCategorias) {
+  const registrarPresencia = req.method === 'POST' && req.path === '/auditoria/presencia';
+  if (!ROLES_BASE.includes(req.user.role) && !rutasPermitidas.includes(req.path) && !lecturaCategorias && !registrarPresencia) {
     throw new ApiError(403, 'Este rol no tiene acceso a esta operación.', 'PROHIBIDO');
   }
 
