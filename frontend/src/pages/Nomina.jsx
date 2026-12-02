@@ -1703,7 +1703,7 @@ export default function Nomina({ pestanaActiva }) {
         open={modalMasivo}
         onClose={() => setModalMasivo(false)}
         title="Cargar Personal a la Nómina"
-        description="Selecciona a quienes vas a cargar. Completa los sueldos pendientes de forma individual o aplica un monto común."
+        description="Aplica un monto común a los sueldos pendientes y ajusta cualquier importe individual antes de guardar este período."
         size="lg"
         footer={
           <div className="flex flex-col gap-2 sm:flex-row-reverse sm:items-center sm:justify-between w-full">
@@ -1842,7 +1842,6 @@ export default function Nomina({ pestanaActiva }) {
                         inputMode="decimal" conservarFormato placeholder="0,00" disabled={!marcado || guardando}
                         error={marcado && Boolean(sueldosMasivos[esc.id]) && leerSueldoBase(sueldosMasivos[esc.id]) === null
                           ? 'Ingresa un monto válido.' : undefined}
-                        readOnly={Number(esc.sueldo_base) > 0}
                         value={sueldosMasivos[esc.id] ?? ''}
                         onChange={(e) => setSueldosMasivos((actual) => ({ ...actual, [esc.id]: e.target.value }))} />
                     </div>
