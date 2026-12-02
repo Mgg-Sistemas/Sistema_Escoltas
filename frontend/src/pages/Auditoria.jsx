@@ -96,6 +96,8 @@ export default function Auditoria() {
   const [desde, setDesde] = useState(() => fechaRotacion(hoy, -6));
   const [hasta, setHasta] = useState(hoy);
   const [presencia, setPresencia] = useState([]);
+  const [cargandoPresencia, setCargandoPresencia] = useState(true);
+  const [ahora, setAhora] = useState(Date.now);
   const [errorPresencia, setErrorPresencia] = useState('');
   const [refrescarPresencia, setRefrescarPresencia] = useState(0);
   const [filtroActor, setFiltroActor] = useState('todos');
@@ -145,15 +147,21 @@ export default function Auditoria() {
   useRealtimeRecarga(cargar, { tablas: ['auditoria'] });
 
   useEffect(() => {
-    setPresencia([]);
-    setErrorPresencia('');
-    if (!periodoValido) return;
+    const intervalo = window.setInterval(() => setAhora(Date.now()), 15_000);
+    return () => window.clearInterval(intervalo);
+  }, []);
+
+  const desdePresencia = periodoValido ? desde : hoy;
+  const hastaPresencia = periodoValido ? hasta : hoy;
+  useEffect(() => {
+    setCargandoPresencia(true);
     const consulta = new AbortController();
     async function cargarPresencia() {
       try {
-        const filas = await apiFetch(`/auditoria/presencia?desde=${desde}&hasta=${hasta}`, { senal: consulta.signal });
+        const filas = await apiFetch(`/auditoria/presencia?desde=${desdePresencia}&hasta=${hastaPresencia}`, { senal: consulta.signal });
         if (!consulta.signal.aborted) {
           setPresencia(filas);
+          setAhora(Date.now());
           setErrorPresencia('');
         }
       } catch (error) {
@@ -161,15 +169,18 @@ export default function Auditoria() {
           setPresencia([]);
           setErrorPresencia(error.message);
         }
+      } finally {
+        if (!consulta.signal.aborted) setCargandoPresencia(false);
       }
     }
     void cargarPresencia();
     const intervalo = window.setInterval(cargarPresencia, 60_000);
     return () => { consulta.abort(); window.clearInterval(intervalo); };
-  }, [desde, hasta, periodoValido, refrescarPresencia]);
+  }, [desdePresencia, hastaPresencia, refrescarPresencia]);
 
   const actores = contarPor(registros, (r) => r.usuario_id ?? 'sistema', nombreActor);
-  const conectados = presencia.filter((r) => r.conectado);
+  const conectados = presencia.filter((r) => r.conectado && ahora - Date.parse(r.ultimo_latido) <= 180_000)
+    .sort((a, b) => Date.parse(a.inicio_conexion || a.ultimo_latido) - Date.parse(b.inicio_conexion || b.ultimo_latido));
   const tiempos = presencia.filter((r) => Number(r.segundos) > 0).map((r) => ({
     id: r.usuario_id, titulo: r.nombre || 'Usuario sin nombre', total: Number(r.segundos),
   })).sort((a, b) => b.total - a.total);
@@ -279,6 +290,32 @@ export default function Auditoria() {
         </div>
       </header>
 
+      <Card title="Usuarios conectados" subtitle={cargandoPresencia || errorPresencia
+        ? undefined : `${conectados.length} en línea`}>
+        {cargandoPresencia ? <p role="status">Consultando conexiones…</p>
+          : errorPresencia ? <p role="status" className="text-sm text-amber-300">No se pudo consultar la presencia. {errorPresencia}</p>
+            : !conectados.length ? <p className="text-sm text-slate-400">No hay usuarios conectados recientemente.</p>
+              : <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                {conectados.map((r) => {
+                  const inicio = r.inicio_conexion || r.ultimo_latido;
+                  const segundos = Math.max(0, (ahora - Date.parse(inicio)) / 1000);
+                  return <li key={r.usuario_id}>
+                    <button type="button" onClick={() => seleccionarActor(r.usuario_id)}
+                      className="flex w-full items-start justify-between gap-3 rounded-xl border border-slate-700 p-3 text-left hover:border-emerald-500/60">
+                      <span className="min-w-0">
+                        <span className="block break-words font-semibold">{r.nombre || 'Usuario sin nombre'}</span>
+                        <span className="block text-xs text-slate-400">Desde {fechaHora(inicio)}</span>
+                      </span>
+                      <span className="shrink-0 whitespace-nowrap font-semibold text-emerald-300">
+                        {segundos < 60 ? 'Menos de 1 min' : duracion(segundos)}
+                      </span>
+                    </button>
+                  </li>;
+                })}
+              </ul>}
+        <p className="mt-3 text-xs text-slate-400">Se considera en línea a quien registró actividad en los últimos 3 minutos.</p>
+      </Card>
+
       <Card title="Actividad del sistema">
         <div className="flex flex-wrap items-end gap-3">
           <Input label="Desde" type="date" value={desde} max={hasta || undefined}
@@ -289,27 +326,18 @@ export default function Auditoria() {
           <Button size="sm" variant="outline" onClick={() => cambiarPeriodo(fechaRotacion(hoy, -29), hoy)}>Últimos 30 días</Button>
         </div>
         {!periodoValido && <p role="alert" className="mt-3 text-sm text-amber-300">Selecciona un período válido.</p>}
-        {errorPresencia && <p role="status" className="mt-3 text-sm text-amber-300">Actividad de sesiones no disponible. {errorPresencia}</p>}
-        <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
           {[
             ['Acciones registradas', cargando ? '…' : registros.length],
             ['Usuarios con acciones', cargando ? '…' : actores.filter((r) => r.id !== 'sistema').length],
-            ['Conectados recientemente', errorPresencia || !periodoValido ? '—' : conectados.length],
-            ['Tiempo activo estimado', errorPresencia || !periodoValido ? '—' : duracion(tiempos.reduce((sum, r) => sum + r.total, 0))],
+            ['Tiempo activo estimado', errorPresencia || !periodoValido || cargandoPresencia ? '—' : duracion(tiempos.reduce((sum, r) => sum + r.total, 0))],
           ].map(([etiqueta, valor]) => (
             <div key={etiqueta} className="rounded-xl border border-slate-700 p-3">
               <dt className="text-sm text-slate-400">{etiqueta}</dt><dd className="mt-1 text-2xl font-bold">{valor}</dd>
             </div>
           ))}
         </dl>
-        {!!conectados.length && <div className="mt-3 flex flex-wrap gap-2">
-          {conectados.map((r) => (
-            <Button key={r.usuario_id} size="sm" variant="outline" onClick={() => seleccionarActor(r.usuario_id)}>
-              {r.nombre || 'Usuario sin nombre'}
-            </Button>
-          ))}
-        </div>}
-        <p className="mt-3 text-xs text-slate-400">La presencia usa los últimos 3 minutos. El tiempo se estima mientras la aplicación está visible.</p>
+        <p className="mt-3 text-xs text-slate-400">El tiempo activo del período se estima mientras la aplicación está visible.</p>
       </Card>
 
       {periodoValido && <div className="grid gap-4 lg:grid-cols-2">
