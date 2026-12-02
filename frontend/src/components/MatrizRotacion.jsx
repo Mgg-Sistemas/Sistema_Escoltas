@@ -1,5 +1,5 @@
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ReporteModulo from './ReporteModulo.jsx';
 import { definirAmbito } from '../reportes/catalogoReportes.ts';
 import {
@@ -24,11 +24,11 @@ import FotoConCarga from './FotoConCarga.jsx';
 import ModalMotivoCambio from './ModalMotivoCambio.jsx';
 import HistorialRotacionModal from './HistorialRotacionModal.jsx';
 import { supabase } from '../lib/supabase.js';
-import { calcularRotacion, CLAVE_ROTACION, fechaRotacion, leerRotacion, MAX_CICLO } from '../lib/rotacion.js';
+import { calcularRotacion, CLAVE_ROTACION, finVigenciaRotacion, leerRotacion, MAX_CICLO } from '../lib/rotacion.js';
 import { SelectorBuscable, Button, Input, Select, useToast } from './ui.jsx';
 
 const fechaLocal = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Caracas' }).format(new Date());
-const planInicial = () => ({ trabajo: 21, descanso: 7, inicio: fechaLocal(), grupos: [], minimos: {} });
+const planInicial = () => ({ trabajo: 21, descanso: 7, inicio: fechaLocal(), fin: '', grupos: [], minimos: {} });
 
 const EQUIPOS_BASE = [
   { id: 'escolta', label: 'LANCERO' },
@@ -69,6 +69,26 @@ function construirGruposDesdePersonal(equiposPersonal, activos, turnos, trabajo 
     desfase: (idx * descansoActual) % cicloActual,
     miembros: activos.filter((p) => categoriaEquipo(p) === eq.id).map((p) => p.id),
   }));
+}
+
+function integrarEquiposPersonal(grupos, catalogo, sincronizar = false) {
+  const vinculados = new Set();
+  const parejas = grupos.map((grupo) => {
+    const equipo = catalogo.find((item) => !vinculados.has(item.equipoId) && (
+      grupo.equipoId ? grupo.equipoId === item.equipoId : normalizar(grupo.nombre) === normalizar(item.nombre)
+    ));
+    if (equipo) vinculados.add(equipo.equipoId);
+    return { grupo, equipo };
+  });
+  const asignados = new Set(parejas.flatMap(({ grupo, equipo }) => !sincronizar || !equipo ? grupo.miembros : []));
+  const existentes = parejas.map(({ grupo, equipo }) => equipo ? {
+    ...grupo, equipoId: equipo.equipoId,
+    ...(sincronizar && { nombre: equipo.nombre, emoji: equipo.emoji,
+      miembros: equipo.miembros.filter((id) => !asignados.has(id)) }),
+  } : grupo);
+  return [...existentes, ...catalogo.filter(({ equipoId }) => !vinculados.has(equipoId)).map((equipo) => ({
+    ...equipo, miembros: equipo.miembros.filter((id) => !asignados.has(id)),
+  }))];
 }
 
 function MiniAvatar({ ficha }) {
@@ -156,11 +176,7 @@ export default function MatrizRotacion({ acciones, alGuardar }) {
               </button>
             </div>
 
-            {/* Contenido desplazable */}
-            <div tabIndex={0} role="region" aria-label="Editor de rotación"
-              className="scrollbar-thin min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
-              <EditorRotacion alGuardar={alGuardar} onCerrar={() => setAbierto(false)} />
-            </div>
+            <EditorRotacion alGuardar={alGuardar} />
           </div>
         </div>
       )}
@@ -168,15 +184,15 @@ export default function MatrizRotacion({ acciones, alGuardar }) {
   );
 }
 
-function EditorRotacion({ alGuardar, onCerrar }) {
+function EditorRotacion({ alGuardar }) {
   const toast = useToast();
+  const contenido = useRef(null);
   const [vistaEditor, setVistaEditor] = useState('configuracion');
   const [plan, setPlan] = useState(planInicial);
   const [registro, setRegistro] = useState(null);
   const [guardada, setGuardada] = useState(() => leerRotacion(null));
   const [personal, setPersonal] = useState([]);
   const [grados, setGrados] = useState([]);
-  const [equiposPersonal, setEquiposPersonal] = useState([]);
   const [turnos, setTurnos] = useState([]);
   const [consultaPermisos, setConsultaPermisos] = useState(null);
   const [estado, setEstado] = useState('cargando');
@@ -213,10 +229,8 @@ function EditorRotacion({ alGuardar, onCerrar }) {
         const guardado = leerRotacion(filas[0].valor);
         setGuardada(guardado);
         const planCargado = guardado.borrador || guardado.activa || planInicial();
-        if (!planCargado.grupos?.length) {
-          planCargado.grupos = construirGruposDesdePersonal(catsLista, activosIniciales, turnosLista, planCargado.trabajo, planCargado.descanso);
-        }
-        setPlan(planCargado);
+        const equipos = construirGruposDesdePersonal(catsLista, activosIniciales, turnosLista, planCargado.trabajo, planCargado.descanso);
+        setPlan({ ...planCargado, grupos: integrarEquiposPersonal(planCargado.grupos || [], equipos) });
         setRegistro(filas[0]);
       } else {
         const base = planInicial();
@@ -227,7 +241,6 @@ function EditorRotacion({ alGuardar, onCerrar }) {
       setPersonal(personasLimpias);
       setTurnos(turnosLista);
       setGrados(resGrados.status === 'fulfilled' ? (resGrados.value || []) : []);
-      setEquiposPersonal(catsLista);
       setEstado('listo');
     }).catch(() => { if (vigente) setEstado('error'); });
     return () => { vigente = false; };
@@ -235,10 +248,8 @@ function EditorRotacion({ alGuardar, onCerrar }) {
 
   const inicio = plan.inicio;
   const longitud = Number(plan.trabajo) + Number(plan.descanso);
-  const rangoValido = /^\d{4}-\d{2}-\d{2}$/.test(inicio) && Number.isFinite(Date.parse(inicio))
-    && [plan.trabajo, plan.descanso].every((valor) => Number.isInteger(Number(valor)) && Number(valor) > 0)
-    && longitud <= MAX_CICLO;
-  const fin = rangoValido ? fechaRotacion(inicio, longitud - 1) : null;
+  const finMaximo = finVigenciaRotacion({ ...plan, fin: '' });
+  const fin = finVigenciaRotacion(plan);
   const rango = fin ? inicio + '/' + fin : null;
   const [reintentoPermisos, setReintentoPermisos] = useState(0);
 
@@ -293,11 +304,11 @@ function EditorRotacion({ alGuardar, onCerrar }) {
   const turnoValido = grupos.every((g) => !g.miembros.length || turnos.some((t) => t.id === g.turno));
   const minimosValidos = turnos.every(({ id }) => Number.isInteger(Number(minimos[id] ?? 0))
     && Number(minimos[id] ?? 0) >= 0 && Number(minimos[id] ?? 0) <= 999);
-  const desfasesValidos = grupos.every((g) => Number.isInteger(Number(g.desfase)) && Number(g.desfase) >= 0 && Number(g.desfase) < dias.length);
+  const desfasesValidos = grupos.every((g) => Number.isInteger(Number(g.desfase)) && Number(g.desfase) >= 0 && Number(g.desfase) < longitud);
   const turnosSinMinimo = turnos.filter(({ id }) => grupos.some((g) => g.turno === id && g.miembros.length)
     && !(Number(minimos[id]) > 0));
   const aviso = rango && !permisosListos ? (permisosDelRango?.error ? 'No se pudo consultar los permisos del ciclo.' : 'Consultando permisos del ciclo…')
-    : !dias.length ? `Indica una fecha y duración válida. El ciclo admite hasta ${MAX_CICLO} días.`
+    : !dias.length ? `Revisa las fechas. El fin debe estar dentro del ciclo, que admite hasta ${MAX_CICLO} días.`
     : !grupos.some((g) => g.miembros.some((id) => activos.some((p) => p.id === id))) ? 'Agrega un grupo y asígnale personal activo.'
     : !turnoValido ? 'Selecciona el turno de cada grupo con integrantes.'
     : !desfasesValidos ? 'El inicio de descanso debe estar dentro del ciclo.'
@@ -360,16 +371,24 @@ function EditorRotacion({ alGuardar, onCerrar }) {
     }
   };
 
-  const importarGruposDesdePersonal = () => {
-    const nuevosGrupos = construirGruposDesdePersonal(
-      equiposPersonal,
-      activos,
-      turnos,
-      plan.trabajo,
-      plan.descanso,
-    );
-    setPlan((actual) => ({ ...actual, grupos: nuevosGrupos }));
-    toast.success('Grupos sincronizados desde Personal', `${nuevosGrupos.length} grupo(s) cargados con su personal actual.`);
+  const importarGruposDesdePersonal = async () => {
+    try {
+      const [equipos, fichas] = await Promise.all([
+        apiFetch('/escoltas/categorias'),
+        listar(TABLAS.escoltas, { select: 'id,codigo,nombres,apellidos,cedula,grado_id,estado,foto_url,notas', ordenarPor: 'nombres' }),
+      ]);
+      const personas = fichas.filter((p) => !String(p.notas || '').includes('[PAPELERA:true]'));
+      setPersonal(personas);
+      setPlan((actual) => ({
+        ...actual,
+        grupos: integrarEquiposPersonal(actual.grupos,
+          construirGruposDesdePersonal(equipos, personas.filter(({ estado }) => estado === 'activo'),
+            turnos, actual.trabajo, actual.descanso), true),
+      }));
+      toast.success('Equipos e integrantes actualizados desde Personal');
+    } catch (error) {
+      toast.error('No se pudieron actualizar los equipos', error.message);
+    }
   };
 
   const guardar = async (comoBorrador = false) => {
@@ -377,7 +396,7 @@ function EditorRotacion({ alGuardar, onCerrar }) {
     setEstado('guardando');
     try {
       const tabla = supabase.from('ajustes_sistema');
-      const propuesta = { ...plan, minimos };
+      const propuesta = { ...plan, minimos, ...(comoBorrador ? {} : { fin }) };
       const siguiente = comoBorrador
         ? { activa: guardada.activa, borrador: propuesta }
         : { activa: propuesta, borrador: null };
@@ -441,6 +460,11 @@ function EditorRotacion({ alGuardar, onCerrar }) {
     : columnas;
 
   const nombreTurnoPorId = Object.fromEntries(turnos.map((t) => [t.id, t.nombre]));
+  const cambiarVista = (id) => {
+    if (vistaEditor === id) return;
+    setVistaEditor(id);
+    if (contenido.current) contenido.current.scrollTop = 0;
+  };
   const ambitosCobertura = vistaEditor === 'cobertura' && permisosListos && dias.length && grupos.length ? [
     definirAmbito('rotacion-grupos', 'Rotación · Equipos por día', ['Fecha', 'Equipo', 'Turno', 'Estado', 'Presencias'],
       dias.flatMap(({ fecha, estados }) => estados.map(({ libre, presentes }, i) => [
@@ -453,30 +477,56 @@ function EditorRotacion({ alGuardar, onCerrar }) {
   ] : null;
 
   return (
-    <fieldset disabled={estado === 'guardando'} className="min-w-0 space-y-5">
+    <>
       <nav aria-label="Vistas de la Matriz de Rotación"
-        className="sticky top-0 z-10 flex flex-wrap gap-2 rounded-xl border border-slate-800 bg-[#14171c] p-1.5">
+        className="flex shrink-0 flex-wrap gap-2 border-b border-slate-800 bg-[#14171c] px-4 py-2 sm:px-6">
         {[
           ['configuracion', 'Configuración'],
           ['cobertura', 'Cobertura diaria'],
         ].map(([id, titulo]) => (
           <Button key={id} size="sm" variant={vistaEditor === id ? 'primary' : 'ghost'}
-            aria-pressed={vistaEditor === id} onClick={() => setVistaEditor(id)}>{titulo}</Button>
+            disabled={estado === 'guardando'} aria-pressed={vistaEditor === id} onClick={() => cambiarVista(id)}>{titulo}</Button>
         ))}
       </nav>
+      <div ref={contenido} tabIndex={0} role="region" aria-label="Editor de rotación"
+        className="scrollbar-thin min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
+      <fieldset disabled={estado === 'guardando'} className="min-w-0 space-y-5">
 
       {vistaEditor === 'configuracion' && <>
-        {/* Barra superior de acciones */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+        <section aria-labelledby="rotacion-ciclo" className="space-y-4 rounded-xl border border-slate-700 bg-slate-900/40 p-4">
+          <div>
+            <h3 id="rotacion-ciclo" className="font-semibold text-slate-100">Define el ciclo</h3>
+            <p className="text-sm text-slate-400">Indica cuántos días seguidos se trabaja y se descansa. La rotación se aplica únicamente entre las fechas elegidas.</p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <Input label="Inicio del ciclo" type="date" value={plan.inicio} onChange={(e) => cambiar('inicio', e.target.value)} />
+            <Input label="Fin de la rotación" type="date" min={plan.inicio} max={finMaximo || undefined}
+              value={plan.fin || ''} onChange={(e) => cambiar('fin', e.target.value)}
+              help="Si lo dejas vacío, termina al completar un ciclo." />
+            <Input label="Días de trabajo" type="number" min="1" max={MAX_CICLO - 1} value={plan.trabajo} onChange={(e) => cambiar('trabajo', e.target.value)} />
+            <Input label="Días de descanso" type="number" min="1" max={MAX_CICLO - 1} value={plan.descanso} onChange={(e) => cambiar('descanso', e.target.value)} />
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-slate-200">Cobertura mínima por turno</p>
+            <p className="mb-2 text-xs text-slate-400">Para cada turno con integrantes, indica cuántas personas deben estar presentes. Usa 0 en los turnos sin personal asignado.</p>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {turnos.map((turno) => (
+                <Input key={turno.id} label={turno.nombre} type="number" min="0" max="999" value={minimos[turno.id] ?? 0}
+                  onChange={(e) => cambiar('minimos', { ...plan.minimos, [turno.id]: e.target.value })} />
+              ))}
+              {!turnos.length && <p className="text-xs text-slate-400">Registra turnos para configurar la cobertura.</p>}
+            </div>
+          </div>
+        </section>
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="font-semibold text-slate-100">Organiza los grupos</h3>
+            <p className="text-sm text-slate-400">Actualiza los equipos y sus integrantes desde Personal. Se conservan los turnos, los días de descanso y los grupos manuales.</p>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button leftIcon={Save} disabled={Boolean(aviso)} loading={estado === 'guardando'} onClick={() => guardar()}>
-              Activar rotación
-            </Button>
-            <Button variant="outline" disabled={estado === 'guardando'} onClick={() => guardar(true)}>
-              Guardar borrador
-            </Button>
             <Button variant="outline" size="sm" leftIcon={UsersRound} onClick={importarGruposDesdePersonal}>
-              Sincronizar desde Personal
+              Actualizar desde Personal
             </Button>
             <Button
               variant="outline"
@@ -494,37 +544,6 @@ function EditorRotacion({ alGuardar, onCerrar }) {
             >
               Añadir grupo
             </Button>
-          </div>
-          {guardada.borrador && <span className="text-xs font-semibold text-amber-300">Hay un borrador guardado</span>}
-          {aviso && (
-            <p role="status" className="w-full rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-200">
-              {aviso}
-            </p>
-          )}
-        </div>
-
-        {/* Parámetros del ciclo y mínimos */}
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Input label="Inicio del ciclo" type="date" value={plan.inicio} onChange={(e) => cambiar('inicio', e.target.value)} />
-          <Input label="Días de trabajo" type="number" min="1" max={MAX_CICLO - 1} value={plan.trabajo} onChange={(e) => cambiar('trabajo', e.target.value)} />
-          <Input label="Días de descanso" type="number" min="1" max={MAX_CICLO - 1} value={plan.descanso} onChange={(e) => cambiar('descanso', e.target.value)} />
-        </div>
-
-        <div>
-          <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">Cobertura mínima por turno</p>
-          <div className="grid gap-3 sm:grid-cols-3">
-            {turnos.map((turno) => (
-              <Input
-                key={turno.id}
-                label={turno.nombre}
-                type="number"
-                min="0"
-                max="999"
-                value={minimos[turno.id] ?? 0}
-                onChange={(e) => cambiar('minimos', { ...plan.minimos, [turno.id]: e.target.value })}
-              />
-            ))}
-            {!turnos.length && <p className="text-xs text-slate-400">Registra turnos para configurar la cobertura.</p>}
           </div>
         </div>
 
@@ -650,7 +669,7 @@ function EditorRotacion({ alGuardar, onCerrar }) {
                       </h3>
                       {grupo.id && (
                         <p className="truncate text-[10px] text-slate-400">
-                          {nombreTurnoPorId[grupo.turno] || 'Sin turno'} · Libre día {Number(grupo.desfase) + 1}
+                          {nombreTurnoPorId[grupo.turno] || 'Sin turno'} · Descanso desde el día {Number(grupo.desfase) + 1}
                         </p>
                       )}
                     </div>
@@ -708,10 +727,11 @@ function EditorRotacion({ alGuardar, onCerrar }) {
                         ))}
                       </Select>
                       <Input
-                        label="Primer día libre"
+                        label="Inicio del descanso dentro del ciclo"
+                        help="Día 1 es la fecha de inicio del ciclo."
                         type="number"
                         min="1"
-                        max={dias.length || MAX_CICLO}
+                        max={finMaximo ? longitud : MAX_CICLO}
                         value={Number(grupo.desfase) + 1}
                         onChange={(e) => editarGrupo(grupo.id, { desfase: Number(e.target.value) - 1 })}
                       />
@@ -849,6 +869,12 @@ function EditorRotacion({ alGuardar, onCerrar }) {
             <h3 className="text-base font-bold">Cobertura diaria</h3>
             {ambitosCobertura && <ReporteModulo archivo="rotacion" ambitos={ambitosCobertura} />}
           </div>
+          <p className="text-sm text-slate-400">En cada turno verás el personal disponible frente al mínimo definido. Los permisos aprobados se descuentan de la disponibilidad.</p>
+          {permisosListos && dias.length > 0 && grupos.length > 0 && (
+            <p className={diasConFaltantes.length ? 'text-sm text-amber-300' : 'text-sm text-emerald-300'}>
+              {diasConFaltantes.length ? `${diasConFaltantes.length} de ${dias.length} días con faltantes` : 'La cobertura cumple los mínimos definidos para este ciclo.'}
+            </p>
+          )}
           {!permisosListos || !dias.length || !grupos.length ? (
             <p role="status" className="text-sm">{permisosDelRango?.error
               ? 'No se pudieron consultar los permisos del ciclo.'
@@ -895,11 +921,15 @@ function EditorRotacion({ alGuardar, onCerrar }) {
           )}
         </section>
       )}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-4">
-          <Button variant="outline" leftIcon={ArrowLeft} onClick={onCerrar}>
-            Volver atrás
-          </Button>
+        <section className="space-y-3 rounded-xl border border-slate-700 bg-slate-900/40 p-4">
+          <div>
+            <h3 className="font-semibold text-slate-100">Revisa y activa la rotación</h3>
+            <p className="text-sm text-slate-400">Guardar borrador permite continuar después. Activar rotación aplica el plan al calendario.</p>
+            {guardada.borrador && <p className="mt-1 text-sm text-amber-300">Hay un borrador guardado.</p>}
+          </div>
+          {aviso && <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">{aviso}</p>}
           <div className="flex flex-wrap items-center gap-2">
+            {vistaEditor === 'configuracion' && <Button type="button" variant="outline" onClick={() => cambiarVista('cobertura')}>Revisar cobertura</Button>}
             <Button type="button" variant="outline" leftIcon={History} onClick={() => setHistorialAbierto(true)}>
               Histórico de rotación
             </Button>
@@ -910,7 +940,7 @@ function EditorRotacion({ alGuardar, onCerrar }) {
               Activar rotación
             </Button>
           </div>
-        </div>
+        </section>
         <ModalMotivoCambio
           open={Boolean(rotacionPendiente)}
           personaNombre={rotacionPendiente ? nombreCompleto(rotacionPendiente.persona) : ''}
@@ -926,5 +956,7 @@ function EditorRotacion({ alGuardar, onCerrar }) {
           onClose={() => setHistorialAbierto(false)}
         />
       </fieldset>
+      </div>
+    </>
   );
 }

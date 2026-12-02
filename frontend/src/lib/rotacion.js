@@ -16,6 +16,17 @@ export function fechaRotacion(inicio, dia) {
   return new Date(Date.parse(inicio + 'T00:00:00Z') + dia * DIA_MS).toISOString().slice(0, 10);
 }
 
+export function finVigenciaRotacion({ inicio, trabajo, descanso, fin }) {
+  const dias = Number(trabajo) + Number(descanso);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(inicio) || !Number.isFinite(Date.parse(inicio))
+      || ![trabajo, descanso].every((n) => Number.isInteger(Number(n)) && Number(n) > 0)
+      || dias > MAX_CICLO) return null;
+  const ultimoDia = fechaRotacion(inicio, dias - 1);
+  if (!fin) return ultimoDia;
+  return /^\d{4}-\d{2}-\d{2}$/.test(fin) && Number.isFinite(Date.parse(fin))
+    && fin >= inicio && fin <= ultimoDia ? fin : null;
+}
+
 function estaLibre(dia, desfase, ciclo, descanso) {
   return ((dia - Number(desfase)) % ciclo + ciclo) % ciclo < descanso;
 }
@@ -23,6 +34,8 @@ function estaLibre(dia, desfase, ciclo, descanso) {
 export function descansoProgramado(plan, escoltaId, fecha) {
   const grupo = plan?.grupos?.find((g) => g.miembros.includes(escoltaId));
   if (!grupo || fecha < plan.inicio) return null;
+  const fin = finVigenciaRotacion(plan);
+  if (!fin || fecha > fin) return null;
   const dia = (Date.parse(fecha + 'T00:00:00Z') - Date.parse(plan.inicio + 'T00:00:00Z')) / DIA_MS;
   const descanso = Number(plan.descanso);
   const trabajo = Number(plan.trabajo);
@@ -57,19 +70,19 @@ export function calcularRotacion(plan, personal, permisos) {
   const ciclo = Number(trabajo) + Number(descanso);
   const activos = new Set(personal.filter(({ estado }) => estado === 'activo').map(({ id }) => id));
   const turnos = Object.entries(minimos).filter(([, minimo]) => Number(minimo) > 0);
-  const diasValidos = [trabajo, descanso].every((n) => Number.isInteger(Number(n)) && Number(n) > 0);
-  if (!diasValidos || ciclo > MAX_CICLO || !/^\d{4}-\d{2}-\d{2}$/.test(inicio) || !Number.isFinite(Date.parse(inicio))) return [];
+  const finCiclo = finVigenciaRotacion(plan);
+  if (!finCiclo) return [];
 
-  const fechas = Array.from({ length: ciclo }, (_, dia) => fechaRotacion(inicio, dia));
+  const cantidadDias = (Date.parse(finCiclo) - Date.parse(inicio)) / DIA_MS + 1;
+  const fechas = Array.from({ length: cantidadDias }, (_, dia) => fechaRotacion(inicio, dia));
   const ausencias = fechas.map(() => new Set());
-  const finCiclo = fechas.at(-1);
   const inicioMs = Date.parse(inicio);
   for (const permiso of permisos) {
     const fin = permiso.fecha_fin || permiso.fecha_inicio;
     if (permiso.estado !== 'aprobado' || !activos.has(permiso.escolta_id)
       || fin < inicio || permiso.fecha_inicio > finCiclo) continue;
     const desde = Math.max(0, (Date.parse(permiso.fecha_inicio) - inicioMs) / DIA_MS);
-    const hasta = Math.min(ciclo - 1, (Date.parse(fin) - inicioMs) / DIA_MS);
+    const hasta = Math.min(cantidadDias - 1, (Date.parse(fin) - inicioMs) / DIA_MS);
     for (let dia = desde; dia <= hasta; dia++) ausencias[dia].add(permiso.escolta_id);
   }
 
