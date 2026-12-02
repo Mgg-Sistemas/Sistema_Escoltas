@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { Card } from './ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
-export default function AccionesRapidas({ accesoPersonal, seccionesDescansos = [], seccionesNomina = [], telefono = false }) {
+export default function AccionesRapidas({ accesoPersonal, seccionesDescansos = [], seccionesNomina = [], telefono = false, alNavegar }) {
   const { role } = useAuth();
   const verPermisos = seccionesDescansos.includes('permisos');
   const gestionarPersonal = accesoPersonal && ['admin', 'supervisor'].includes(role);
@@ -33,7 +33,7 @@ export default function AccionesRapidas({ accesoPersonal, seccionesDescansos = [
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))]">
         {acciones.map(({ id, titulo, to, icono: Icono, descripcion, color, borde }, indice) => (
           <Link key={id} to={telefono ? to + (to.includes('?') ? '&' : '?') + 'telefono=1' : to}
-            state={{ accionRapida: id }}
+            state={{ accionRapida: id }} onClick={alNavegar}
             className={`group relative flex min-h-28 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-[#414853] bg-[#2b3038] p-3 text-center
               transition-transform active:scale-[0.98] hover:bg-[#303640] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#ff8a00]
               ${indice === 0 ? 'col-span-2 border-[#ff8a00]/60 sm:col-span-1' : ''}

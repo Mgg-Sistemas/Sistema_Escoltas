@@ -35,7 +35,7 @@ import { api, apiFetch } from '../lib/api.js';
 import { hoyVE, infoDiaBancario } from '../lib/calendarioBancario.js';
 import HistorialTasasModal from './HistorialTasasModal.jsx';
 import NotificacionesAgrupadasModal from './NotificacionesAgrupadasModal.jsx';
-import VistaTelefono from './VistaTelefono.jsx';
+import './VistaTelefono.css';
 import { resolverVistasTelefono } from '../lib/vistasTelefono.js';
 import { emitirWebPush } from '../lib/webpush.js';
 
@@ -262,7 +262,6 @@ export default function Layout() {
     seccionesNomina: accesosTelefono.find(({ to }) => to === '/nomina')?.secciones || [],
   };
   const vistaEscolta = role === 'escolta';
-  const nombreUsuario = profile?.full_name || profile?.usuario;
   const soloTelefono = configuracion?.solo_telefono === true;
   const solicitaTelefono = new URLSearchParams(location.search).get('telefono') === '1';
   const esInicio = location.pathname === '/';
@@ -319,12 +318,9 @@ export default function Layout() {
           <button type="button" className="ml-auto min-h-11 rounded-xl border border-slate-700/70 px-3 text-sm font-semibold text-slate-300 hover:bg-slate-800" onClick={cerrarSesion} disabled={cerrandoSesion}>Cerrar sesión</button>
         </div>
         {esInicio ? (
-          <>
-            <VistaTelefono accesos={accesosTelefono} nombre={nombreUsuario} />
-            <div className="px-4 pb-6">
-              <AccionesRapidas {...accesosDashboardTelefono} telefono />
-            </div>
-          </>
+          <div className="px-4 py-4">
+            <AccionesRapidas {...accesosDashboardTelefono} telefono />
+          </div>
         ) : (
           <div className="min-w-0 px-4 py-4">
             <Outlet context={{ ...accesosDashboardTelefono, telefono: true, abrirCuenta }} />
@@ -605,7 +601,6 @@ export default function Layout() {
                 <Button size="sm" variant="ghost" onClick={cerrarSesion} disabled={cerrandoSesion}>Salir</Button>
               </div>
             </div>
-            <VistaTelefono accesos={accesosTelefono} nombre={nombreUsuario} />
             <div className="mt-4">
               <AccionesRapidas {...(vistaEscolta ? accesosDashboardTelefono : accesosDashboard)} telefono={vistaEscolta} />
             </div>
@@ -680,7 +675,7 @@ export default function Layout() {
                 aria-label="Cerrar vista teléfono"><X className="h-5 w-5" aria-hidden="true" /></Button>
             </header>
             <div className="telefono-previsualizacion__contenido">
-              <VistaTelefono accesos={accesosTelefono} nombre={nombreUsuario}
+              <AccionesRapidas {...accesosDashboardTelefono} telefono
                 alNavegar={() => setVistaMovilAbierta(false)} />
             </div>
           </div>
