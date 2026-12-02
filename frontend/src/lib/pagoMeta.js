@@ -12,6 +12,7 @@ export const METODOS_PAGO_COMPLETOS = [
   { value: 'efectivo', label: 'Efectivo' },
   { value: 'zelle', label: 'Zelle' },
   { value: 'binance', label: 'Binance / USDT' },
+  { value: 'trc20', label: 'Billetera TRC20 / USDT' },
   { value: 'cheque', label: 'Cheque' },
 ];
 

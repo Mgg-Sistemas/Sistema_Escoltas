@@ -56,6 +56,7 @@ export const metodosPago = z.enum([
   'efectivo',
   'zelle',
   'binance',
+  'trc20',
   'cheque',
 ]);
 

@@ -48,6 +48,15 @@ router.get('/', requireRole('admin'), asyncHandler(async (req, res) => {
   return ok(res, data);
 }));
 
+router.get('/nomina/:tipo', requireRole('admin', 'contador'), asyncHandler(async (req, res) => {
+  const tipo = z.enum(['pago_movil', 'transferencia', 'binance', 'trc20']).safeParse(req.params.tipo);
+  if (!tipo.success) throw noEncontrado('No se encontró el método de pago.');
+  const { data, error } = await tabla().select(columnas).eq('escolta_id', idValido(req.params.id))
+    .eq('tipo', tipo.data).order('created_at');
+  if (error) throw mapSupabaseError(error, 'No se pudieron consultar los datos de pago.');
+  return ok(res, data);
+}));
+
 router.post('/', requireRole('admin'), asyncHandler(async (req, res) => {
   const { data, error } = await tabla().insert({ ...validarDatos(req.body), escolta_id: idValido(req.params.id) })
     .select(columnas).single();

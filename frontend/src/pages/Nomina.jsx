@@ -6,6 +6,7 @@ import { reporteNomina } from '../reportes/fuentesReportes.js';
 import { CLAVE_ROTACION, diasSinDescanso, fechaRotacion, leerRotacion } from '../lib/rotacion.js';
 import { supabase } from '../lib/supabase.js';
 import { api, apiFetch } from '../lib/api.js';
+import DatosPagoNomina, { tieneDatosPagoNomina } from '../components/DatosPagoNomina.jsx';
 import VistaPreviaPdf from "../components/VistaPreviaPdf.jsx";
 import BotonRestablecerModulo from "../components/BotonRestablecerModulo.jsx";
 import ReporteModulo from "../components/ReporteModulo.jsx";
@@ -2036,6 +2037,10 @@ export default function Nomina({ pestanaActiva }) {
             />
           </div>
 
+          {modalPago && formPago.escolta_id && tieneDatosPagoNomina(formPago.metodo) && (
+            <DatosPagoNomina key={formPago.escolta_id + '/' + formPago.metodo}
+              escoltaId={formPago.escolta_id} metodo={formPago.metodo} />
+          )}
           {formPago.moneda === 'BS' ? (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <Input
