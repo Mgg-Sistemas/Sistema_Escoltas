@@ -1,3 +1,4 @@
+import { supabase } from '../lib/supabase.js';
 import { decodificarMetaPago } from '../lib/pagoMeta.js';
 import { apiFetch } from '../lib/api.js';
 import { categoriaEquipo, nombreCompleto, TABLAS, totalNomina } from '../lib/data.js';
