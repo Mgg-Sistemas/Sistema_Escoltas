@@ -98,19 +98,28 @@ export function diasPermiso(permiso) {
   return Number.isFinite(inicio) && fin >= inicio ? (fin - inicio) / 86_400_000 + 1 : null;
 }
 
+const horaPermiso = new Intl.DateTimeFormat('es-VE', {
+  day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Caracas',
+});
+const fechaHoraPermiso = (valor) => valor && Number.isFinite(Date.parse(valor)) ? horaPermiso.format(new Date(valor)) : null;
+
+export function folioPermiso(folio) {
+  return folio == null ? null : 'PER-' + String(folio).padStart(5, '0');
+}
+
 export function ambitoPermisos(filas, titulo = 'Solicitudes de permiso', grupos = catalogoEquipos([])) {
   const hoy = hoyReporte();
   const grupoDe = etiquetaGrupoOperativo(grupos);
   return definirAmbito('descansos-y-permisos', titulo, [
     'Personal', 'Código', 'Grupo', 'Tipo', 'Estado', 'Vigencia', 'Inicio', 'Fin', 'Días calendario',
-    'Registrado', 'Solicitante', 'Revisado', 'Revisor', 'Última actualización', 'Motivo', 'Notas de revisión', 'Referencia',
+    'Registrado', 'Solicitante', 'Revisado', 'Última actualización', 'Motivo', 'Notas de revisión', 'Folio',
   ], filas.map((r) => [
     nombre(r.escoltas), r.escoltas?.codigo, grupoDe(r.escoltas), r.tipos_permiso?.nombre || r.tipos_permiso?.descripcion,
     etiqueta(r), r.estado === 'aprobado' ? hoy < r.fecha_inicio ? 'Programado'
       : hoy > (r.fecha_fin || r.fecha_inicio) ? 'Finalizado' : 'Vigente' : null,
     r.fecha_inicio, r.fecha_fin || r.fecha_inicio, diasPermiso(r),
-    r.created_at, r.solicitante?.full_name, r.aprobado_at, r.revisor?.full_name, r.updated_at,
-    r.motivo, r.notas_revision, r.id,
+    fechaHoraPermiso(r.created_at), r.solicitante?.full_name, fechaHoraPermiso(r.aprobado_at), fechaHoraPermiso(r.updated_at),
+    r.motivo, r.notas_revision, folioPermiso(r.folio),
   ]));
 }
 
@@ -133,7 +142,7 @@ export function reporteOperacion(verPermisos, verTurnos, { grupoId = 'todos', gr
     const resultado = [];
     if (verPermisos) {
       const filas = await leer(TABLAS.permisos,
-        `id,fecha_inicio,fecha_fin,estado,motivo,notas_revision,created_at,updated_at,aprobado_at,escoltas(nombres,apellidos,codigo,notas),tipos_permiso(nombre),${PERMISO_RELACIONES}`, senal);
+        `id,folio,fecha_inicio,fecha_fin,estado,motivo,notas_revision,created_at,updated_at,aprobado_at,escoltas(nombres,apellidos,codigo,notas),tipos_permiso(nombre),${PERMISO_RELACIONES}`, senal);
       resultado.push(ambitoPermisos(filtrarGrupo(filas), titulo('Solicitudes de permiso'), grupos));
     }
     if (verTurnos) {

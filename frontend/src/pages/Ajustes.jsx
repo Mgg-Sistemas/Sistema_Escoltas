@@ -1,3 +1,4 @@
+import Documentacion from '../components/Documentacion.jsx';
 import { useOutletContext } from 'react-router-dom';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import BotonRestablecerModulo from "../components/BotonRestablecerModulo.jsx";
@@ -36,6 +37,8 @@ const PALETAS = [
 export default function Ajustes() {
   const { user, profile, role, roleLabel } = useAuth();
   const { abrirCuenta } = useOutletContext() || {};
+  const [vistaAjustes, setVistaAjustes] = useState("general");
+  const puedeVerDocumentacion = ["admin", "supervisor"].includes(role);
   const toast = useToast();
   const [ajustes, setAjustes] = useState([]);
   const clavesEditadas = useRef(new Set());
@@ -151,6 +154,20 @@ export default function Ajustes() {
     }
   };
 
+  const vistasConfiguracion = puedeVerDocumentacion && (
+    <div role="group" aria-label="Apartados de Configuración" className="flex flex-wrap gap-2">
+      <Button size="sm" variant={vistaAjustes === 'general' ? 'primary' : 'outline'} onClick={() => setVistaAjustes('general')}>General</Button>
+      <Button size="sm" variant={vistaAjustes === 'documentacion' ? 'primary' : 'outline'} onClick={() => setVistaAjustes('documentacion')}>Documentación</Button>
+    </div>
+  );
+  if (puedeVerDocumentacion && vistaAjustes === 'documentacion') return (
+    <div className="space-y-4">
+      <h1 className="text-2xl font-bold">Ajustes y Configuración</h1>
+      {vistasConfiguracion}
+      <Documentacion editable={role === 'admin'} />
+    </div>
+  );
+
   return (
     <div className="space-y-6">
       {!cargando && role === "admin" && ['empresa_nombre', 'empresa_rif'].some((clave) => !ajustesEditables.has(clave)) && (
@@ -169,6 +186,7 @@ export default function Ajustes() {
         </div>
       </div>
 
+      {vistasConfiguracion}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* COLUMNA 1: APARIENCIA Y TEMA OSCURO */}
         <div className="lg:col-span-2 space-y-6">

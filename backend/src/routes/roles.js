@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { raw, Router } from 'express';
 import { supabase } from '../lib/supabase.js';
 import { audit } from '../lib/audit.js';
 import { ApiError, mapSupabaseError } from '../lib/errors.js';
@@ -6,7 +6,7 @@ import { asyncHandler, ok, rangoReporte } from '../lib/http.js';
 import { rolesPersonalizadosHabilitados, resolverRolAsignable, ROLES_BASE } from '../lib/roles.js';
 import { requireRole } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
-import { esquemaRolPermisos } from '../schemas.js';
+import { esquemaId, esquemaRolPermisos } from '../schemas.js';
 import { modulosStore } from '../lib/modulosStore.js';
 
 const router = Router();
@@ -234,6 +234,30 @@ router.post(
     }
     return ok(res, data);
   }),
+);
+
+/** Guardar la imagen de firma para una autorización activa de permisos. */
+router.put('/autorizados/:id/firma', validate(esquemaId, 'params'),
+  raw({ type: ['image/png', 'image/jpeg'], limit: 256 * 1024 }),
+  asyncHandler(async (req, res) => {
+    const mime = req.get('content-type')?.split(';')[0];
+    const bytes = req.body;
+    const valida = Buffer.isBuffer(bytes) && (mime === 'image/png'
+      ? bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+      : mime === 'image/jpeg' && bytes.subarray(0, 3).equals(Buffer.from([255, 216, 255])));
+    if (!valida) throw new ApiError(400, 'Selecciona una imagen de firma PNG o JPG válida.');
+    const { data: autorizacion, error: lectura } = await supabase.from('usuarios_autorizados')
+      .select('id').eq('id', req.params.id).eq('modulo', 'permisos').eq('accion', 'aprobar').eq('activo', true).maybeSingle();
+    if (lectura) throw mapSupabaseError(lectura, 'No se pudo verificar la autorización.');
+    if (!autorizacion) throw new ApiError(404, 'La autorización de permisos no está activa.');
+    const { error } = await supabase.from('firmas_autorizados').upsert({
+      autorizacion_id: autorizacion.id, imagen: 'data:' + mime + ';base64,' + bytes.toString('base64'),
+      actualizado_por: req.user.id, actualizado_en: new Date().toISOString(),
+    });
+    if (error) throw mapSupabaseError(error, 'No se pudo guardar la firma.');
+    await audit({ tabla: 'usuarios_autorizados', operacion: 'actualizar_firma', registro_id: autorizacion.id, usuario_id: req.user.id });
+    return ok(res, true);
+  })
 );
 
 /** Revocar usuario autorizado */

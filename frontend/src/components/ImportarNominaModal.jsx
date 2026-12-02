@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Button, Modal, useToast } from './ui.jsx';
-import { actualizar, formatearMoneda, TABLAS, totalNomina } from '../lib/data.js';
+import { Download, FileSpreadsheet, Upload } from 'lucide-react';
+import { Badge, Button, Modal, useToast } from './ui.jsx';
+import { actualizar, formatearMoneda, TABLAS } from '../lib/data.js';
 import { leerNominaExcel, plantillaNominaExcel } from '../lib/importarNominaExcel.js';
 import { descargarArchivo } from '../lib/reportes.js';
 
@@ -10,6 +11,14 @@ export default function ImportarNominaModal({ periodo, detalles, personas, cerra
   const toast = useToast();
   const [vista, setVista] = useState(null);
   const [ocupado, setOcupado] = useState(false);
+  const [archivoNombre, setArchivoNombre] = useState('');
+  const [filtro, setFiltro] = useState('todas');
+  const filas = vista?.filas ?? [];
+  const invalidas = filas.filter(({ incidencias }) => incidencias.length > 0);
+  const repetidas = filas.filter(({ repetida }) => repetida);
+  const visibles = filtro === 'invalidas' ? invalidas : filtro === 'repetidas' ? repetidas
+    : filtro === 'validas' ? filas.filter(({ incidencias }) => !incidencias.length) : filas;
+  const puedeAplicar = !ocupado && Boolean(vista?.cambios.length) && !vista.errores.length && !invalidas.length;
 
   const descargar = async () => {
     setOcupado(true);
@@ -25,6 +34,8 @@ export default function ImportarNominaModal({ periodo, detalles, personas, cerra
     e.target.value = '';
     if (!archivo || ocupado) return;
     setVista(null);
+    setArchivoNombre(archivo.name);
+    setFiltro("todas");
     if (!/\.xlsx$/i.test(archivo.name) || archivo.size > 5 * 1024 * 1024) {
       setVista({ cambios: [], errores: ['Selecciona un archivo .xlsx de hasta 5 MB.'] });
       return;
@@ -38,7 +49,7 @@ export default function ImportarNominaModal({ periodo, detalles, personas, cerra
   };
 
   const aplicar = async () => {
-    if (ocupado || !vista?.cambios.length || vista.errores.length) return;
+    if (!puedeAplicar) return;
     setOcupado(true);
     let aplicados = 0;
     try {
@@ -63,40 +74,62 @@ export default function ImportarNominaModal({ periodo, detalles, personas, cerra
   return (
     <Modal open title="Importar nómina desde Excel" description={periodo.nombre} size="xl"
       onClose={() => { if (!ocupado) cerrar(); }}
-      footer={<Button disabled={ocupado || !vista?.cambios.length || Boolean(vista?.errores.length)} onClick={aplicar}>
-        Aplicar {vista?.cambios.length || ''} cambios
-      </Button>}>
+      footer={<div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-slate-400">{vista && (invalidas.length || vista.errores.length)
+          ? 'Corrige el archivo y vuelve a cargarlo para aplicar cambios.' : 'Revisa el resultado antes de actualizar el período.'}</p>
+        <Button disabled={!puedeAplicar} onClick={aplicar}>{vista?.cambios.length ? `Aplicar ${vista.cambios.length} cambios` : 'Aplicar cambios'}</Button>
+      </div>}>
       <div className="space-y-4">
-        <p className="text-sm text-slate-300">Descarga la plantilla del período, completa los importes en USD y sube el archivo para revisar los netos.</p>
-        <div className="flex flex-wrap items-center gap-3">
-          <Button variant="outline" onClick={descargar} disabled={ocupado}>Descargar plantilla</Button>
-          <label className="text-sm">
-            <span className="sr-only">Subir Excel de nómina</span>
-            <input type="file" accept=".xlsx" onChange={leer} disabled={ocupado}
-              className="max-w-full text-sm file:mr-2 file:rounded-lg file:border-0 file:bg-slate-700 file:px-3 file:py-2 file:text-white" />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <section className="rounded-xl border border-slate-700 bg-slate-900/40 p-4">
+            <h3 className="flex items-center gap-2 font-semibold"><FileSpreadsheet size={17} /> Plantilla del período</h3>
+            <p className="my-2 text-sm text-slate-400">Completa los importes en USD y conserva los identificadores.</p>
+            <Button variant="outline" size="sm" leftIcon={Download} onClick={descargar} disabled={ocupado}>Descargar plantilla</Button>
+          </section>
+          <label className="flex min-w-0 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-600 bg-slate-900/40 p-4 text-center hover:border-brand-400 focus-within:border-brand-400">
+            <Upload size={19} className="text-brand-300" aria-hidden="true" />
+            <span className="mt-2 break-all text-sm font-semibold" aria-live="polite">{archivoNombre || 'Seleccionar Excel'}</span>
+            <span className="text-xs text-slate-400">.xlsx · Hasta 5 MB</span>
+            <input type="file" accept=".xlsx" aria-label="Cargar Excel de nómina" onChange={leer} disabled={ocupado} className="sr-only" />
           </label>
         </div>
         {ocupado && <p role="status" className="text-sm">Procesando Excel…</p>}
-        {vista?.errores.length > 0 && <ul role="alert" className="max-h-40 list-disc overflow-auto pl-5 text-sm text-amber-300">
+        {vista?.errores.length > 0 && <ul role="alert" className="max-h-40 list-disc overflow-auto rounded-xl border border-rose-800/60 bg-rose-950/30 p-4 pl-8 text-sm text-rose-200">
           {vista.errores.map((mensaje) => <li key={mensaje}>{mensaje}</li>)}
         </ul>}
-        {vista?.cambios.length > 0 && <div className="max-h-72 overflow-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-800 text-white"><tr>
-              {['Trabajador', 'Sueldo base', 'Bonos', 'Descuentos', 'Neto anterior', 'Neto nuevo'].map((c) => <th key={c} scope="col" className="p-2">{c}</th>)}
-            </tr></thead>
-            <tbody>{vista.cambios.map(({ detalle, trabajador, neto, datos }) => (
-              <tr key={detalle.id} className="border-b border-slate-700">
-                <td className="p-2">{trabajador}</td>
-                {[datos.sueldo_base, datos.bonos, datos.descuentos, totalNomina(detalle), neto].map((valor, i) => (
-                  <td key={i} className="whitespace-nowrap p-2">{formatearMoneda(valor)}</td>
-                ))}
-              </tr>
-            ))}</tbody>
-          </table>
-        </div>}
+        {filas.length > 0 && <>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Filtrar filas del Excel">
+            {[['todas', 'Revisadas', filas.length], ['validas', 'Válidas', vista.cambios.length],
+              ['invalidas', 'Con errores', invalidas.length], ['repetidas', 'Repetidas', repetidas.length]].map(([id, titulo, total]) => (
+              <button key={id} type="button" aria-pressed={filtro === id} onClick={() => setFiltro(id)}
+                className={`rounded-xl border p-3 text-left ${filtro === id ? 'border-brand-400 bg-brand-950/30' : 'border-slate-700 bg-slate-900/30'}`}>
+                <span className="block text-xs text-slate-400">{titulo}</span>
+                <span className="text-xl font-bold">{total}</span>
+              </button>
+            ))}
+          </div>
+          {repetidas.length > 0 && <p className="text-xs text-amber-300">El conteo de repetidas incluye todas las filas que comparten el mismo ID de recibo.</p>}
+          <div className="max-h-80 overflow-auto rounded-xl border border-slate-700">
+            <table className="w-full text-left text-sm">
+              <thead className="sticky top-0 bg-slate-800 text-white"><tr>
+                {['Fila', 'Trabajador', 'Resultado', 'Celdas por corregir', 'Neto USD'].map((c) => <th key={c} scope="col" className="p-2">{c}</th>)}
+              </tr></thead>
+              <tbody>{visibles.map(({ numero, trabajador, codigo, incidencias, repetida, neto }) => (
+                <tr key={numero} className="border-b border-slate-700">
+                  <td className="p-2 font-mono">{numero}</td>
+                  <td className="p-2">{trabajador}<span className="block text-xs text-slate-400">{codigo}</span></td>
+                  <td className="p-2"><Badge tone={repetida ? 'amarillo' : incidencias.length ? 'rojo' : 'verde'}>
+                    {repetida ? 'Repetida' : incidencias.length ? 'Inválida' : 'Válida'}
+                  </Badge></td>
+                  <td className="p-2">{incidencias.length ? <ul className="space-y-1 text-xs text-rose-200">{incidencias.map((error) => <li key={error}>{error}</li>)}</ul> : '—'}</td>
+                  <td className="whitespace-nowrap p-2">{neto == null || incidencias.length ? '—' : formatearMoneda(neto)}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+            {!visibles.length && <p className="p-3 text-sm text-slate-400">No hay filas para este filtro.</p>}
+          </div>
+        </>}
       </div>
     </Modal>
   );
 }
-

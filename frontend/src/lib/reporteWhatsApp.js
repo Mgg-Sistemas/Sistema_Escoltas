@@ -30,7 +30,7 @@ export function detallePermisoWhatsApp({ personal, codigo, grupo, tipo, estado, 
     inicio && `📅 *Inicio:* ${formatearFechaCorta(inicio)}`,
     (fin || inicio) && `🏁 *Último día:* ${formatearFechaCorta(fin || inicio)}`,
     dias != null && `⏱️ *Duración:* ${dias} ${Number(dias) === 1 ? 'día calendario' : 'días calendario'}`,
-    referencia && `🔖 *Referencia interna:* ${limpio(referencia)}`,
+    referencia && `🔖 *Folio:* ${limpio(referencia)}`,
   ].filter(Boolean);
 }
 
@@ -51,7 +51,7 @@ export function mensajeReporteWhatsApp({ titulo, columnas, filas, indicadores, f
         personal: fila[indice('Personal')], codigo: fila[indice('Código')], grupo: fila[indice('Grupo')],
         tipo: fila[indice('Tipo')], estado: fila[indice('Estado')],
         inicio: fila[indice('Inicio')], fin: fila[indice('Fin')],
-        dias: fila[indice('Días calendario')], referencia: fila[indice('Referencia')],
+        dias: fila[indice('Días calendario')], referencia: fila[indice('Folio')],
       }), '');
     }
     if (filtros.length) resumen.push(`🔎 *Filtros:* ${filtros.map(limpio).join(' · ')}`);

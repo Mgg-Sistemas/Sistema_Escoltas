@@ -1,3 +1,4 @@
+import FotoConCarga from '../components/FotoConCarga.jsx';
 import { catalogoEquipos } from '../lib/equipos.js';
 import ImportarNominaModal from '../components/ImportarNominaModal.jsx';
 import { categoriaEquipo } from '../lib/data.js';
@@ -78,7 +79,6 @@ import {
   estadoLabel,
   estadoTone,
   METODOS_PAGO,
-  OPCIONES_ESTADO_DETALLE,
   OPCIONES_ESTADO_PAGO,
 } from '../lib/constants.js';
 
@@ -95,6 +95,13 @@ async function cargarAusenciasNomina() {
     if (data.length < tamano) break;
   }
   return { permisos, rotacion: leerRotacion(ajuste?.valor).activa };
+}
+
+function FotoNomina({ persona }) {
+  const iniciales = persona ? nombreCompleto(persona).split(/\s+/).slice(0, 2).map((parte) => parte[0]).join('') : '—';
+  return <FotoConCarga referencia={persona?.foto_url} claseImagen="object-cover"
+    className="h-10 w-10 rounded-xl border border-slate-700 bg-slate-800 text-brand-300"
+    alternativa={<span aria-hidden="true" className="text-xs font-bold">{iniciales}</span>} />;
 }
 
 const MESES = [
@@ -204,7 +211,7 @@ function sumarBonos(formulario) {
 
 const FORM_DETALLE = {
   escolta_id: '', sueldo_base: '', bonos: '', bono_permanente: '', descuentos: '',
-  horas_extras: '', dias_trabajados: '', estado: 'pendiente',
+  horas_extras: '', dias_trabajados: '',
 };
 const FORM_PAGO = {
   periodo_id: '', escolta_id: '', monto: '', monto_bs: '', tasa: '', moneda: 'USD',
@@ -432,7 +439,7 @@ export default function Nomina({ pestanaActiva }) {
     const yaEnPeriodo = new Set(detalles.filter((d) => d.periodo_id === pid).map((d) => d.escolta_id));
     const disponibles = escoltas.filter((e) => !yaEnPeriodo.has(e.id) && e.estado !== 'inactivo');
     setSeleccionadosMasivos(new Set(disponibles.map((e) => e.id)));
-    setSueldosMasivos({});
+    setSueldosMasivos(Object.fromEntries(disponibles.filter((e) => Number(e.sueldo_base) > 0).map((e) => [e.id, String(e.sueldo_base)])));
     setBusquedaMasiva('');
     setModalMasivo(true);
   };
@@ -496,6 +503,10 @@ export default function Nomina({ pestanaActiva }) {
   };
 
   const guardarPeriodo = async () => {
+    if (periodos.some((periodo) => periodo.estado === 'abierto')) {
+      toast.warning('Cierra la nómina abierta antes de abrir otro período.');
+      return;
+    }
     const err = {};
     if (!formPeriodo.nombre.trim()) err.nombre = 'Indica el nombre del periodo.';
     if (!formPeriodo.fecha_inicio) err.fecha_inicio = 'Indica la fecha de inicio.';
@@ -588,7 +599,6 @@ export default function Nomina({ pestanaActiva }) {
       descuentos: String(detalle.descuentos ?? ''),
       horas_extras: String(detalle.horas_extras ?? ''),
       dias_trabajados: String(dias == null ? maximo ?? '' : Math.min(dias, maximo ?? dias)),
-      estado: detalle.estado || 'pendiente',
     });
     setErrores({});
     setModalDetalle(true);
@@ -632,7 +642,7 @@ export default function Nomina({ pestanaActiva }) {
         descuentos: Number(formDetalle.descuentos) || 0,
         horas_extras: Number(formDetalle.horas_extras) || 0,
         dias_trabajados: dias,
-        estado: periodoActivo.estado === 'cerrado' ? editandoDetalle.estado : formDetalle.estado,
+        estado: 'pendiente',
       };
 
       if (editandoDetalle) {
@@ -825,9 +835,13 @@ export default function Nomina({ pestanaActiva }) {
         const netoNum = recibo.total ?? totalNomina(recibo);
         const dias = recibo.dias_trabajados;
         const limite = recibo.estado === 'pagado' ? null : sugerirDias(recibo.escolta_id, periodo);
-        const abonos = pagosRegistrados.filter((pago) => pago.escolta_id === recibo.escolta_id
-          && pago.periodo_id === recibo.periodo_id && pago.estado === 'confirmado')
-          .reduce((total, pago) => total + (Number(pago.monto) || 0), 0);
+        const abonos = pagosRegistrados.reduce((totales, pago) => {
+          if (pago.escolta_id === recibo.escolta_id && pago.periodo_id === recibo.periodo_id
+            && ['registrado', 'confirmado'].includes(pago.estado)) {
+            totales[pago.estado] += Number(pago.monto) || 0;
+          }
+          return totales;
+        }, { registrado: 0, confirmado: 0 });
         return {
           nombre: nombreCompleto(personal),
           cedula: personal.cedula,
@@ -838,7 +852,8 @@ export default function Nomina({ pestanaActiva }) {
           fechaInicio: periodo?.fecha_inicio,
           fechaFin: periodo?.fecha_fin,
           diasTrabajados: dias == null ? null : Math.min(dias, limite ?? dias),
-          abonos: errorPagos ? null : abonos,
+          abonos: errorPagos ? null : abonos.confirmado,
+          abonosPorConfirmar: errorPagos ? null : abonos.registrado,
           estado: estadoLabel(recibo.estado),
           pagado: recibo.estado === 'pagado',
           fechaPago: recibo.pagado_at || null,
@@ -1174,9 +1189,12 @@ export default function Nomina({ pestanaActiva }) {
                   render: (fila) => {
                     const esc = escoltasPorId[fila.escolta_id];
                     return (
-                      <div>
-                        <strong className="text-slate-100 block">{esc ? nombreCompleto(esc) : 'Personal sin asignar'}</strong>
-                        <span className="text-xs text-slate-400 font-mono">{esc?.codigo || 'S/C'} · C.I. {esc?.cedula || '—'}</span>
+                      <div className="flex items-center gap-3">
+                        <FotoNomina persona={esc} />
+                        <div>
+                          <strong className="text-slate-100 block">{esc ? nombreCompleto(esc) : 'Personal sin asignar'}</strong>
+                          <span className="text-xs text-slate-400 font-mono">{esc?.codigo || 'S/C'} · C.I. {esc?.cedula || '—'}</span>
+                        </div>
                       </div>
                     );
                   },
@@ -1261,9 +1279,12 @@ export default function Nomina({ pestanaActiva }) {
                   render: (fila) => {
                     const esc = escoltasPorId[fila.escolta_id];
                     return (
-                      <div>
-                        <strong className="text-slate-100 block">{esc ? nombreCompleto(esc) : 'Personal sin asignar'}</strong>
-                        <span className="text-xs text-slate-400 font-mono">{esc?.codigo || 'S/C'} · C.I. {esc?.cedula || '—'}</span>
+                      <div className="flex items-center gap-3">
+                        <FotoNomina persona={esc} />
+                        <div>
+                          <strong className="text-slate-100 block">{esc ? nombreCompleto(esc) : 'Personal sin asignar'}</strong>
+                          <span className="text-xs text-slate-400 font-mono">{esc?.codigo || 'S/C'} · C.I. {esc?.cedula || '—'}</span>
+                        </div>
                       </div>
                     );
                   },
@@ -1758,6 +1779,7 @@ export default function Nomina({ pestanaActiva }) {
                     <div className="w-28 shrink-0">
                       <Input label="Base (USD)" aria-label={`Sueldo base de ${nombreCompleto(esc)}`}
                         type="number" min="0.01" step="0.01" disabled={!marcado || guardando}
+                        readOnly={Number(esc.sueldo_base) > 0}
                         value={sueldosMasivos[esc.id] ?? ''}
                         onChange={(e) => setSueldosMasivos((actual) => ({ ...actual, [esc.id]: e.target.value }))} />
                     </div>
@@ -1804,7 +1826,7 @@ export default function Nomina({ pestanaActiva }) {
                 escolta_id: selId,
                 bono_permanente: '',
                 dias_trabajados: String(sugerirDias(selId) ?? ''),
-                sueldo_base: esc?.sueldo_base != null ? String(esc.sueldo_base) : '',
+                sueldo_base: Number(esc?.sueldo_base) > 0 ? String(esc.sueldo_base) : '',
               }));
             }}
             containerClassName="sm:col-span-2"
@@ -1822,6 +1844,8 @@ export default function Nomina({ pestanaActiva }) {
             placeholder="0,00"
             className="focus:placeholder-transparent"
             value={formDetalle.sueldo_base}
+            readOnly={!editandoDetalle && Number(escoltasPorId[formDetalle.escolta_id]?.sueldo_base) > 0}
+            help={!editandoDetalle && Number(escoltasPorId[formDetalle.escolta_id]?.sueldo_base) > 0 ? 'Sueldo base de la ficha de Personal.' : undefined}
             onChange={(e) => setFormDetalle((d) => ({ ...d, sueldo_base: e.target.value }))}
           />
           <Input
@@ -1872,13 +1896,6 @@ export default function Nomina({ pestanaActiva }) {
             className="focus:placeholder-transparent"
             value={formDetalle.dias_trabajados}
             onChange={(e) => setFormDetalle((d) => ({ ...d, dias_trabajados: e.target.value }))}
-          />
-          <Select
-            label="¿En qué estado queda?"
-            value={formDetalle.estado}
-            disabled={periodoActivo?.estado === 'cerrado'}
-            options={OPCIONES_ESTADO_DETALLE.filter(({ value }) => value !== 'pagado')}
-            onChange={(e) => setFormDetalle((d) => ({ ...d, estado: e.target.value }))}
           />
         </div>
         <div className="mt-4 flex items-center justify-between rounded-xl border border-brand-500/30 bg-brand-950/40 p-4">

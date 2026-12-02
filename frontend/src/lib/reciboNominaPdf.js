@@ -236,11 +236,16 @@ export async function generarRecibosNomina(recibos) {
     const periodoTexto = textoPeriodoRecibo(recibo);
     const cedulaCod = [recibo.cedula, recibo.codigo].filter(Boolean).join(' · ') || '—';
 
+    const abonosPorConfirmar = Number(recibo.abonosPorConfirmar) || 0;
+    const saldoPorRegistrar = Math.max(0, neto - (Number(recibo.abonos) || 0) - abonosPorConfirmar);
     const filasDatos = [
       ['Trabajador', pdfSafe(recibo.nombre || '—'), 'Cédula / Código', pdfSafe(cedulaCod)],
       ['Cargo', pdfSafe(recibo.cargo || 'Escolta de Seguridad'), 'Departamento', pdfSafe(recibo.departamento || 'Operaciones')],
       ['Período', pdfSafe(periodoTexto), 'Días', pdfSafe(dias == null ? 'Sin registrar' : `${dias} trabajados`)],
       ['Estado de pago', pdfSafe(estado), 'Abonos confirmados', pdfSafe(recibo.abonos == null ? 'Sin datos' : usd(recibo.abonos))],
+      ...(!recibo.pagado && recibo.abonos != null && abonosPorConfirmar > 0 ? [
+        ['Registrado por confirmar', pdfSafe(usd(abonosPorConfirmar)), 'Saldo por registrar', pdfSafe(usd(saldoPorRegistrar))],
+      ] : []),
       ['Salario del período', pdfSafe(usd(sueldoBase)), 'Salario Diario', pdfSafe(usd(salarioDiario))],
     ];
 
@@ -309,7 +314,9 @@ export async function generarRecibosNomina(recibos) {
       ? `Certifico haber recibido la cantidad de ${usd(neto)}, conforme a la totalidad de mi remuneración${delPeriodo}. Y firmo en señal de conformidad.`
       : recibo.abonos == null
         ? 'Detalle informativo. El saldo de pago no está disponible.'
-        : `Saldo pendiente según los abonos confirmados: ${usd(Math.max(0, neto - recibo.abonos))}.`;
+        : abonosPorConfirmar > 0
+          ? `Abonos confirmados: ${usd(recibo.abonos)}. Abonos registrados por confirmar: ${usd(abonosPorConfirmar)}. Saldo por registrar: ${usd(saldoPorRegistrar)}.`
+          : `Saldo pendiente: ${usd(saldoPorRegistrar)}.`;
     const lineasConf = doc.splitTextToSize(pdfSafe(conformidad), ANCHO_UTIL);
     if (y + 10 + lineasConf.length * 10 > limiteInferiorPdf(PAGE_H)) {
       doc.addPage();

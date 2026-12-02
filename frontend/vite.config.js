@@ -64,6 +64,15 @@ export default defineConfig(({ mode }) => {
       'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(supabaseAnonKey),
       'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(supabaseUrl),
     },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('/node_modules/exceljs/')) return 'excel';
+          },
+        },
+      },
+    },
     server: {
       host: true,
       port: 5173,

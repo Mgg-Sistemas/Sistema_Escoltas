@@ -38,7 +38,7 @@ import VistaPreviaPdf from '../components/VistaPreviaPdf.jsx';
 import { descargarArchivo } from '../lib/reportes.js';
 import { exportarExcel, exportarPDF, esErrorCargaReporte } from '../reportes/exportarModulo.ts';
 import { moldearReporte, preferenciasSeguras } from '../reportes/reporteModuloMoldeable.ts';
-import { ambitoPermisos, diasPermiso, PERMISO_RELACIONES } from '../reportes/fuentesReportes.js';
+import { ambitoPermisos, diasPermiso, folioPermiso, PERMISO_RELACIONES } from '../reportes/fuentesReportes.js';
 
 const FORM_VACIO = {
   escolta_id: '',
@@ -179,7 +179,7 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
       inicio: permiso.fecha_inicio,
       fin: permiso.fecha_fin,
       dias: diasPermiso(permiso),
-      referencia: permiso.id,
+      referencia: folioPermiso(permiso.folio),
     });
     const titulo = permiso.estado === 'aprobado' ? 'Constancia de permiso aprobado' : 'Detalle de solicitud de permiso';
     if (permiso.aprobado_at) detalle.push(`🕒 *Revisión:* ${formatearFechaHora(permiso.aprobado_at)}`);
@@ -363,7 +363,13 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
     setErrorCarga(false);
     try {
       if (formato === 'pdf') {
-        setPdfPermiso({ pdf: await exportarPDF(titulo, modelo, preferencias), archivo });
+        const firma = permisoVigente.estado === 'aprobado'
+          ? await apiFetch('/permisos/' + permisoVigente.id + '/firma') : null;
+        const firmante = permisoVigente.revisor?.full_name || 'Aprobador del permiso';
+        const coincideFirma = firma && firma.fecha_inicio === permisoVigente.fecha_inicio
+          && firma.fecha_fin === permisoVigente.fecha_fin && firma.aprobador_id === permisoVigente.aprobado_por;
+        const firmas = coincideFirma ? [{ texto: firmante, imagen: firma.imagen }] : [];
+        setPdfPermiso({ pdf: await exportarPDF(titulo, modelo, preferencias, { firmas, mostrarAlcance: false }), archivo });
       } else {
         descargarArchivo(await exportarExcel(titulo, modelo),
           'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', archivo);
@@ -382,7 +388,7 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
     ['Registrado', formatearFechaHora(permisoVigente.created_at)],
     ['Solicitante', permisoVigente.solicitante?.full_name || '—'],
     ['Revisado', formatearFechaHora(permisoVigente.aprobado_at)],
-    ['Revisor', permisoVigente.revisor?.full_name || '—'],
+    ['Folio', folioPermiso(permisoVigente.folio) || '—'],
     ['Última actualización', formatearFechaHora(permisoVigente.updated_at)],
   ] : [];
 

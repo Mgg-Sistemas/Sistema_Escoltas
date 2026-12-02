@@ -34,14 +34,19 @@ const formatoNumero = (n: number) => {
   return dec === 0 ? '#,##0.00' : '#,##0.0000';
 };
 
-const celdaPdf = (valor: Celda): string => valor == null || valor === '' ? '' : formatearCeldaReporte(valor);
+const celdaPdf = (valor: Celda): string => {
+  if (typeof valor === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(valor)) return valor.split('-').reverse().join('/');
+  return valor == null || valor === '' ? '' : formatearCeldaReporte(valor);
+};
 
 export function esErrorCargaReporte(error: unknown) {
   return error instanceof Error
     && /dynamically imported module|importing a module script failed|failed to load module script|unable to preload css/i.test(error.message);
 }
 
-export async function exportarPDF(titulo: string, modelo: ModeloReporte, p: Preferencias) {
+export async function exportarPDF(titulo: string, modelo: ModeloReporte, p: Preferencias, {
+  firmas = [], mostrarAlcance = true,
+}: { firmas?: (string | { texto: string; imagen: string })[]; mostrarAlcance?: boolean } = {}) {
   const tarjetas = modelo.kpis.map(([nombre, valor]) => [nombre, formatearCeldaReporte(valor)]);
   return generarPdf({
     titulo,
@@ -50,10 +55,11 @@ export async function exportarPDF(titulo: string, modelo: ModeloReporte, p: Pref
     totales: modelo.totales.map(celdaPdf),
     desglose: modelo.totalesPorMoneda.map((fila) => fila.map(celdaPdf)),
     tarjetas,
-    metadatos: metadatosPdf(modelo),
+    metadatos: mostrarAlcance ? metadatosPdf(modelo) : [],
     columnasDerecha: modelo.columnasNumericas,
     orientacion: p.orientacion,
     presentacion: p.presentacion,
+    firmas,
   });
 }
 

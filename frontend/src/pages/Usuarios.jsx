@@ -1,7 +1,6 @@
-import { reporteUsuarios } from '../reportes/fuentesReportes.js';
+import { apiFetch } from '../lib/api.js';
 import FotoConCarga from '../components/FotoConCarga.jsx';
 import MatrizRoles, { normalizarNiveles } from "../components/MatrizRoles.jsx";
-import ReporteModulo from "../components/ReporteModulo.jsx";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { VISTAS_TELEFONO } from '../lib/vistasTelefono.js';
 import { useSearchParams } from 'react-router-dom';
@@ -136,6 +135,21 @@ export default function Usuarios() {
 
   // Usuarios Autorizados
   const [autorizados, setAutorizados] = useState([]);
+  const [firmaAutorizado, setFirmaAutorizado] = useState(null);
+  const [archivoFirma, setArchivoFirma] = useState(null);
+  const [guardandoFirma, setGuardandoFirma] = useState(false);
+
+  async function guardarFirma() {
+    if (!archivoFirma || guardandoFirma) return;
+    if (archivoFirma.size > 256 * 1024) return toast.warning('La imagen debe pesar hasta 256 KB.');
+    setGuardandoFirma(true);
+    try {
+      await apiFetch('/roles/autorizados/' + firmaAutorizado.id + '/firma', { method: 'PUT', body: archivoFirma });
+      setFirmaAutorizado(null);
+      toast.success('Firma guardada');
+    } catch (err) { toast.error('No se pudo guardar la firma', err.message); }
+    finally { setGuardandoFirma(false); }
+  }
   const [modalAutorizado, setModalAutorizado] = useState(false);
   const [formAutorizado, setFormAutorizado] = useState({ usuario_id: '', modulo: 'pagos', accion: 'aprobar' });
 
@@ -493,7 +507,6 @@ export default function Usuarios() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <ReporteModulo archivo="usuarios" cargarAmbitos={reporteUsuarios} />
           {vista === 'usuarios' && (
           <Button variant="primary" leftIcon={UserPlus} onClick={() => setCreando(true)}>
             Nuevo Usuario
@@ -647,7 +660,10 @@ export default function Usuarios() {
                       </td>
                       <td className="py-3 px-4 uppercase font-mono font-bold text-brand-400">{aut.modulo}</td>
                       <td className="py-3 px-4 capitalize">{aut.accion}</td>
-                      <td className="py-3 px-4">
+                      <td className="py-3 px-4 space-x-2">
+                        {aut.modulo === 'permisos' && aut.accion === 'aprobar' && aut.activo !== false && (
+                          <Button size="sm" variant="outline" onClick={() => { setArchivoFirma(null); setFirmaAutorizado(aut); }}>Gestionar firma</Button>
+                        )}
                         <Button size="sm" variant="danger" onClick={() => handleEliminarAutorizado(aut.id)}>
                           Revocar
                         </Button>
@@ -727,6 +743,12 @@ export default function Usuarios() {
         </form>
       </Modal>
 
+      {firmaAutorizado && <Modal open title="Firma de usuario autorizado"
+        onClose={() => { if (!guardandoFirma) setFirmaAutorizado(null); }}
+        footer={<Button loading={guardandoFirma} disabled={!archivoFirma} onClick={guardarFirma}>Guardar firma</Button>}>
+        <Input label="Imagen de firma" type="file" accept="image/png,image/jpeg"
+          help="PNG o JPG de hasta 256 KB" onChange={(e) => setArchivoFirma(e.target.files[0] || null)} />
+      </Modal>}
       {/* MODAL CREAR AUTORIZADO */}
       <Modal abierto={modalAutorizado} alCerrar={() => setModalAutorizado(false)} titulo="Autorizar Usuario para Aprobaciones">
         <form onSubmit={handleCrearAutorizado} className="space-y-4 text-slate-200">
@@ -750,6 +772,7 @@ export default function Usuarios() {
             options={[
               { value: 'pagos', label: 'Pagos y Comprobantes' },
               { value: 'nomina', label: 'Cierre de Nómina' },
+              { value: 'permisos', label: 'Descansos y Permisos' },
               { value: 'rrhh', label: 'Recursos Humanos y Sueldos' },
               { value: 'compras', label: 'Órdenes de Compra' },
             ]}

@@ -440,11 +440,19 @@ export async function generarPdf({
     firmas.forEach((firma, indice) => {
       const inicio = x + indice * (anchoFirma + 24) + anchoFirma * 0.15;
       const fin = inicio + anchoFirma * 0.7;
+      if (firma?.imagen) {
+        const imagen = pdf.getImageProperties(firma.imagen);
+        const escala = Math.min((fin - inicio) / imagen.width, 26 / imagen.height);
+        const anchoImagen = imagen.width * escala;
+        const altoImagen = imagen.height * escala;
+        pdf.addImage(firma.imagen, imagen.fileType,
+          (inicio + fin - anchoImagen) / 2, firmaY - altoImagen - 4, anchoImagen, altoImagen);
+      }
       pdf.line(inicio, firmaY, fin, firmaY);
       pdf.setFont('helvetica', 'normal');
       pdf.setFontSize(8.5);
       pdf.setTextColor(...GRIS);
-      pdf.text(pdfSafe(firma), (inicio + fin) / 2, firmaY + 13, { align: 'center' });
+      pdf.text(pdfSafe(firma?.texto ?? firma), (inicio + fin) / 2, firmaY + 13, { align: 'center' });
     });
   }
 

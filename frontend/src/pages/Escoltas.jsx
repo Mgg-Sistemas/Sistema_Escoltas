@@ -62,7 +62,7 @@ import {
 } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api, apiFetch } from '../lib/api.js';
-import { actualizar, areaOperativa, categoriaEquipo, crear, eliminar, formatearFecha, hoyISO, listar, nombreCompleto, obtenerOCrearDestino, TABLAS } from '../lib/data.js';
+import { actualizar, areaOperativa, categoriaEquipo, crear, eliminar, formatearFecha, formatearFechaHora, formatearMoneda, hoyISO, listar, nombreCompleto, obtenerOCrearDestino, TABLAS } from '../lib/data.js';
 import { estadoLabel, estadoTone, OPCIONES_ESTADO_ESCOLTA } from '../lib/constants.js';
 
 const EMOJIS_EQUIPO = ['🛡️', '🚓', '🚗', '👮', '📍', '🔍', '⭐', '🎯'];
@@ -79,6 +79,7 @@ const FORM_VACIO = {
   estado: 'activo',
   categoria: 'escolta', // 'escolta' (LANCERO) | 'seguridad' (KAIBIL) | 'chofer' (PACHACUTE)
   cargo: 'Personal Profesional de LANCERO',
+  sueldo_base: '',
   area: 'Operaciones',
   turno: 'Diurno (08:00 - 20:00)',
   vigencia_carnet: '',
@@ -236,6 +237,18 @@ export default function Escoltas() {
   const fotoCiSubida = useRef(null);
   const [modoAvanzado, setModoAvanzado] = useState(false);
   const [modalAbierto, setModalAbierto] = useState(false);
+  const [historialLaboral, setHistorialLaboral] = useState(null);
+  async function abrirHistorialLaboral(persona) {
+    setHistorialLaboral({ persona, filas: null });
+    try {
+      const filas = await listar('historial_laboral_escoltas', {
+        filtros: { escolta_id: persona.id }, ordenarPor: 'created_at', ascendente: false,
+      });
+      setHistorialLaboral((actual) => actual?.persona.id === persona.id ? { persona, filas } : actual);
+    } catch (error) {
+      setHistorialLaboral((actual) => actual?.persona.id === persona.id ? { persona, filas: [], error: error.message } : actual);
+    }
+  }
   const [editando, setEditando] = useState(null);
   const [renovacion, setRenovacion] = useState(null);
   const [expedienteDocumentos, setExpedienteDocumentos] = useState(null);
@@ -557,6 +570,7 @@ export default function Escoltas() {
       grado_id: escolta.grado_id || '',
       categoria: escolta.categoria || 'escolta',
       cargo: escolta.cargo || 'Personal Profesional de LANCERO',
+      sueldo_base: escolta.sueldo_base == null ? '' : String(escolta.sueldo_base),
       area: escolta.area || 'Operaciones',
       turno: escolta.turno || 'Diurno',
       vigencia_carnet: escolta.vigencia_carnet || '',
@@ -575,6 +589,11 @@ export default function Escoltas() {
 
   const registrarVacaciones = formulario.estado === 'vacaciones' && !editando?.vacacionesVigentes;
   const guardar = async () => {
+    if (role === 'admin' && formulario.sueldo_base !== ''
+      && (!/^\d+(?:\.\d{1,2})?$/.test(formulario.sueldo_base) || Number(formulario.sueldo_base) <= 0 || Number(formulario.sueldo_base) > 1_000_000_000)) {
+      toast.warning('Indica un sueldo base mayor que cero y con hasta dos decimales.');
+      return;
+    }
     if (guardando) return;
     const nuevosErrores = {};
     const nombreValido = /^[\p{L}\p{M} ]*\p{L}[\p{L}\p{M} ]*$/u;
@@ -621,6 +640,7 @@ export default function Escoltas() {
       grado_id: formulario.grado_id || null,
       estado: formulario.estado === 'vacaciones' ? 'activo' : formulario.estado || 'activo',
       foto_url: formulario.foto_url.trim() || null,
+      ...(role === 'admin' && formulario.sueldo_base !== '' ? { sueldo_base: Number(formulario.sueldo_base) } : {}),
       notas: '',
     };
 
@@ -1429,6 +1449,10 @@ export default function Escoltas() {
                   return limpio;
                 }}
               />
+              {role === 'admin' && <Input label="Sueldo base (USD)" type="number" min="0.01" step="0.01"
+                value={formulario.sueldo_base} onChange={(e) => setFormulario((actual) => ({ ...actual, sueldo_base: e.target.value }))} />}
+              {editando && ['admin', 'supervisor', 'contador'].includes(role) && <Button type="button" variant="outline" leftIcon={History}
+                onClick={() => abrirHistorialLaboral(editando)}>Historial salarial y de cargos</Button>}
               <SelectorConCreacion
                 label="Área / Sede Asignada"
                 value={formulario.area}
@@ -1535,6 +1559,24 @@ export default function Escoltas() {
         onConfirm={confirmarMovimientoEquipo}
       />
 
+      {historialLaboral && <Modal open title="Historial salarial y de cargos" description={nombreCompleto(historialLaboral.persona)}
+        onClose={() => setHistorialLaboral(null)} size="lg">
+        {historialLaboral.error ? <p role="alert">{historialLaboral.error}</p> : historialLaboral.filas == null
+          ? <p role="status">Cargando historial…</p> : historialLaboral.filas.length === 0
+            ? <p className="text-sm text-slate-400">Aún no hay cambios en el historial.</p>
+            : <ul className="space-y-2">
+              {historialLaboral.filas.map((fila) => (
+                <li key={fila.id} className="rounded-xl border border-slate-700 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <strong>{fila.tipo === 'sueldo' ? 'Sueldo base' : 'Cargo'}</strong>
+                    <span className="text-xs text-slate-400">{formatearFechaHora(fila.created_at)}</span>
+                  </div>
+                  <p className="mt-2 text-sm">{[fila.anterior, fila.nuevo].map((valor) =>
+                    valor == null ? 'Sin registrar' : fila.tipo === 'sueldo' ? formatearMoneda(Number(valor)) : valor).join(' → ')}</p>
+                </li>
+              ))}
+            </ul>}
+      </Modal>}
       <HistorialRotacionModal
         open={historialRotacionAbierto}
         onClose={() => setHistorialRotacionAbierto(false)}
