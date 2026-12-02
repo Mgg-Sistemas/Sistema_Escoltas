@@ -23,7 +23,7 @@ export function ultimoUsuarioUsado() {
 
 export function huellaHint() {
   try {
-    return localStorage.getItem(HUELLA_ACTIVA_KEY) || localStorage.getItem(HINT_KEY);
+    return localStorage.getItem(HUELLA_ACTIVA_KEY);
   } catch {
     return null;
   }
@@ -65,10 +65,21 @@ export function etiquetaDispositivo() {
   return `${so} · ${nav}`;
 }
 
+export function errorHuellaDelNavegador(error, accion) {
+  const nombre = error?.cause?.name || error?.name;
+  if (nombre !== 'NotAllowedError' && nombre !== 'AbortError') return error;
+  const mensaje = accion === 'registro'
+    ? 'El registro de huella no se completó. Verifica que el teléfono tenga activado el bloqueo de pantalla y vuelve a intentarlo.'
+    : 'La verificación con huella no se completó. Vuelve a intentarlo. Si en este teléfono aún no has configurado la huella para esta cuenta, entra con tu contraseña y actívala desde Mi cuenta.';
+  return new Error(mensaje, { cause: error });
+}
+
 export async function enrolarHuella(deviceLabel, usuarioVisible) {
   if (!isWebAuthnSupported()) throw new Error('Este equipo o navegador no soporta huella.');
   const opciones = await apiFetch('/auth/huella/register-options', { method: 'POST', body: {} });
-  const attResp = await startRegistration({ optionsJSON: opciones });
+  const attResp = await startRegistration({ optionsJSON: opciones }).catch((error) => {
+    throw errorHuellaDelNavegador(error, 'registro');
+  });
   await apiFetch('/auth/huella/register-verify', {
     method: 'POST',
     body: {
@@ -88,7 +99,9 @@ export async function loginConHuella(usuario) {
     method: 'POST',
     body: { usuario: identificador },
   });
-  const authResp = await startAuthentication({ optionsJSON: opciones });
+  const authResp = await startAuthentication({ optionsJSON: opciones }).catch((error) => {
+    throw errorHuellaDelNavegador(error, 'ingreso');
+  });
   const res = await apiFetch('/auth/huella/login-verify', {
     method: 'POST',
     body: { usuario: identificador, response: authResp },

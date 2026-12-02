@@ -240,7 +240,7 @@ export default function Login() {
                   </Button>
                   <p className="text-center text-xs text-slate-400">
                     {hint
-                      ? <>Huella activa en este equipo para <strong className="text-slate-200">{hint}</strong>.</>
+                      ? <>Último acceso o registro con huella en este navegador para <strong className="text-slate-200">{hint}</strong>.</>
                       : <>Para usar huella, primero entra con tu clave y actívala desde <strong className="text-slate-200">Mi cuenta</strong> o <strong className="text-slate-200">Ajustes</strong>.</>}
                   </p>
                 </div>
