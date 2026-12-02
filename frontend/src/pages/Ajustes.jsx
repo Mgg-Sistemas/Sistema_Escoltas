@@ -171,9 +171,6 @@ export default function Ajustes() {
 
   return (
     <div className="space-y-6">
-      {!cargando && role === "admin" && !ajustesEditables.has('empresa_nombre') && (
-        <p className="text-sm text-slate-400">Los campos deshabilitados aún requieren configuración en el sistema.</p>
-      )}
       {/* Encabezado */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
