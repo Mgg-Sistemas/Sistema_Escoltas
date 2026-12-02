@@ -8,7 +8,9 @@ COPY frontend/ frontend/
 ARG SOURCE_COMMIT
 ARG SUPABASE_URL
 ARG SUPABASE_ANON_KEY
-RUN npm run build --workspace frontend
+RUN huella="$(find frontend -name node_modules -prune -o -type f -print0 \
+      | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-12)" \
+    && VITE_APP_VERSION="${SOURCE_COMMIT:-$huella}" npm run build --workspace frontend
 
 FROM node:22-alpine
 RUN apk add --no-cache postgresql17-client && pg_dump --version
