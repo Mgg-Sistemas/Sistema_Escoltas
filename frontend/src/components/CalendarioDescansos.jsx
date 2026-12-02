@@ -117,10 +117,11 @@ export default function CalendarioDescansos({ escoltas, permisos, tiposPermiso, 
                 {filas.map(({ id, nombre, activo, tramos }) => (
                   <tr key={id} className="h-11">
                     <th scope="row" title={nombre} className="sticky left-0 z-[1] truncate border-b border-r border-[#333944] bg-[#23272e] px-3 text-left text-[#e7ecf3]">
-                      <span aria-hidden="true" className={`mr-2 inline-block h-2 w-2 rounded-full ${activo ? 'bg-emerald-400' : 'bg-slate-500'}`} />{nombre}
+                      <span className="block truncate">{nombre}</span>
+                      {activo && <span className="block text-[10px] font-medium text-emerald-300">Trabajador activo</span>}
                     </th>
                     {tramos.flatMap((tramo) => (
-                      alElegir && !tramo.permiso
+                      alElegir && !tramo.permiso && tramo.estado !== 'activo'
                         ? Array.from({ length: tramo.dias }, (_, offset) => ({
                           ...tramo, inicio: tramo.inicio + offset, dias: 1,
                           uneAnterior: offset > 0, uneSiguiente: offset < tramo.dias - 1,
@@ -132,12 +133,25 @@ export default function CalendarioDescansos({ escoltas, permisos, tiposPermiso, 
                       const tipo = permiso ? nombreTipoPermiso(permiso, tiposPermiso) : '';
                       const etiqueta = [nombre, texto, tipo, dias === 1 ? fecha : `${fecha} a ${fechas[inicio + dias - 1]}`].filter(Boolean).join(' · ');
                       const movible = alMover && permiso?.fecha_inicio === fecha;
-                      const contenido = permiso || estado === 'libre'
+                      const esActivo = estado === 'activo';
+                      const contenido = esActivo ? (
+                        <div className="relative min-h-8 rounded-md bg-emerald-500/10 ring-1 ring-inset ring-emerald-500/20">
+                          <span className="pointer-events-none absolute inset-0 z-[1] grid place-items-center truncate px-1 text-[10px] font-semibold text-emerald-300">
+                            {dias >= 3 ? texto : marca}
+                          </span>
+                          {alElegir && !soloConsultar && <div className="grid" style={{ gridTemplateColumns: `repeat(${dias}, minmax(0, 1fr))` }}>
+                            {fechas.slice(inicio, inicio + dias).map((dia) => (
+                              <button key={dia} type="button" aria-label={`${nombre} · ${texto} · ${dia}`}
+                                onClick={() => alElegir(id, dia)} className="min-h-8 min-w-0 rounded hover:bg-emerald-400/20 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-emerald-300" />
+                            ))}
+                          </div>}
+                        </div>
+                      ) : permiso || estado === 'libre'
                         ? <span className={`block min-h-8 truncate px-1 py-2 font-bold text-slate-950 ${uneAnterior ? '' : 'rounded-l-md'} ${uneSiguiente ? '' : 'rounded-r-md'} ${barra || ''}`}
                             style={permiso ? undefined : { backgroundColor: COLORES_LIBRE[color % COLORES_LIBRE.length] }}>
                             {permiso ? tipo : dias === 1 && !uneAnterior && !uneSiguiente ? marca : null}
                           </span>
-                        : <span className={estado === 'activo' ? 'font-semibold text-emerald-300' : 'text-slate-500'}>{marca}</span>;
+                        : <span className="text-slate-500">{marca}</span>;
                       return (
                         <td key={inicio} colSpan={dias} title={movible ? etiqueta + ' · Arrastra para mover' : etiqueta}
                           onDragOver={alMover ? (evento) => {
@@ -152,7 +166,7 @@ export default function CalendarioDescansos({ escoltas, permisos, tiposPermiso, 
                             alMover(permisoId, id, fechas[inicio + Math.max(0, Math.min(dias - 1, desplazamiento))]);
                           } : undefined}
                           className={`border-b border-[#333944] py-1 text-center ${uneAnterior ? '' : 'pl-0.5'} ${uneSiguiente ? '' : 'border-r pr-0.5'} ${fecha === hoy ? 'bg-[#30281f]' : 'bg-[#272c34]'} ${filtroEstado && filtroEstado !== estado ? 'opacity-40' : ''}`}>
-                          {alElegir && (!soloConsultar || permiso) ? (
+                          {!esActivo && alElegir && (!soloConsultar || permiso) ? (
                             <button type="button" aria-label={etiqueta} draggable={Boolean(movible)}
                               onDragStart={movible ? (evento) => evento.dataTransfer.setData(TIPO_ARRASTRE, permiso.id) : undefined}
                               onClick={() => alElegir(id, fecha)}

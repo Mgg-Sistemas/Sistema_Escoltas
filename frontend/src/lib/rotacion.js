@@ -111,7 +111,7 @@ export function tramosCalendario(filas) {
     estados.forEach((estado, inicio) => {
       const anterior = tramos.at(-1);
       const permiso = permisosPorDia?.[inicio];
-      if (anterior?.estado === estado && (permiso ? anterior.permiso?.id === permiso.id : estado === 'libre')) {
+      if (anterior?.estado === estado && (permiso ? anterior.permiso?.id === permiso.id : estado === 'libre' || estado === 'activo')) {
         anterior.dias++;
       } else {
         const tramo = { estado, inicio, dias: 1, ...(permiso ? { permiso } : {}) };

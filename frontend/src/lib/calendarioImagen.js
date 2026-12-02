@@ -20,7 +20,7 @@ export const ESTADOS_CALENDARIO = {
   libre: { texto: 'Libre', marca: 'L', estilo: 'border-orange-500/40 text-orange-300' },
   permiso_aprobado: { texto: 'Permiso aprobado', marca: '✓', estilo: 'border-sky-500/40 text-sky-300', barra: 'bg-sky-500', color: '#0ea5e9' },
   permiso_pendiente: { texto: 'Permiso pendiente', marca: 'P', estilo: 'border-amber-500/40 text-amber-300', barra: 'bg-amber-400', color: '#fbbf24' },
-  activo: { texto: 'Activo', marca: 'A', estilo: 'border-emerald-500/40 text-emerald-300' },
+  activo: { texto: 'Trabajador activo', marca: 'A', estilo: 'border-emerald-500/40 text-emerald-300' },
   pendiente: { texto: 'Sin programación', marca: '—', estilo: 'border-slate-600 text-slate-400' },
   desconocido: { texto: 'Sin confirmar', marca: '…', estilo: 'border-slate-600 text-slate-400' },
 };
@@ -339,7 +339,8 @@ export async function generarImagenCalendarioDescansos(opciones) {
         const esLibre = tramo.estado === 'libre';
         const barra = esLibre ? COLORES_LIBRE[tramo.color % COLORES_LIBRE.length] : estilo.color;
         const texto = tramo.permiso ? nombreTipoPermiso(tramo.permiso, opciones.tiposPermiso)
-          : esLibre && tramo.dias > 1 ? '' : estilo.marca;
+          : tramo.estado === 'activo' && tramo.dias >= 3 ? estilo.texto
+            : esLibre && tramo.dias > 1 ? '' : estilo.marca;
         ctx.globalAlpha = opciones.filtroEstado && opciones.filtroEstado !== tramo.estado ? 0.4 : 1;
         if (barra) {
           ctx.fillStyle = barra;

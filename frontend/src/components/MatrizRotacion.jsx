@@ -187,6 +187,9 @@ export default function MatrizRotacion({ acciones, alGuardar }) {
 function EditorRotacion({ alGuardar }) {
   const toast = useToast();
   const contenido = useRef(null);
+  const grupoNuevo = useRef(null);
+  const [grupoParaEditar, setGrupoParaEditar] = useState(null);
+  const [sincronizando, setSincronizando] = useState(false);
   const [vistaEditor, setVistaEditor] = useState('configuracion');
   const [plan, setPlan] = useState(planInicial);
   const [registro, setRegistro] = useState(null);
@@ -204,6 +207,13 @@ function EditorRotacion({ alGuardar }) {
   const [filtroGrupo, setFiltroGrupo] = useState('');
   const [busquedaPorGrupo, setBusquedaPorGrupo] = useState({});
   const [configAbierta, setConfigAbierta] = useState({});
+
+  useEffect(() => {
+    if (!grupoParaEditar || !grupoNuevo.current) return;
+    grupoNuevo.current.scrollIntoView({ block: 'start' });
+    grupoNuevo.current.querySelector('input')?.focus({ preventScroll: true });
+    setGrupoParaEditar(null);
+  }, [grupoParaEditar]);
 
   useEffect(() => {
     let vigente = true;
@@ -372,6 +382,8 @@ function EditorRotacion({ alGuardar }) {
   };
 
   const importarGruposDesdePersonal = async () => {
+    if (sincronizando) return;
+    setSincronizando(true);
     try {
       const [equipos, fichas] = await Promise.all([
         apiFetch('/escoltas/categorias'),
@@ -388,11 +400,13 @@ function EditorRotacion({ alGuardar }) {
       toast.success('Equipos e integrantes actualizados desde Personal');
     } catch (error) {
       toast.error('No se pudieron actualizar los equipos', error.message);
+    } finally {
+      setSincronizando(false);
     }
   };
 
   const guardar = async (comoBorrador = false) => {
-    if (estado !== 'listo' || (!comoBorrador && aviso)) return;
+    if (estado !== 'listo' || sincronizando || (!comoBorrador && aviso)) return;
     setEstado('guardando');
     try {
       const tabla = supabase.from('ajustes_sistema');
@@ -525,14 +539,14 @@ function EditorRotacion({ alGuardar }) {
             <p className="text-sm text-slate-400">Actualiza los equipos y sus integrantes desde Personal. Se conservan los turnos, los días de descanso y los grupos manuales.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" leftIcon={UsersRound} onClick={importarGruposDesdePersonal}>
+            <Button variant="outline" size="sm" leftIcon={UsersRound} loading={sincronizando} onClick={importarGruposDesdePersonal}>
               Actualizar desde Personal
             </Button>
             <Button
               variant="outline"
               size="sm"
               leftIcon={Plus}
-              disabled={grupos.length >= 20}
+              disabled={sincronizando || grupos.length >= 20}
               onClick={() => {
                 const nuevoId = crypto.randomUUID();
                 cambiar('grupos', [
@@ -540,11 +554,14 @@ function EditorRotacion({ alGuardar }) {
                   { id: nuevoId, nombre: `GRUPO ${grupos.length + 1}`, turno: turnos[0]?.id || '', desfase: 0, miembros: [] },
                 ]);
                 setConfigAbierta((prev) => ({ ...prev, [nuevoId]: true }));
+                setFiltroGrupo('');
+                setGrupoParaEditar(nuevoId);
               }}
             >
               Añadir grupo
             </Button>
           </div>
+          {grupos.length >= 20 && <p className="text-xs text-amber-300">El plan ya tiene 20 grupos. Quita un grupo vacío para añadir otro.</p>}
         </div>
 
         {/* Barra de búsqueda y ayuda estilo Matriz de Personal */}
@@ -628,6 +645,7 @@ function EditorRotacion({ alGuardar }) {
             return (
               <div
                 key={grupo.id || '__sin_grupo__'}
+                ref={grupoParaEditar === grupo.id ? grupoNuevo : undefined}
                 onDragOver={(e) => {
                   e.preventDefault();
                   e.dataTransfer.dropEffect = 'move';
@@ -933,10 +951,10 @@ function EditorRotacion({ alGuardar }) {
             <Button type="button" variant="outline" leftIcon={History} onClick={() => setHistorialAbierto(true)}>
               Histórico de rotación
             </Button>
-            <Button variant="outline" disabled={estado === 'guardando'} onClick={() => guardar(true)}>
+            <Button variant="outline" disabled={estado === 'guardando' || sincronizando} onClick={() => guardar(true)}>
               Guardar borrador
             </Button>
-            <Button leftIcon={Save} disabled={Boolean(aviso)} loading={estado === 'guardando'} onClick={() => guardar()}>
+            <Button leftIcon={Save} disabled={Boolean(aviso) || sincronizando} loading={estado === 'guardando'} onClick={() => guardar()}>
               Activar rotación
             </Button>
           </div>
