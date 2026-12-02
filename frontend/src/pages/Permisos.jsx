@@ -229,7 +229,7 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
       setGuardando(false);
     }
   };
-  const calendario = (!cargando || escoltas.length > 0) && (telefono
+  const calendario = (!cargando || escoltas.length > 0) && (telefono || proximosDescansos.abierta
     ? <CalendarioDescansosTelefono escoltas={escoltas} permisos={permisos} tipos={tipos} rotacion={rotacion}
       grupoId={grupoId} grupos={grupos} onGrupo={onGrupo} usuarioId={user?.id} puedeSolicitar={puedeSolicitar} alGuardar={cargar}
       mes={filtrosCalendario.mes} onMes={(mes) => onFiltrosCalendario((filtros) => ({ ...filtros, mes }))}
