@@ -4,6 +4,7 @@ import { requireRole } from '../middleware/auth.js';
 import { asyncHandler, ok } from '../lib/http.js';
 import { ApiError, mapSupabaseError } from '../lib/errors.js';
 import { applyFilters } from '../lib/query.js';
+import { describirAuditoria } from '../lib/detalleAuditoria.js';
 
 const router = Router();
 
@@ -69,7 +70,11 @@ router.get(
       if (errorPerfiles) throw mapSupabaseError(errorPerfiles, 'No fue posible consultar los usuarios de auditoría.');
       perfiles.forEach(({ id, full_name }) => nombres.set(id, full_name));
     }
-    return ok(res, data.map((fila) => ({ ...fila, usuario_nombre: nombres.get(fila.usuario_id) ?? null })), count ?? data.length);
+    return ok(res, data.map(({ cambios, ...fila }) => ({
+      ...fila,
+      usuario_nombre: nombres.get(fila.usuario_id) ?? null,
+      descripcion: describirAuditoria({ ...fila, cambios }),
+    })), count ?? data.length);
   })
 );
 

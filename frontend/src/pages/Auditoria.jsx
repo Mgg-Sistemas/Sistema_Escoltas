@@ -3,7 +3,6 @@ import ReporteModulo from "../components/ReporteModulo.jsx";
 import BotonRestablecerModulo from "../components/BotonRestablecerModulo.jsx";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Database,
   Filter,
   History,
   RefreshCw,
@@ -59,24 +58,30 @@ function ResumenBarras({ titulo, filas, formato = (n) => n, alSeleccionar }) {
   );
 }
 
-function CambiosAuditados({ cambios }) {
-  const datos = cambios ?? {};
-  const antes = datos.old ?? datos.anterior;
-  const despues = datos.new ?? datos.nuevo;
-  const bloques = antes || despues
-    ? [['Antes', antes], ['Después', despues]].filter(([, valor]) => valor != null)
-    : [['Datos registrados', datos]];
+function CambiosAuditados({ descripcion }) {
+  const { detalle = [], compara } = descripcion ?? {};
+  if (!detalle.length) return <p className="rounded-xl border border-slate-700 p-4 text-sm text-slate-400">
+    No se registraron cambios en campos operativos para esta acción.
+  </p>;
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      {bloques.map(([titulo, valor]) => <section key={titulo} className="min-w-0">
-        <h3 className="mb-1 font-semibold">{titulo}</h3>
-        <pre className="max-h-80 overflow-auto rounded-xl border border-slate-700 bg-black/40 p-3 text-xs">
-          {JSON.stringify(valor, null, 2)}
-        </pre>
-      </section>)}
-    </div>
+    <dl className="divide-y divide-slate-700 overflow-hidden rounded-xl border border-slate-700">
+      {detalle.map(({ campo, antes, despues }) => <div key={campo} className="grid gap-2 p-3 text-sm sm:grid-cols-[1fr_2fr]">
+        <dt className="font-semibold">{campo}</dt>
+        <dd className={compara ? 'grid min-w-0 grid-cols-2 gap-3' : 'min-w-0'}>
+          {compara ? (
+            <>
+              <div className="break-words"><span className="block text-xs text-slate-400">Antes</span>{antes ?? '—'}</div>
+              <div className="break-words"><span className="block text-xs text-slate-400">Después</span>{despues ?? '—'}</div>
+            </>
+          ) : <span className="break-words">{despues ?? antes ?? '—'}</span>}
+        </dd>
+      </div>)}
+    </dl>
   );
 }
+
+const moduloDe = (reg) => reg.descripcion?.modulo || 'Otros';
+const accionDe = (reg) => reg.descripcion?.titulo || 'Actividad registrada';
 
 export default function Auditoria() {
   const toast = useToast();
@@ -168,7 +173,7 @@ export default function Auditoria() {
   const tiempos = presencia.filter((r) => Number(r.segundos) > 0).map((r) => ({
     id: r.usuario_id, titulo: r.nombre || 'Usuario sin nombre', total: Number(r.segundos),
   })).sort((a, b) => b.total - a.total);
-  const operaciones = [...new Set(registros.map((r) => r.operacion.toUpperCase()))].sort();
+  const operaciones = [...new Set(registros.map(accionDe))].sort();
 
   function seleccionarActor(id) {
     setFiltroActor(id);
@@ -187,7 +192,7 @@ export default function Auditoria() {
 
   // Tablas únicas presentes en auditoría
   const tablasDisponibles = useMemo(() => {
-    const set = new Set(registros.map((r) => r.tabla).filter(Boolean));
+    const set = new Set(registros.map(moduloDe));
     return Array.from(set).sort();
   }, [registros]);
 
@@ -195,13 +200,14 @@ export default function Auditoria() {
   const filtrados = useMemo(() => {
     const texto = busqueda.trim().toLowerCase();
     return registros.filter((reg) => {
-      const coincideTabla = filtroTabla === 'todas' || reg.tabla === filtroTabla;
-      const coincideOperacion = filtroOperacion === 'todas' || reg.operacion.toUpperCase() === filtroOperacion;
+      const coincideTabla = filtroTabla === 'todas' || moduloDe(reg) === filtroTabla;
+      const coincideOperacion = filtroOperacion === 'todas' || accionDe(reg) === filtroOperacion;
       const coincideActor = filtroActor === 'todos' || (reg.usuario_id ?? 'sistema') === filtroActor;
       const coincideDia = !filtroDia || claveDia.format(new Date(reg.created_at)) === filtroDia;
       const coincideTexto =
         !texto ||
-        [nombreActor(reg), reg.tabla, reg.operacion, reg.registro_id, JSON.stringify(reg.cambios || {})].some((val) =>
+        [nombreActor(reg), moduloDe(reg), accionDe(reg), reg.descripcion?.referencia,
+          ...(reg.descripcion?.detalle ?? []).flatMap(({ campo, antes, despues }) => [campo, antes, despues])].some((val) =>
           String(val || '').toLowerCase().includes(texto),
         );
       return coincideTabla && coincideOperacion && coincideActor && coincideDia && coincideTexto;
@@ -213,8 +219,10 @@ export default function Auditoria() {
   const paginaVisible = Math.min(pagina, totalPaginas);
   const visibles = filtrados.slice((paginaVisible - 1) * porPagina, paginaVisible * porPagina);
   const ambitos = [
-    definirAmbito('eventos', 'Historial de auditoría', ['Fecha y hora', 'Usuario', 'Módulo', 'Operación', 'Registro'],
-      filtrados.map((r) => [fechaHora(r.created_at), nombreActor(r), r.tabla, r.operacion, r.registro_id])),
+    definirAmbito('eventos', 'Historial de auditoría', ['Fecha y hora', 'Usuario', 'Módulo', 'Acción', 'Referencia', 'Detalle'],
+      filtrados.map((r) => [fechaHora(r.created_at), nombreActor(r), moduloDe(r), accionDe(r), r.descripcion?.referencia,
+        r.descripcion?.detalle?.map(({ campo, antes, despues }) =>
+          `${campo}: ${r.descripcion.compara ? `${antes ?? '—'} → ${despues ?? '—'}` : despues ?? antes}`).join('\n')])),
     definirAmbito('actividad', 'Tiempo activo estimado', ['Usuario', 'Tiempo activo', 'Última actividad'],
       presencia.filter((r) => filtroActor === 'todos' || r.usuario_id === filtroActor)
         .map((r) => [r.nombre, duracion(r.segundos), fechaHora(r.ultimo_latido)])),
@@ -307,7 +315,7 @@ export default function Auditoria() {
       {periodoValido && <div className="grid gap-4 lg:grid-cols-2">
         <ResumenBarras titulo="Acciones por usuario" filas={actores} alSeleccionar={seleccionarActor} />
         <ResumenBarras titulo="Tiempo activo por usuario" filas={tiempos} formato={duracion} alSeleccionar={seleccionarActor} />
-        <ResumenBarras titulo="Acciones por módulo" filas={contarPor(registros, (r) => r.tabla)}
+        <ResumenBarras titulo="Acciones por módulo" filas={contarPor(registros, moduloDe)}
           alSeleccionar={(id) => { setFiltroTabla(id); setPagina(1); }} />
         <ResumenBarras titulo="Actividad diaria" filas={contarPor(registros,
           (r) => claveDia.format(new Date(r.created_at)), (r) => formatearFecha(claveDia.format(new Date(r.created_at))))
@@ -340,8 +348,7 @@ export default function Auditoria() {
           </div>
 
           <div className="relative">
-            <Database className="pointer-events-none absolute left-3 top-3 h-5 w-5 text-slate-400" aria-hidden="true" />
-            <SelectorBuscable nombre="tabla de auditoria"
+            <SelectorBuscable nombre="módulo de auditoría"
               value={filtroTabla}
               onChange={(e) => {
                 setFiltroTabla(e.target.value);
@@ -349,7 +356,7 @@ export default function Auditoria() {
               }}
               className="block min-h-11 w-full appearance-none rounded-xl border border-slate-700 bg-slate-900/80 pl-10 pr-3 text-sm text-slate-100 focus:border-[#ff8a00] focus:outline-none focus:ring-2 focus:ring-[#ff8a00]/20"
             >
-              <option value="todas">Todas las tablas</option>
+              <option value="todas">Todos los módulos</option>
               {tablasDisponibles.map((t) => (
                 <option key={t} value={t}>{t}</option>
               ))}
@@ -358,7 +365,7 @@ export default function Auditoria() {
 
           <div className="relative">
             <Filter className="pointer-events-none absolute left-3 top-3 h-5 w-5 text-slate-400" aria-hidden="true" />
-            <SelectorBuscable nombre="operacion de auditoria"
+            <SelectorBuscable nombre="acción de auditoría"
               value={filtroOperacion}
               onChange={(e) => {
                 setFiltroOperacion(e.target.value);
@@ -366,7 +373,7 @@ export default function Auditoria() {
               }}
               className="block min-h-11 w-full appearance-none rounded-xl border border-slate-700 bg-slate-900/80 pl-10 pr-3 text-sm text-slate-100 focus:border-[#ff8a00] focus:outline-none focus:ring-2 focus:ring-[#ff8a00]/20"
             >
-              <option value="todas">Todas las operaciones</option>
+              <option value="todas">Todas las acciones</option>
               {operaciones.map((op) => <option key={op} value={op}>{op}</option>)}
             </SelectorBuscable>
           </div>
@@ -397,10 +404,10 @@ export default function Auditoria() {
               <thead>
                 <tr className="border-b border-slate-800 bg-slate-900/60 text-slate-400 font-bold uppercase tracking-wider">
                   <th className="py-3 px-4">ID</th>
-                  <th className="py-3 px-4">Operación</th>
-                  <th className="py-3 px-4">Tabla</th>
+                  <th className="py-3 px-4">Acción</th>
+                  <th className="py-3 px-4">Módulo</th>
                   <th className="py-3 px-4">Usuario</th>
-                  <th className="py-3 px-4">Registro Afectado</th>
+                  <th className="py-3 px-4">Referencia</th>
                   <th className="py-3 px-4">Fecha y Hora</th>
                   <th className="py-3 px-4 text-right">Detalle</th>
                 </tr>
@@ -411,17 +418,15 @@ export default function Auditoria() {
                     <td className="py-3 px-4 font-mono text-slate-400">#{reg.id}</td>
                     <td className="py-3 px-4">
                       <Badge tone={toneOperacion(reg.operacion)}>
-                        {reg.operacion}
+                        {accionDe(reg)}
                       </Badge>
                     </td>
                     <td className="py-3 px-4 font-bold text-slate-100">
-                      <span className="flex items-center gap-1.5">
-                        <Database className="h-3.5 w-3.5 text-[#ff8a00]" />{reg.tabla}
-                      </span>
+                      {moduloDe(reg)}
                     </td>
                     <td className="py-3 px-4">{nombreActor(reg)}</td>
                     <td className="py-3 px-4 font-mono text-slate-400 text-[11px]">
-                      {reg.registro_id ? String(reg.registro_id).slice(0, 8) + '…' : '—'}
+                      {reg.descripcion?.referencia || '—'}
                     </td>
                     <td className="py-3 px-4 text-slate-300">
                       {fechaHora(reg.created_at)}
@@ -449,19 +454,20 @@ export default function Auditoria() {
 
       {registroSeleccionado && (
         <Modal open size="lg" onClose={() => setRegistroSeleccionado(null)}
-          title={`Auditoría #${registroSeleccionado.id} · ${registroSeleccionado.tabla}`}>
+          title={accionDe(registroSeleccionado)}>
           <div className="space-y-4">
-            <Badge tone={toneOperacion(registroSeleccionado.operacion)}>{registroSeleccionado.operacion}</Badge>
+            <Badge tone={toneOperacion(registroSeleccionado.operacion)}>{moduloDe(registroSeleccionado)}</Badge>
             <dl className="grid gap-3 text-sm sm:grid-cols-2">
               {[
                 ['Usuario', nombreActor(registroSeleccionado)],
                 ['Fecha y hora', fechaHora(registroSeleccionado.created_at)],
-                ['Registro', registroSeleccionado.registro_id || '—'],
+                ['Evento', `#${registroSeleccionado.id}`],
+                ...(registroSeleccionado.descripcion?.referencia ? [['Referencia', registroSeleccionado.descripcion.referencia]] : []),
               ].map(([etiqueta, valor]) => <div key={etiqueta} className="rounded-xl border border-slate-700 p-3">
                 <dt className="text-slate-400">{etiqueta}</dt><dd className="break-all font-medium">{valor}</dd>
               </div>)}
             </dl>
-            <CambiosAuditados cambios={registroSeleccionado.cambios} />
+            <CambiosAuditados descripcion={registroSeleccionado.descripcion} />
           </div>
         </Modal>
       )}
