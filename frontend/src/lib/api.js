@@ -35,18 +35,26 @@ export class ApiError extends Error {
   }
 }
 
-async function obtenerToken(forzarRefresco = false) {
+let renovacionEnCurso;
+
+function renovarSesion() {
+  if (!renovacionEnCurso) {
+    renovacionEnCurso = supabase.auth.refreshSession()
+      .then(({ data }) => data?.session?.access_token || null)
+      .catch(() => null)
+      .finally(() => { renovacionEnCurso = undefined; });
+  }
+  return renovacionEnCurso;
+}
+
+async function obtenerToken(tokenRechazado) {
   const { data } = await supabase.auth.getSession();
   const sesion = data?.session;
-  const ahoraSeg = Math.floor(Date.now() / 1000);
-  const porVencer = sesion?.expires_at && sesion.expires_at <= ahoraSeg + 30;
-  if (forzarRefresco || (sesion && porVencer)) {
-    try {
-      const { data: refrescada } = await supabase.auth.refreshSession();
-      if (refrescada?.session?.access_token) return refrescada.session.access_token;
-    } catch { /* fallback al token actual si refresh falla */ }
-  }
-  return sesion?.access_token || null;
+  const tokenActual = sesion?.access_token || null;
+  if (!tokenActual) return null;
+  if (tokenRechazado && tokenActual === tokenRechazado) return renovarSesion();
+  const porVencer = sesion.expires_at && sesion.expires_at <= Math.floor(Date.now() / 1000) + 30;
+  return porVencer ? renovarSesion() : tokenActual;
 }
 
 /**
@@ -59,7 +67,6 @@ export async function apiFetch(ruta, { method = 'GET', body, senal } = {}) {
 
   const binario = typeof Blob !== 'undefined' && body instanceof Blob;
   if (body !== undefined) headers['Content-Type'] = binario ? body.type : 'application/json';
-  if (token) headers.Authorization = `Bearer ${token}`;
 
   // Las lecturas y la confirmación de clave son idempotentes: se reintentan
   // ante una caída breve del backend. Nunca se reintentan pagos ni altas.
@@ -97,10 +104,13 @@ export async function apiFetch(ruta, { method = 'GET', body, senal } = {}) {
 
   respuesta = await ejecutarFetch(token);
 
-  if (respuesta?.status === 401) {
-    const tokenRefrescado = await obtenerToken(true);
-    if (tokenRefrescado && tokenRefrescado !== token) {
-      respuesta = await ejecutarFetch(tokenRefrescado);
+  const fueRechazoDeSesion = async (res) =>
+    res?.status === 401 && (await res.clone().json().catch(() => null))?.error?.code === 'NO_AUTENTICADO';
+  if (await fueRechazoDeSesion(respuesta)) {
+    const tokenRefrescado = await obtenerToken(token);
+    if (tokenRefrescado && tokenRefrescado !== token) respuesta = await ejecutarFetch(tokenRefrescado);
+    if (await fueRechazoDeSesion(respuesta)) {
+      throw new ApiError('Tu sesión ya no es válida. Vuelve a iniciar sesión.', 'SESION_EXPIRADA', 401);
     }
   }
 

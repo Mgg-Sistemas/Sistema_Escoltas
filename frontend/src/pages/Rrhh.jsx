@@ -1,9 +1,11 @@
+import { supabase } from '../lib/supabase.js';
+import { useNavigate } from 'react-router-dom';
 import { reporteRrhh } from '../reportes/fuentesReportes.js';
 import { catalogoEquipos } from '../lib/equipos.js';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import VistaPreviaPdf from "../components/VistaPreviaPdf.jsx";
 import ReporteModulo from "../components/ReporteModulo.jsx";
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Briefcase,
   Building2,
@@ -53,6 +55,9 @@ const FORM_PERSONAL_INICIAL = {
 export default function Rrhh({ soloPersonal = false }) {
   const cargarReporte = useMemo(() => reporteRrhh(soloPersonal), [soloPersonal]);
   const toast = useToast();
+  const navegar = useNavigate();
+  const ultimaCarga = useRef(0);
+  const [sesionExpirada, setSesionExpirada] = useState(false);
   const [empresaFiltro, setEmpresaFiltro] = useState('');
   const [busqueda, setBusqueda] = useState('');
   const [personal, setPersonal] = useState([]);
@@ -87,11 +92,13 @@ export default function Rrhh({ soloPersonal = false }) {
   const [errorDestinatarios, setErrorDestinatarios] = useState('');
   const equipos = useMemo(() => catalogoEquipos(equiposGuardados), [equiposGuardados]);
   const cargarDatos = useCallback(async () => {
+    const carga = ++ultimaCarga.current;
     setCargando(true);
+    setSesionExpirada(false);
     try {
       if (soloPersonal) {
         const fichas = await api.listarPersonal({ empresa: empresaFiltro || undefined, q: busqueda || undefined });
-        setPersonal(fichas || []);
+        if (carga === ultimaCarga.current) setPersonal(fichas || []);
         return;
       }
       const [resPersonal, resAnticipos, resEquipos] = await Promise.allSettled([
@@ -99,6 +106,12 @@ export default function Rrhh({ soloPersonal = false }) {
         api.listarAnticipos(),
         apiFetch('/escoltas/categorias'),
       ]);
+      if (carga !== ultimaCarga.current) return;
+      if ([resPersonal, resAnticipos, resEquipos].some((r) => r.status === 'rejected' && r.reason?.code === 'SESION_EXPIRADA')) {
+        setSesionExpirada(true);
+        setErrorAnticipos('');
+        return;
+      }
       if (resPersonal.status === 'fulfilled') {
         setPersonalOperativo(resPersonal.value.filter((p) => p.cedula?.trim() && !p.notas?.includes('[PAPELERA:true]')));
         setErrorDestinatarios('');
@@ -116,9 +129,11 @@ export default function Rrhh({ soloPersonal = false }) {
         toast.error('No se pudieron cargar los anticipos', resAnticipos.reason?.message);
       }
     } catch (err) {
-      toast.error('Error al cargar datos de RRHH: ' + (err.message || 'Error de conexión'));
+      if (carga !== ultimaCarga.current) return;
+      if (err?.code === 'SESION_EXPIRADA') setSesionExpirada(true);
+      else toast.error('Error al cargar datos de RRHH: ' + (err.message || 'Error de conexión'));
     } finally {
-      setCargando(false);
+      if (carga === ultimaCarga.current) setCargando(false);
     }
   }, [empresaFiltro, busqueda, soloPersonal, toast]);
 
@@ -127,6 +142,15 @@ export default function Rrhh({ soloPersonal = false }) {
   }, [cargarDatos]);
 
   useRealtimeRecarga(cargarDatos, { tablas: ['personal', 'escoltas', 'ajustes_sistema', 'personal_sueldos', 'personal_cargos', 'anticipos_prestamos', 'rrhh_eventos', 'rrhh_descansos'] });
+
+  const volverAIniciarSesion = async () => {
+    const { error } = await supabase.auth.signOut({ scope: 'local' });
+    if (error) {
+      toast.error('No se pudo cerrar esta sesión', error.message);
+      return;
+    }
+    navegar('/login', { replace: true });
+  };
 
   // Manejadores
   const handleGuardarPersonal = async (e) => {
@@ -319,6 +343,15 @@ export default function Rrhh({ soloPersonal = false }) {
       ),
     },
   ];
+
+  if (sesionExpirada) return (
+    <Card title={soloPersonal ? 'Recursos Humanos' : 'Anticipos y préstamos'}>
+      <div role="alert" className="space-y-3 text-sm">
+        <p>Tu sesión venció. Vuelve a iniciar sesión para consultar los datos.</p>
+        <Button size="sm" onClick={volverAIniciarSesion}>Volver a iniciar sesión</Button>
+      </div>
+    </Card>
+  );
 
   return (
     <div className="space-y-6">

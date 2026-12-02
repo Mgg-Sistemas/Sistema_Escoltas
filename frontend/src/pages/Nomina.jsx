@@ -215,7 +215,7 @@ const FORM_DETALLE = {
 };
 const FORM_PAGO = {
   periodo_id: '', escolta_id: '', monto: '', monto_bs: '', tasa: '', moneda: 'USD',
-  fecha_pago: hoyISO(), metodo: 'transferencia', referencia: '', estado: 'registrado',
+  fecha_pago: hoyISO(), metodo: 'transferencia', referencia: '', estado: 'confirmado',
 };
 
 export default function Nomina({ pestanaActiva }) {
@@ -252,6 +252,7 @@ export default function Nomina({ pestanaActiva }) {
   const [formDetalle, setFormDetalle] = useState(FORM_DETALLE);
   const [errores, setErrores] = useState({});
   const [guardando, setGuardando] = useState(false);
+  const [abonosAConfirmar, setAbonosAConfirmar] = useState(null);
   const [confirmarCierre, setConfirmarCierre] = useState(false);
 
   // Modales Pagos
@@ -364,17 +365,24 @@ export default function Nomina({ pestanaActiva }) {
     }
     return porPersona;
   }, [pagosRegistrados, periodoId]);
+  const saldoPorRegistrar = (detalle, abonos) => detalle.estado === 'pagado' ? 0
+    : Math.max(0, Math.round((totalNomina(detalle) - (abonos?.registrado || 0) - (abonos?.confirmado || 0)) * 100) / 100);
+  const mostrarEstadoDetalle = (detalle) => {
+    const abonos = pagosPorPersona.get(detalle.escolta_id);
+    const porConfirmar = !errorPagos && detalle.estado !== 'pagado' && abonos?.registrado > 0 && saldoPorRegistrar(detalle, abonos) === 0;
+    return <Badge tone={porConfirmar ? 'amarillo' : estadoTone(detalle.estado)}>{porConfirmar ? 'Por confirmar' : estadoLabel(detalle.estado)}</Badge>;
+  };
   const columnaPagos = {
     key: 'pagos_registrados', label: 'Pagos',
     render: (fila) => {
       const resumen = pagosPorPersona.get(fila.escolta_id);
       if (errorPagos) return 'No disponible';
       if (!resumen) return '—';
-      const diferencia = Math.round((resumen.registrado + resumen.confirmado - totalNomina(fila)) * 100) / 100;
+      const saldo = saldoPorRegistrar(fila, resumen);
       return <div className="space-y-1 text-xs">
-        {resumen.registrado !== 0 && <p>{formatearMoneda(resumen.registrado)} · Registrado</p>}
+        {resumen.registrado !== 0 && <p>{formatearMoneda(resumen.registrado)} · Por confirmar</p>}
         {resumen.confirmado !== 0 && <p className="text-emerald-400">{formatearMoneda(resumen.confirmado)} · Confirmado</p>}
-        {diferencia !== 0 && fila.estado !== 'pagado' && <p className="font-semibold text-amber-300">Diferencia con el neto: {formatearMoneda(diferencia)}</p>}
+        {saldo > 0 && <p className="font-semibold text-amber-300">Saldo por registrar: {formatearMoneda(saldo)}</p>}
       </div>;
     },
   };
@@ -663,6 +671,32 @@ export default function Nomina({ pestanaActiva }) {
     }
   };
 
+  const revisarAbonos = (detalle) => {
+    const pagos = pagosRegistrados.filter((pago) => pago.escolta_id === detalle.escolta_id
+      && pago.periodo_id === detalle.periodo_id && pago.estado === 'registrado');
+    if (!pagos.length) return;
+    setAbonosAConfirmar({ detalle, ids: pagos.map(({ id }) => id),
+      total: pagos.reduce((suma, pago) => suma + (Number(pago.monto) || 0), 0) });
+  };
+
+  const confirmarAbonosRegistrados = async () => {
+    if (!abonosAConfirmar || guardando) return;
+    const { detalle, ids } = abonosAConfirmar;
+    setGuardando(true);
+    try {
+      const { data, error } = await supabase.from(TABLAS.pagos).update({ estado: 'confirmado' })
+        .eq('periodo_id', detalle.periodo_id).eq('escolta_id', detalle.escolta_id)
+        .eq('estado', 'registrado').in('id', ids).select('id');
+      if (error) throw error;
+      if (data?.length) toast.success('Abonos confirmados', 'Se actualizaron los registros existentes.');
+      else toast.warning('Estos abonos ya cambiaron de estado.');
+      setAbonosAConfirmar(null);
+      await cargarDatos();
+    } catch (error) {
+      toast.error('No se pudieron confirmar los abonos', error.message);
+    } finally { setGuardando(false); }
+  };
+
   const resumenPago = (escoltaId, periodo) => {
     const detalle = detalles.find((d) => d.escolta_id === escoltaId && d.periodo_id === periodo);
     if (!detalle || errorPagos) return null;
@@ -698,6 +732,7 @@ export default function Nomina({ pestanaActiva }) {
     const periodo = detalle?.periodo_id || periodoId || periodos[0]?.id || '';
     const escoltaId = detalle?.escolta_id || '';
     const saldo = resumenPago(escoltaId, periodo)?.saldo;
+    if (detalle && saldo === 0) return;
     setFormPago({
       ...FORM_PAGO,
       periodo_id: periodo,
@@ -712,6 +747,7 @@ export default function Nomina({ pestanaActiva }) {
   };
 
   const guardarPago = async () => {
+    if (guardando || errorPagos || saldoSeleccionado?.saldo === 0) return;
     const esBs = formPago.moneda === 'BS';
     const tasaUsada = Number(formPago.tasa) || 0;
     const montoBsNum = Number(formPago.monto_bs) || 0;
@@ -1205,7 +1241,7 @@ export default function Nomina({ pestanaActiva }) {
                 { key: 'descuentos', label: 'Deducciones ($)', render: (f) => <span className="text-rose-400">-{formatearMoneda(f.descuentos)}</span>, mobile: false },
                 { key: 'total', label: 'Total Neto ($)', render: (f) => <strong className="text-emerald-400 font-bold">{formatearMoneda(totalNomina(f))}</strong> },
                 columnaPagos,
-                { key: 'estado', label: 'Estado', render: (f) => <Badge tone={estadoTone(f.estado)}>{estadoLabel(f.estado)}</Badge> },
+                { key: 'estado', label: 'Estado', render: mostrarEstadoDetalle },
               ]}
               data={detallesVisibles}
               loading={cargando}
@@ -1240,7 +1276,11 @@ export default function Nomina({ pestanaActiva }) {
                       title="Editar Conceptos"
                     />
                   )}
-                  {puedeEditar && fila.estado !== 'pagado' && periodoActivo?.estado !== 'pagado' && (
+                  {puedeEditar && !errorPagos && fila.estado !== 'pagado' && pagosPorPersona.get(fila.escolta_id)?.registrado > 0 && (
+                    <Button size="sm" variant="outline" onClick={() => revisarAbonos(fila)}>Confirmar abonos</Button>
+                  )}
+                  {puedeEditar && !errorPagos && fila.estado !== 'pagado' && periodoActivo?.estado !== 'pagado'
+                    && saldoPorRegistrar(fila, pagosPorPersona.get(fila.escolta_id)) > 0 && (
                     <Button
                       size="sm"
                       variant="primary"
@@ -1299,7 +1339,7 @@ export default function Nomina({ pestanaActiva }) {
                 },
                 { key: 'total', label: 'Neto a Percibir', render: (f) => <strong className="text-emerald-400">{formatearMoneda(totalNomina(f))}</strong> },
                 columnaPagos,
-                { key: 'estado', label: 'Estado', render: (f) => <Badge tone={estadoTone(f.estado)}>{estadoLabel(f.estado)}</Badge> },
+                { key: 'estado', label: 'Estado', render: mostrarEstadoDetalle },
               ]}
               data={detallesVisibles}
               loading={cargando}
@@ -1916,7 +1956,7 @@ export default function Nomina({ pestanaActiva }) {
         description="Indica el monto entregado. Puedes registrar un abono o cubrir todo el saldo."
         footer={
           <div className="flex flex-col gap-2 sm:flex-row-reverse">
-            <Button onClick={guardarPago} loading={guardando} fullWidth className="sm:w-auto">
+            <Button onClick={guardarPago} loading={guardando} disabled={Boolean(errorPagos) || saldoSeleccionado?.saldo === 0} fullWidth className="sm:w-auto">
               Registrar Pago
             </Button>
             <Button variant="outline" onClick={() => setModalPago(false)} disabled={guardando} fullWidth className="sm:w-auto">
@@ -1952,6 +1992,9 @@ export default function Nomina({ pestanaActiva }) {
             </Select>
           </div>
 
+          {saldoSeleccionado?.saldo === 0 && (
+            <p role="status" className="text-sm text-amber-300">El neto ya está cubierto. Revisa los abonos existentes antes de continuar.</p>
+          )}
           {saldoSeleccionado && (
             <dl className="grid grid-cols-3 gap-3 rounded-xl border border-slate-700 bg-slate-900/40 p-3 text-xs">
               <div><dt className="text-slate-400">Neto</dt><dd className="mt-1 font-semibold">{formatearMoneda(saldoSeleccionado.neto)}</dd></div>
@@ -2077,7 +2120,7 @@ export default function Nomina({ pestanaActiva }) {
               label="¿En qué estado queda?"
               help="La nómina pasa a Pagado cuando los abonos confirmados cubren el neto."
               value={formPago.estado}
-              options={OPCIONES_ESTADO_PAGO}
+              options={OPCIONES_ESTADO_PAGO.filter(({ value }) => value !== 'anulado')}
               onChange={(e) => setFormPago((p) => ({ ...p, estado: e.target.value }))}
             />
             <Input
@@ -2139,6 +2182,17 @@ export default function Nomina({ pestanaActiva }) {
       </Modal>
 
       {/* DIÁLOGOS DE CONFIRMACIÓN */}
+      <ConfirmDialog
+        open={Boolean(abonosAConfirmar)}
+        onClose={() => { if (!guardando) setAbonosAConfirmar(null); }}
+        title="Confirmar abonos existentes"
+        description={abonosAConfirmar ? 'Confirma solo si ya entregaste ' + formatearMoneda(abonosAConfirmar.total)
+          + ' a ' + nombreCompleto(escoltasPorId[abonosAConfirmar.detalle.escolta_id]) + '. No se generará otro pago.' : ''}
+        confirmLabel="Confirmar abonos"
+        variant="success"
+        loading={guardando}
+        onConfirm={confirmarAbonosRegistrados}
+      />
       <ConfirmDialog
         open={confirmarCierre}
         onClose={() => setConfirmarCierre(false)}
