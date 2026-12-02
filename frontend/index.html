@@ -12,6 +12,40 @@
       content="Sistema integral para control de personal, nómina, distribución de escoltas, servicios de vigilancia y descansos"
     />
     <title>ESCOLTAS · Seguridad y Vigilancia</title>
+    <script>
+      window.addEventListener('error', (evento) => {
+        const recurso = evento.target;
+        const ruta = recurso instanceof HTMLLinkElement && recurso.rel === 'stylesheet' ? recurso.href
+          : recurso instanceof HTMLScriptElement && recurso.type === 'module' ? recurso.src : '';
+        if (!ruta || !new URL(ruta).pathname.startsWith('/assets/') || new URL(ruta).origin !== location.origin) return;
+
+        const clave = 'escoltas.recuperacion-recursos';
+        try {
+          const anterior = Number(sessionStorage.getItem(clave));
+          if (Date.now() - anterior > 60_000) {
+            sessionStorage.setItem(clave, String(Date.now()));
+            location.reload();
+            return;
+          }
+        } catch { /* Mostrar la opción manual cuando el almacenamiento no esté disponible. */ }
+
+        const mostrarAviso = () => {
+          if (document.getElementById('recuperacion-recursos')) return;
+          const aviso = document.createElement('aside');
+          aviso.id = 'recuperacion-recursos';
+          aviso.setAttribute('role', 'alert');
+          aviso.style.cssText = 'position:fixed;top:16px;left:16px;right:16px;z-index:100000;padding:16px;border:1px solid #ff8a00;border-radius:12px;background:#171c23;color:#fff;font:16px system-ui';
+          aviso.append('No se pudo cargar la interfaz. ');
+          const boton = document.createElement('button');
+          boton.textContent = 'Recargar página';
+          boton.addEventListener('click', () => location.reload());
+          aviso.append(boton);
+          document.body.prepend(aviso);
+        };
+        if (document.body) mostrarAviso();
+        else document.addEventListener('DOMContentLoaded', mostrarAviso, { once: true });
+      }, true);
+    </script>
   </head>
   <body class="bg-[#0e1217] text-slate-100">
     <div id="root"></div>

@@ -188,7 +188,7 @@ if (fs.existsSync(distFrontend)) {
   const indexHtmlPath = path.join(distFrontend, 'index.html');
 
   const enviarIndexHtml = (_req, res) => {
-    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     try {
       const htmlOriginal = fs.readFileSync(indexHtmlPath, 'utf8');
       const scriptInyeccion = `<script>window.__APP_CONFIG__ = ${JSON.stringify({
@@ -213,8 +213,11 @@ if (fs.existsSync(distFrontend)) {
     if (!fs.existsSync(archivo)) return res.status(404).end();
     return res.sendFile(archivo);
   });
-  app.use(express.static(distFrontend, { index: false }));
+  app.use('/assets', express.static(path.join(distFrontend, 'assets'), {
+    index: false, maxAge: '1y', immutable: true,
+  }));
   app.get('/assets/*', (_req, res) => res.status(404).set('Cache-Control', 'no-store').end());
+  app.use(express.static(distFrontend, { index: false }));
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api') || req.path === '/health' || req.path === '/healthz') return next();
     enviarIndexHtml(req, res);
