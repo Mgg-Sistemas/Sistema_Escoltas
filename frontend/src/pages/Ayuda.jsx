@@ -10,7 +10,6 @@ import {
   UsersRound,
   WalletCards,
 } from 'lucide-react';
-import ReporteModulo from '../components/ReporteModulo.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
 const FLUJOS_VISUALES = [
@@ -107,18 +106,9 @@ export default function Ayuda() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-800 pb-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-100 sm:text-3xl">Manual de usuario</h1>
-          <p className="mt-1 text-sm text-slate-300">Mapa visual de procesos y guía paso a paso del sistema.</p>
-        </div>
-        <ReporteModulo
-          titulo="Ayuda y Manual de Usuario"
-          archivo="ayuda"
-          columnas={['Tema', 'Módulo', 'Destino', 'Pasos']}
-          filas={GUIA.filter(({ modulo }) => !modulo || puede(modulo))
-            .map(({ titulo, pasos, modulo, destino }) => [titulo, modulo || 'General', destino || 'Sistema', pasos.join(' · ')])}
-        />
+      <header className="border-b border-slate-800 pb-4">
+        <h1 className="text-2xl font-bold text-slate-100 sm:text-3xl">Manual de usuario</h1>
+        <p className="mt-1 text-sm text-slate-300">Mapa visual de procesos y guía paso a paso del sistema.</p>
       </header>
 
       {/* Diagramas visuales estilo Lacanterra */}
