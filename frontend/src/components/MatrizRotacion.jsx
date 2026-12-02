@@ -24,7 +24,7 @@ import FotoConCarga from './FotoConCarga.jsx';
 import ModalMotivoCambio from './ModalMotivoCambio.jsx';
 import HistorialRotacionModal from './HistorialRotacionModal.jsx';
 import { supabase } from '../lib/supabase.js';
-import { calcularRotacion, CLAVE_ROTACION, finVigenciaRotacion, leerRotacion, MAX_CICLO } from '../lib/rotacion.js';
+import { calcularRotacion, CLAVE_ROTACION, finVigenciaRotacion, leerRotacion, limiteCicloRotacion, MAX_CICLO } from '../lib/rotacion.js';
 import { SelectorBuscable, Button, Input, Select, useToast } from './ui.jsx';
 
 const fechaLocal = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Caracas' }).format(new Date());
@@ -258,7 +258,7 @@ function EditorRotacion({ alGuardar }) {
 
   const inicio = plan.inicio;
   const longitud = Number(plan.trabajo) + Number(plan.descanso);
-  const finMaximo = finVigenciaRotacion({ ...plan, fin: '' });
+  const finMaximo = limiteCicloRotacion(plan);
   const fin = finVigenciaRotacion(plan);
   const rango = fin ? inicio + '/' + fin : null;
   const [reintentoPermisos, setReintentoPermisos] = useState(0);
@@ -318,6 +318,7 @@ function EditorRotacion({ alGuardar }) {
   const turnosSinMinimo = turnos.filter(({ id }) => grupos.some((g) => g.turno === id && g.miembros.length)
     && !(Number(minimos[id]) > 0));
   const aviso = rango && !permisosListos ? (permisosDelRango?.error ? 'No se pudo consultar los permisos del ciclo.' : 'Consultando permisos del ciclo…')
+    : !plan.fin ? 'Indica la fecha final para activar la rotación.'
     : !dias.length ? `Revisa las fechas. El fin debe estar dentro del ciclo, que admite hasta ${MAX_CICLO} días.`
     : !grupos.some((g) => g.miembros.some((id) => activos.some((p) => p.id === id))) ? 'Agrega un grupo y asígnale personal activo.'
     : !turnoValido ? 'Selecciona el turno de cada grupo con integrantes.'
@@ -514,9 +515,9 @@ function EditorRotacion({ alGuardar }) {
           </div>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <Input label="Inicio del ciclo" type="date" value={plan.inicio} onChange={(e) => cambiar('inicio', e.target.value)} />
-            <Input label="Fin de la rotación" type="date" min={plan.inicio} max={finMaximo || undefined}
+            <Input label="Fin de la rotación" type="date" required min={plan.inicio} max={finMaximo || undefined}
               value={plan.fin || ''} onChange={(e) => cambiar('fin', e.target.value)}
-              help="Si lo dejas vacío, termina al completar un ciclo." />
+              help="El plan se aplica hasta esta fecha, inclusive." />
             <Input label="Días de trabajo" type="number" min="1" max={MAX_CICLO - 1} value={plan.trabajo} onChange={(e) => cambiar('trabajo', e.target.value)} />
             <Input label="Días de descanso" type="number" min="1" max={MAX_CICLO - 1} value={plan.descanso} onChange={(e) => cambiar('descanso', e.target.value)} />
           </div>

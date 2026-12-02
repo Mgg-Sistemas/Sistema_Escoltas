@@ -16,14 +16,18 @@ export function fechaRotacion(inicio, dia) {
   return new Date(Date.parse(inicio + 'T00:00:00Z') + dia * DIA_MS).toISOString().slice(0, 10);
 }
 
-export function finVigenciaRotacion({ inicio, trabajo, descanso, fin }) {
+export function limiteCicloRotacion({ inicio, trabajo, descanso }) {
   const dias = Number(trabajo) + Number(descanso);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(inicio) || !Number.isFinite(Date.parse(inicio))
       || ![trabajo, descanso].every((n) => Number.isInteger(Number(n)) && Number(n) > 0)
       || dias > MAX_CICLO) return null;
-  const ultimoDia = fechaRotacion(inicio, dias - 1);
-  if (!fin) return ultimoDia;
-  return /^\d{4}-\d{2}-\d{2}$/.test(fin) && Number.isFinite(Date.parse(fin))
+  return fechaRotacion(inicio, dias - 1);
+}
+
+export function finVigenciaRotacion(plan) {
+  const { inicio, fin } = plan;
+  const ultimoDia = limiteCicloRotacion(plan);
+  return ultimoDia && /^\d{4}-\d{2}-\d{2}$/.test(fin) && Number.isFinite(Date.parse(fin))
     && fin >= inicio && fin <= ultimoDia ? fin : null;
 }
 
