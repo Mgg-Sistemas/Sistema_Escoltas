@@ -171,7 +171,7 @@ export default function Ajustes() {
 
   return (
     <div className="space-y-6">
-      {!cargando && role === "admin" && ['empresa_nombre', 'empresa_rif'].some((clave) => !ajustesEditables.has(clave)) && (
+      {!cargando && role === "admin" && !ajustesEditables.has('empresa_nombre') && (
         <p className="text-sm text-slate-400">Los campos deshabilitados aún requieren configuración en el sistema.</p>
       )}
       {/* Encabezado */}
@@ -332,26 +332,17 @@ export default function Ajustes() {
                 <span>Identidad de la Organización</span>
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                Datos fiscales que aparecen en reportes, nóminas y órdenes de servicio de seguridad y custodia.
+                Nombre de la organización que aparece en reportes, nóminas y órdenes de servicio.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Input
-                label="Razón Social / Nombre"
-                disabled={!puedeGuardar('empresa_nombre')}
-                value={valores.empresa_nombre ?? ''}
-                onChange={(e) => handleChange('empresa_nombre', e.target.value)}
-                placeholder="Sistema de Escoltas"
-              />
-              <Input
-                label="RIF Fiscal" maxLength={20}
-                disabled={!puedeGuardar('empresa_rif')}
-                value={valores.empresa_rif ?? ''}
-                onChange={(e) => handleChange('empresa_rif', e.target.value)}
-                placeholder="J-50123456-7"
-              />
-            </div>
+            <Input
+              label="Razón Social / Nombre"
+              disabled={!puedeGuardar('empresa_nombre')}
+              value={valores.empresa_nombre ?? ''}
+              onChange={(e) => handleChange('empresa_nombre', e.target.value)}
+              placeholder="Sistema de Escoltas"
+            />
           </Card>
         </div>
 
