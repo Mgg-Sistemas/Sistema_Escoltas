@@ -108,7 +108,7 @@ export default function App() {
             <Route path="usuarios" element={<Usuarios />} />
             <Route path="roles-permisos" element={<Navigate to="/usuarios?tab=roles" replace />} />
             <Route path="ajustes" element={<Ajustes />} />
-            <Route path="auditoria" element={<Auditoria />} />
+            <Route path="auditoria" element={<RoleRoute roles={['admin']} modulo="Auditoría"><Auditoria /></RoleRoute>} />
             <Route path="ayuda" element={<Ayuda />} />
           </Route>
           <Route path="*" element={<Navigate to={autenticado ? '/' : '/login'} replace />} />

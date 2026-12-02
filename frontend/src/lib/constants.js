@@ -25,6 +25,7 @@ export const ROLES_POR_MODULO = {
   usuarios: TODOS_LOS_ROLES,
   'roles-permisos': TODOS_LOS_ROLES,
   ajustes: TODOS_LOS_ROLES,
+  auditoria: ['admin'],
   ayuda: TODOS_LOS_ROLES,
   papelera: TODOS_LOS_ROLES,
 };

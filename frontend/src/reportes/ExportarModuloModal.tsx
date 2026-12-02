@@ -61,6 +61,8 @@ export default function ExportarModuloModal({ archivo, ambitos, cargarAmbitos, o
   const lista = cargarAmbitos ? fuentes ?? [] : ambitos;
   const ambito = lista.find(({ id }) => id === ambitoId) ?? lista[0];
   const esReportePermisos = ambito?.id === 'descansos-y-permisos' || Boolean(ambito?.id.startsWith('permiso-'));
+  const esResumenDescansos = ambito?.id === 'resumen-descansos';
+  const soloCopiarMensaje = esReportePermisos || esResumenDescansos;
   const clave = `escoltas.reportes.${archivo}.${ambito?.id}.v1`;
   const p = useMemo(() => {
     if (!ambito) return null;
@@ -131,8 +133,10 @@ export default function ExportarModuloModal({ archivo, ambitos, cargarAmbitos, o
             <Button size="sm" variant="outline" leftIcon={FileSpreadsheet} disabled={!listo || procesando} onClick={() => exportar('xlsx')}>Excel</Button>
             <Button size="sm" variant="outline" leftIcon={MessageCircle} disabled={!listo || procesando}
               onClick={() => modelo && ambito && setMensaje(mensajeReporteWhatsApp({ titulo: ambito.titulo,
-                columnas: ambito.columnas, filas: modelo.filasFuente, indicadores: modelo.kpis,
-                filtros: modelo.filtros, fecha: hoyReporte(), columnasDetalle: modelo.columnas, esReportePermisos }))}>
+                columnas: esResumenDescansos ? modelo.columnas : ambito.columnas,
+                filas: esResumenDescansos ? modelo.filas : modelo.filasFuente, indicadores: modelo.kpis,
+                filtros: modelo.filtros, fecha: hoyReporte(), columnasDetalle: modelo.columnas,
+                esReportePermisos, esResumenDescansos }))}>
               WhatsApp
             </Button>
             <Button size="sm" variant="primary" leftIcon={FileText} disabled={!listo || procesando} onClick={() => exportar('pdf')}>
@@ -150,12 +154,12 @@ export default function ExportarModuloModal({ archivo, ambitos, cargarAmbitos, o
           <textarea aria-label="Mensaje para WhatsApp" rows={11} value={mensaje} onChange={(e) => setMensaje(e.target.value)}
             className="w-full rounded-xl border border-slate-700 bg-slate-900 p-3 text-sm text-slate-100" />
           <div className="flex flex-wrap gap-2">
-            {!esReportePermisos && (
+            {!soloCopiarMensaje && (
               <Button variant="success" disabled={!mensaje.trim()}
                 onClick={() => window.open('https://wa.me/?text=' + encodeURIComponent(mensaje.trim()), '_blank', 'noopener,noreferrer')}>Compartir por WhatsApp</Button>
             )}
             <Button variant="outline" leftIcon={Copy} onClick={() => navigator.clipboard.writeText(mensaje.trim())
-              .then(() => toast.success('Mensaje copiado')).catch(() => toast.error('No se pudo copiar el mensaje'))}>{esReportePermisos ? 'Copiar mensaje' : 'Copiar'}</Button>
+              .then(() => toast.success('Mensaje copiado')).catch(() => toast.error('No se pudo copiar el mensaje'))}>{soloCopiarMensaje ? 'Copiar mensaje' : 'Copiar'}</Button>
           </div>
         </div> : <div className="space-y-3.5">
           {extraSeccion}

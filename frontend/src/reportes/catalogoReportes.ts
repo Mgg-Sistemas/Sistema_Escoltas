@@ -7,6 +7,7 @@ const catalogo: Record<string, Campos> = {
   'fichas-administrativas': { entidad: 'Nombre', dimensiones: ['Empresa', 'Cargo', 'Estado'], fecha: 'Ingreso' },
   'anticipos-prestamos': { entidad: 'Personal', dimensiones: ['Tipo', 'Moneda', 'Estado'], fecha: 'Fecha', metricas: ['Otorgado', 'Saldo'], moneda: 'Moneda' },
   'descansos-y-permisos': { entidad: 'Personal', dimensiones: ['Grupo', 'Tipo', 'Estado', 'Vigencia'], fecha: 'Inicio', metricas: ['Días calendario'] },
+  'resumen-descansos': { entidad: 'Personal', dimensiones: ['Grupo'], metricas: ['Descansos', 'Días de descanso', 'Días por rotación', 'Días por descanso aprobado'] },
   'turnos-distribucion': { entidad: 'Personal', dimensiones: ['Grupo', 'Destino', 'Turno', 'Estado'], fecha: 'Inicio' },
   asistencias: { entidad: 'Personal', dimensiones: ['Grupo', 'Estado'], fecha: 'Fecha', metricas: ['Horas'] },
   'rotacion-grupos': { entidad: 'Equipo', dimensiones: ['Turno', 'Estado'], fecha: 'Fecha', metricas: ['Presencias'] },

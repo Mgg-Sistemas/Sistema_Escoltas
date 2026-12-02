@@ -6,6 +6,7 @@ import { catalogoEquipos } from '../lib/equipos.js';
 import { estadoLabel, ROLES_LABELS } from '../lib/constants.js';
 import { definirAmbito } from './catalogoReportes.ts';
 import { hoyReporte } from './reporteModuloMoldeable.ts';
+import { resumirDescansos } from './resumenDescansos.js';
 
 const cantidad = (v) => v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v);
 const nombre = (fila) => fila ? nombreCompleto(fila) : null;
@@ -135,7 +136,9 @@ function etiquetaGrupoOperativo(grupos) {
   };
 }
 
-export function reporteOperacion(verPermisos, verTurnos, { grupoId = 'todos', grupos = catalogoEquipos([]) } = {}) {
+export function reporteOperacion(verPermisos, verTurnos, {
+  grupoId = 'todos', grupos = catalogoEquipos([]), mes, rotacion, soloUsuario,
+} = {}) {
   const grupoDe = etiquetaGrupoOperativo(grupos);
   const filtrarGrupo = (filas) => grupoId === 'todos' ? filas
     : filas.filter(({ escoltas }) => escoltas && categoriaEquipo(escoltas) === grupoId);
@@ -144,8 +147,22 @@ export function reporteOperacion(verPermisos, verTurnos, { grupoId = 'todos', gr
   return async (senal) => {
     const resultado = [];
     if (verPermisos) {
-      const filas = await leer(TABLAS.permisos,
-        `id,folio,fecha_inicio,fecha_fin,estado,motivo,notas_revision,created_at,updated_at,aprobado_at,escoltas(nombres,apellidos,codigo,notas),tipos_permiso(nombre),${PERMISO_RELACIONES}`, senal);
+      const [filas, personal] = await Promise.all([
+        leer(TABLAS.permisos,
+          `id,escolta_id,tipo_id,folio,fecha_inicio,fecha_fin,estado,motivo,notas_revision,created_at,updated_at,aprobado_at,escoltas(nombres,apellidos,codigo,notas),tipos_permiso(nombre,descripcion),${PERMISO_RELACIONES}`, senal),
+        leer(TABLAS.escoltas, 'id,nombres,apellidos,codigo,notas,estado', senal,
+          (q) => soloUsuario ? q.eq('user_id', soloUsuario) : q),
+      ]);
+      const { tituloMes, filas: descansos } = resumirDescansos({
+        escoltas: personal.filter((r) => !r.notas?.includes('[PAPELERA:true]')),
+        permisos: filas,
+        tiposPermiso: Object.fromEntries(filas.map((r) => [r.tipo_id, r.tipos_permiso])),
+        mes, rotacion, grupoId, categorias: grupos,
+      });
+      resultado.push(definirAmbito('resumen-descansos', titulo(`Descansos · ${tituloMes}`),
+        ['Personal', 'Grupo', 'Descansos', 'Días de descanso', 'Días por rotación', 'Días por descanso aprobado'],
+        descansos,
+        'Cada descanso es un bloque de días consecutivos dentro del mes del calendario. Agrupa por Grupo o filtra por Personal para consultar a un empleado.'));
       resultado.push(ambitoPermisos(filtrarGrupo(filas), titulo('Solicitudes de permiso'), grupos));
     }
     if (verTurnos) {

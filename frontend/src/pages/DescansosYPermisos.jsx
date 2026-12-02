@@ -25,7 +25,7 @@ export function RedirigirOperacion({ vista }) {
 
 export default function DescansosYPermisos() {
   const { seccionesDescansos = [], telefono = false } = useOutletContext() || {};
-  const { role } = useAuth();
+  const { role, user } = useAuth();
   const [parametros] = useSearchParams();
   const [revisionRotacion, setRevisionRotacion] = useState(0);
   const [rotacion, setRotacion] = useState(null);
@@ -38,7 +38,11 @@ export default function DescansosYPermisos() {
   const verTurnos = seccionesDescansos.includes('distribucion');
 
   const grupos = useMemo(() => catalogoEquipos(categorias), [categorias]);
-  const cargarReporte = useMemo(() => reporteOperacion(verPermisos, verTurnos, { grupoId, grupos }), [verPermisos, verTurnos, grupoId, grupos]);
+  const planActivo = role === 'admin' ? rotacion : null;
+  const soloUsuario = role === 'escolta' ? user?.id : undefined;
+  const cargarReporte = useMemo(() => reporteOperacion(verPermisos, verTurnos, {
+    grupoId, grupos, mes: filtrosCalendario.mes, rotacion: planActivo, soloUsuario,
+  }), [verPermisos, verTurnos, grupoId, grupos, filtrosCalendario.mes, planActivo, soloUsuario]);
   useEffect(() => {
     let vigente = true;
     apiFetch('/escoltas/categorias').then((lista) => {
@@ -62,7 +66,6 @@ export default function DescansosYPermisos() {
   if (!verPermisos && !verTurnos) return <p role="alert">Tu rol no tiene acceso a Descansos y Permisos.</p>;
 
   const mostrarSolicitudes = verPermisos && parametros.get('vista') === 'solicitudes';
-  const planActivo = role === 'admin' ? rotacion : null;
 
   return (
     <section className="min-w-0 space-y-5">

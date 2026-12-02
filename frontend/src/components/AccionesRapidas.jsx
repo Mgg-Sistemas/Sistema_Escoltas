@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowUpRight, Banknote, CalendarDays, FolderPlus, ListPlus, UserPlus } from 'lucide-react';
+import { ArrowUpRight, Banknote, CalendarDays, FolderPlus, History, ListPlus, UserPlus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Card } from './ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -24,6 +24,9 @@ export default function AccionesRapidas({ accesoPersonal, seccionesDescansos = [
     { id: 'solicitar-permiso', titulo: 'Solicitar permiso', to: '/permisos?vista=solicitudes', icono: ListPlus,
       descripcion: 'Enviar una solicitud de permiso', color: 'border-amber-400/20 bg-amber-400/10 text-amber-300', borde: 'hover:border-amber-400/60',
       disponible: verPermisos && ['admin', 'supervisor', 'escolta'].includes(role) },
+    { id: 'auditoria', titulo: 'Auditoría', to: '/auditoria', icono: History,
+      descripcion: 'Consultar la bitácora de actividad', color: 'border-orange-400/20 bg-orange-400/10 text-orange-300', borde: 'hover:border-orange-400/60',
+      disponible: telefono && alternativas.some(({ to }) => to === '/auditoria') },
   ].filter(({ disponible }) => disponible);
 
   const visibles = acciones.length ? acciones : alternativas.map(({ to, icon, etiqueta, label, descripcion }) => ({

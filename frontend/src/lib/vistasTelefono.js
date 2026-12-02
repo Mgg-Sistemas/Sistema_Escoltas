@@ -25,7 +25,7 @@ export function resolverVistasTelefono(items, configuracion, rol) {
   const secciones = (descansos?.modulos || []).filter(tienePantalla);
   const nomina = items.find(({ to }) => to === '/nomina');
   const seccionesNomina = (nomina?.modulos || []).filter(tienePantalla);
-  return VISTAS_TELEFONO.flatMap(({ modulo, ruta, etiqueta }) => {
+  const vistas = VISTAS_TELEFONO.flatMap(({ modulo, ruta, etiqueta }) => {
     if (modulo === 'distribucion') {
       return secciones.length ? [{ ...descansos, etiqueta: 'Descansos y Permisos', secciones }] : [];
     }
@@ -35,4 +35,7 @@ export function resolverVistasTelefono(items, configuracion, rol) {
     const item = items.find(({ to }) => to === ruta);
     return item && tienePantalla(modulo) ? [{ ...item, etiqueta }] : [];
   });
+  const auditoria = items.find(({ to }) => to === '/auditoria');
+  if (rol === 'admin' && !restringido && auditoria) vistas.push({ ...auditoria, etiqueta: 'Auditoría' });
+  return vistas;
 }

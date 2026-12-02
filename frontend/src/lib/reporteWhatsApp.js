@@ -34,7 +34,7 @@ export function detallePermisoWhatsApp({ personal, codigo, grupo, tipo, estado, 
   ].filter(Boolean);
 }
 
-export function mensajeReporteWhatsApp({ titulo, columnas, filas, indicadores, fecha, filtros = [], columnasDetalle = [], esReportePermisos = false }) {
+export function mensajeReporteWhatsApp({ titulo, columnas, filas, indicadores, fecha, filtros = [], columnasDetalle = [], esReportePermisos = false, esResumenDescansos = false }) {
   const resumen = [
     '*SISTEMA DE ESCOLTAS*',
     '🛡️ _Seguridad y Vigilancia_',
@@ -42,6 +42,18 @@ export function mensajeReporteWhatsApp({ titulo, columnas, filas, indicadores, f
     `📋 *REPORTE DE ${limpio(titulo).toUpperCase()}*`,
     `📅 *Emitido:* ${formatearFechaCorta(fecha)}`,
   ];
+
+  if (esResumenDescansos) {
+    if (filtros.length) resumen.push(`🔎 *Filtros:* ${filtros.map(limpio).join(' · ')}`);
+    const metricas = columnas.filter((columna) => /descanso|rotación/i.test(columna));
+    for (const fila of filas) {
+      const sujeto = fila[columnas.indexOf('Personal')];
+      const grupo = fila[columnas.indexOf('Grupo')];
+      resumen.push('', `${sujeto ? '👤' : '👥'} *${[sujeto, grupo].filter(Boolean).map(limpio).join(' · ') || 'Descansos'}*`,
+        ...metricas.map((columna) => `• *${columna}:* ${limpio(fila[columnas.indexOf(columna)]) || '—'}`));
+    }
+    return resumen.join('\n');
+  }
 
   if (esReportePermisos && filas.length) {
     const indice = (campo) => columnas.indexOf(campo);
