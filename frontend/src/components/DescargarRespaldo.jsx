@@ -31,7 +31,10 @@ export default function DescargarRespaldo() {
       descargarArchivo(new Blob(partes, { type: tipo }), tipo, 'escoltas-' + new Date().toISOString().replace(/[:.]/g, '-') + '.' + extension);
       toast.success('Respaldo descargado');
     } catch (error) {
-      toast.error('No se pudo descargar el respaldo', error.message);
+      const errorPasarela = error.code === 'RESPUESTA_INVALIDA' && [502, 503, 504].includes(error.status);
+      toast.error('No se pudo descargar el respaldo', errorPasarela
+        ? 'El servidor de respaldo no respondió (HTTP ' + error.status + '). Revisa su configuración y los registros del despliegue.'
+        : error.message);
     } finally {
       setProgreso(null);
     }

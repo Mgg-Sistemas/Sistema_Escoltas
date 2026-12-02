@@ -40,7 +40,9 @@ function ejecutarDump(conexion, archivo, signal) {
 
 export async function descargarRespaldo(req, res) {
   const conexion = process.env.BACKUP_DATABASE_URL;
-  if (!conexion) throw new ApiError(503, 'El servidor requiere configurar la conexión de respaldo de PostgreSQL.');
+  if (!conexion?.trim()) {
+    throw new ApiError(424, 'Falta configurar BACKUP_DATABASE_URL en el servidor para activar la descarga.', 'RESPALDO_SIN_CONEXION');
+  }
   if (ocupado) throw new ApiError(409, 'Ya se está generando o descargando un respaldo.');
   ocupado = true;
   const control = new AbortController();
@@ -79,7 +81,11 @@ export async function descargarRespaldo(req, res) {
   } catch (error) {
     if (control.signal.aborted || res.destroyed) return;
     console.warn('[RESPALDO] Error al preparar el respaldo.', error.code || error.name);
-    if (!res.headersSent) throw new ApiError(503, 'No se pudo generar el respaldo de la base de datos.');
+    if (res.headersSent) return;
+    if (error.code === 'ENOENT' || error.code === 'EACCES') {
+      throw new ApiError(424, 'El servidor necesita un pg_dump ejecutable para generar el respaldo.', 'RESPALDO_SIN_PG_DUMP');
+    }
+    throw new ApiError(424, 'No se pudo preparar el respaldo. Revisa la conexión a PostgreSQL y los registros del servidor.', 'RESPALDO_FALLO');
   } finally {
     res.off('close', desconectar);
     ocupado = false;
