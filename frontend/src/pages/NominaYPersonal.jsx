@@ -3,6 +3,8 @@ import { Link, Navigate, useLocation, useOutletContext, useSearchParams } from '
 import { Banknote, FileSpreadsheet, History, ReceiptText } from 'lucide-react';
 import Nomina from './Nomina.jsx';
 import Rrhh from './Rrhh.jsx';
+import ActividadEscolta from '../components/ActividadEscolta.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
 
 const SECCIONES = [
   { id: 'nomina', modulo: 'nomina', titulo: 'Cargar nómina', icono: FileSpreadsheet },
@@ -20,8 +22,9 @@ export function RedirigirNomina({ vista }) {
 
 export default function NominaYPersonal() {
   const { seccionesNomina = [] } = useOutletContext() || {};
+  const { role } = useAuth();
   const [params] = useSearchParams();
-  const habilitadas = SECCIONES.filter(({ modulo }) => seccionesNomina.includes(modulo));
+  const habilitadas = SECCIONES.filter(({ modulo, id }) => seccionesNomina.includes(modulo) && (role !== 'escolta' || id !== 'nomina'));
   const vista = params.get('vista') === 'pagos' ? 'historial' : params.get('vista');
   const actual = habilitadas.find(({ id }) => id === vista) || habilitadas[0];
   if (!actual) return <p role="alert">Tu rol no tiene acceso a Nómina, Pagos y Recibos.</p>;
@@ -48,7 +51,7 @@ export default function NominaYPersonal() {
           })}
         </nav>
       )}
-      {actual.modulo === 'rrhh' ? <Rrhh /> : <Nomina pestanaActiva={actual.id} />}
+      {actual.modulo === 'rrhh' ? (role === 'escolta' ? <ActividadEscolta /> : <Rrhh />) : <Nomina pestanaActiva={actual.id} />}
     </section>
   );
 }

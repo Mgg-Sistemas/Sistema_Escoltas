@@ -8,6 +8,7 @@ import { requireRole } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { esquemaId, esquemaRolPermisos } from '../schemas.js';
 import { modulosStore } from '../lib/modulosStore.js';
+import { publicarCambio } from '../lib/eventBus.js';
 
 const router = Router();
 
@@ -50,48 +51,12 @@ router.put(
     const { role, permisos, vistas_telefono, solo_telefono } = req.body;
     const rolId = await resolverRolAsignable(role);
 
-    const { error: matrixError } = await supabase
-      .from('roles_permisos')
-      .upsert(
-        {
-          role,
-          permisos,
-          vistas_telefono: vistas_telefono ?? [],
-          solo_telefono: solo_telefono ?? false,
-          updated_by: req.user.id,
-        },
-        { onConflict: 'role' },
-      );
-    if (matrixError) throw mapSupabaseError(matrixError, 'No fue posible guardar la matriz de permisos.');
-
-    // Sincroniza códigos granulares usados por el backend.
-    const { data: catalogo } = await supabase
-      .from('permisos_sistema')
-      .select('id,codigo,modulo')
-      .eq('activo', true);
-
-    const codigos = new Set();
-    for (const [modulo, niveles] of Object.entries(permisos)) {
-      if (!niveles.lectura && !niveles.escritura && !niveles.full) continue;
-      for (const permiso of catalogo ?? []) {
-        if (permiso.modulo !== modulo) continue;
-        const esLectura = permiso.codigo.endsWith('.ver');
-        if (niveles.full || (esLectura && niveles.lectura) || (!esLectura && niveles.escritura)) {
-          codigos.add(permiso.id);
-        }
-      }
-    }
-
-    await supabase.from('rol_permisos').delete().eq('rol_id', rolId).eq('concedido', true);
-    if (codigos.size > 0) {
-      const { error: granularError } = await supabase.from('rol_permisos').upsert(
-        [...codigos].map((permiso_id) => ({ rol_id: rolId, permiso_id, concedido: true })),
-        { onConflict: 'rol_id,permiso_id' },
-      );
-      if (granularError) {
-        throw mapSupabaseError(granularError, 'No fue posible sincronizar los permisos granulares.');
-      }
-    }
+    const { error } = await supabase.rpc('guardar_matriz_rol', {
+      p_rol: rolId, p_clave: role, p_permisos: permisos, p_vistas: vistas_telefono ?? [],
+      p_solo_telefono: solo_telefono ?? false, p_actor: req.user.id,
+    });
+    if (error) throw mapSupabaseError(error, 'No fue posible guardar y sincronizar la matriz de permisos.');
+    publicarCambio({ tabla: 'roles_permisos', eventType: 'UPDATE', new: { role } });
 
     await audit({
       tabla: 'roles_permisos',

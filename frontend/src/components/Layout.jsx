@@ -250,10 +250,13 @@ export default function Layout() {
 
   const configuracion = configTelefono?.id === user?.id ? configTelefono?.datos : null;
   const rolPersonalizado = !['admin', 'supervisor', 'contador', 'escolta', 'rrhh', 'chofer'].includes(role);
-  const accesoModulo = useCallback((modulo) => rolPersonalizado
-    ? modulo === 'ayuda' || (['escoltas', 'distribucion', 'permisos'].includes(modulo)
-      && configuracion?.permisos?.[modulo]?.lectura === true)
-    : puede(modulo), [puede, rolPersonalizado, configuracion]);
+  const accesoModulo = useCallback((modulo) => {
+    const permiso = configuracion?.permisos?.[modulo];
+    const lectura = permiso?.lectura === true || permiso?.full === true;
+    if (rolPersonalizado) return modulo === 'ayuda' || (['escoltas', 'distribucion', 'permisos'].includes(modulo) && lectura);
+    if (role === 'escolta' && ['escoltas', 'distribucion', 'permisos', 'rrhh', 'nomina'].includes(modulo)) return lectura;
+    return puede(modulo);
+  }, [puede, rolPersonalizado, configuracion, role]);
   const seccionesDescansos = ['permisos', 'distribucion'].filter(accesoModulo);
   const accesosDashboard = {
     accesoPersonal: accesoModulo('escoltas'),
@@ -321,7 +324,7 @@ export default function Layout() {
     if (!configuracion && !configTelefono?.error) return <p className="p-6">Cargando pantallas…</p>;
     if (configTelefono?.error) return <p className="p-6" role="alert">No se pudo cargar la configuración de teléfono.</p>;
 
-    if (soloTelefono && esInicio && accesosTelefono.length === 1) {
+    if (soloTelefono && !vistaEscolta && esInicio && accesosTelefono.length === 1) {
       return <Navigate replace to={accesosTelefono[0].to + '?telefono=1'} />;
     }
     const ruta = ['/distribucion', '/asistencias'].includes(location.pathname) ? '/permisos'
@@ -333,7 +336,7 @@ export default function Layout() {
       <main className="mx-auto min-h-dvh w-full max-w-[668px] pb-[env(safe-area-inset-bottom)]">
         {cuenta}
         <div className="telefono-barra">
-          {!esInicio && (accesosTelefono.length > 1 || !soloTelefono) && (
+          {!esInicio && (vistaEscolta || accesosTelefono.length > 1 || !soloTelefono) && (
             <Link className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#ff8a00]/40 bg-[#ff8a00]/10 px-3 text-sm font-semibold text-[#ffd07a]" to={soloTelefono ? '/?telefono=1' : '/'}>
               ← {soloTelefono ? 'Mis pantallas' : 'Inicio'}
             </Link>

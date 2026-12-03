@@ -381,6 +381,7 @@ export default function Usuarios() {
         vistas_telefono: telefonoRol.vistas_telefono ?? [],
       });
       rolesEditados.current.delete(rolActivo);
+      await cargar();
       toast.success(`Matriz de permisos de "${ROLES_LABELS[rolActivo] || rolActivo}" guardada.`);
     } catch (error) {
       toast.error(error.message || 'No fue posible guardar la matriz.');

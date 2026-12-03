@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowUpRight, Banknote, CalendarDays, FolderPlus, History, ListPlus, UserPlus } from 'lucide-react';
+import { ArrowUpRight, Banknote, CalendarDays, FolderPlus, History, IdCard, ListPlus, ReceiptText, UserPlus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Card } from './ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -24,6 +24,18 @@ export default function AccionesRapidas({ accesoPersonal, seccionesDescansos = [
     { id: 'solicitar-permiso', titulo: 'Solicitar permiso', to: '/permisos?vista=solicitudes', icono: ListPlus,
       descripcion: 'Enviar una solicitud de permiso', color: 'border-amber-400/20 bg-amber-400/10 text-amber-300', borde: 'hover:border-amber-400/60',
       disponible: verPermisos && ['admin', 'supervisor', 'escolta'].includes(role) },
+    { id: 'mis-turnos', titulo: 'Mis turnos', to: '/permisos?vista=distribucion', icono: CalendarDays,
+      descripcion: 'Consultar tus asignaciones', color: 'border-sky-400/20 bg-sky-400/10 text-sky-300', borde: 'hover:border-sky-400/60',
+      disponible: telefono && role === 'escolta' && seccionesDescansos.includes('distribucion') },
+    { id: 'mi-ficha', titulo: 'Mi ficha', to: '/escoltas', icono: IdCard,
+      descripcion: 'Consultar tus datos de personal', color: 'border-orange-400/20 bg-orange-400/10 text-orange-300', borde: 'hover:border-orange-400/60',
+      disponible: telefono && role === 'escolta' && accesoPersonal },
+    { id: 'mi-nomina', titulo: 'Mi nómina', to: '/nomina?vista=recibos', icono: ReceiptText,
+      descripcion: 'Consultar tus recibos de nómina', color: 'border-emerald-400/20 bg-emerald-400/10 text-emerald-300', borde: 'hover:border-emerald-400/60',
+      disponible: telefono && role === 'escolta' && seccionesNomina.includes('nomina') },
+    { id: 'mis-anticipos', titulo: 'Mis anticipos', to: '/nomina?vista=rrhh', icono: Banknote,
+      descripcion: 'Consultar tus anticipos y préstamos', color: 'border-violet-400/20 bg-violet-400/10 text-violet-300', borde: 'hover:border-violet-400/60',
+      disponible: telefono && role === 'escolta' && seccionesNomina.includes('rrhh') },
     { id: 'auditoria', titulo: 'Auditoría', to: '/auditoria', icono: History,
       descripcion: 'Consultar la bitácora de actividad', color: 'border-orange-400/20 bg-orange-400/10 text-orange-300', borde: 'hover:border-orange-400/60',
       disponible: telefono && alternativas.some(({ to }) => to === '/auditoria') },

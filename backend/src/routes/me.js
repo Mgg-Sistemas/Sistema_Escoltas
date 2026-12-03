@@ -2,8 +2,42 @@ import { Router } from 'express';
 import { supabase } from '../lib/supabase.js';
 import { asyncHandler, ok } from '../lib/http.js';
 import { ApiError, mapSupabaseError } from '../lib/errors.js';
+import { requireRole } from '../middleware/auth.js';
 
 const router = Router();
+
+async function verificarLecturaEscolta(modulo) {
+  const { data, error } = await supabase.from('roles_permisos').select('permisos').eq('role', 'escolta').maybeSingle();
+  if (error) throw mapSupabaseError(error, 'No se pudieron verificar los permisos.');
+  const permiso = data?.permisos?.[modulo];
+  if (!permiso?.lectura && !permiso?.full) throw new ApiError(403, 'Tu rol no tiene acceso a esta sección.');
+}
+
+router.get('/turnos', requireRole('escolta'), asyncHandler(async (req, res) => {
+  await verificarLecturaEscolta('distribucion');
+  const { data, error } = await supabase.from('asignaciones')
+    .select('id,fecha_inicio,fecha_fin,estado,clientes(nombre),turnos(nombre)')
+    .eq('escolta_id', req.user.escolta_id).order('fecha_inicio', { ascending: false }).limit(100);
+  if (error) throw mapSupabaseError(error, 'No se pudieron consultar tus turnos.');
+  return ok(res, data);
+}));
+
+router.get('/anticipos', requireRole('escolta'), asyncHandler(async (req, res) => {
+  await verificarLecturaEscolta('rrhh');
+  const { data: escolta, error: errorEscolta } = await supabase.from('escoltas').select('cedula')
+    .eq('id', req.user.escolta_id).single();
+  if (errorEscolta) throw mapSupabaseError(errorEscolta, 'No se pudo consultar tu ficha.');
+  const cedula = String(escolta?.cedula ?? '').trim();
+  if (!cedula) return ok(res, []);
+  const { data: ficha, error: errorFicha } = await supabase.from('personal').select('id').eq('cedula', cedula).maybeSingle();
+  if (errorFicha) throw mapSupabaseError(errorFicha, 'No se pudo consultar tu ficha de RR. HH.');
+  if (!ficha) return ok(res, []);
+  const { data, error } = await supabase.from('anticipos_prestamos')
+    .select('id,tipo,estado,moneda,monto_total,saldo_pendiente,cuotas,created_at')
+    .eq('personal_id', ficha.id).order('created_at', { ascending: false }).limit(100);
+  if (error) throw mapSupabaseError(error, 'No se pudieron consultar tus anticipos.');
+  return ok(res, data);
+}));
 
 router.get(
   '/',
@@ -24,12 +58,14 @@ router.get(
 
     if (errorEscolta) throw mapSupabaseError(errorEscolta, 'No fue posible consultar los datos del escolta.');
 
-    const { data: matriz } = await supabase
+    const { data: matriz, error: errorMatriz } = await supabase
       .from('roles_permisos')
       .select('permisos,vistas_telefono,solo_telefono')
       .eq('role', perfil.role)
       .maybeSingle();
+    if (errorMatriz) throw mapSupabaseError(errorMatriz, 'No fue posible consultar la matriz de permisos.');
 
+    res.set('Cache-Control', 'no-store');
     return ok(res, {
       ...perfil,
       must_change_password: perfil.must_change_password !== false,

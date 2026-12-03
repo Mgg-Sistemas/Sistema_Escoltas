@@ -14,6 +14,7 @@ import { catalogoEquipos } from '../lib/equipos.js';
 import { Select } from '../components/ui.jsx';
 import { mesActualCaracas } from '../lib/calendarioImagen.js';
 import Permisos from './Permisos.jsx';
+import ActividadEscolta from '../components/ActividadEscolta.jsx';
 
 export function RedirigirOperacion({ vista }) {
   const { search, hash } = useLocation();
@@ -64,6 +65,10 @@ export default function DescansosYPermisos() {
   });
 
   if (!verPermisos && !verTurnos) return <p role="alert">Tu rol no tiene acceso a Descansos y Permisos.</p>;
+
+  if (role === 'escolta' && verTurnos && (!verPermisos || parametros.get('vista') === 'distribucion')) {
+    return <ActividadEscolta turnos />;
+  }
 
   const mostrarSolicitudes = verPermisos && parametros.get('vista') === 'solicitudes';
 

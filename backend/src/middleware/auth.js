@@ -46,7 +46,7 @@ export const authenticate = asyncHandler(async (req, res, next) => {
 
   // Mientras la clave sea temporal solo se permite confirmar el cambio.
   const rutasPermitidas = ['/auth/clave-confirmada', '/auth/cambiar-clave', '/auth/pregunta-seguridad', '/me'];
-  if (req.user.must_change_password && !rutasPermitidas.some((ruta) => req.path.startsWith(ruta))) {
+  if (req.user.must_change_password && !rutasPermitidas.includes(req.path)) {
     throw new ApiError(
       403,
       'Debes cambiar tu contraseña temporal antes de usar el sistema.',
