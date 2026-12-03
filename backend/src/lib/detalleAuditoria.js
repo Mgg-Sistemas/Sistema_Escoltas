@@ -17,6 +17,7 @@ const acciones = {
   ROTACION_TURNO: 'Cambió el turno', CAMBIO_GRUPO: 'Cambió el grupo',
   PAGO_NOMINA_BATCH: 'Registró pagos de nómina', DELETE_PAPELERA_BATCH: 'Vació registros de la papelera',
   ACTUALIZAR_FIRMA: 'Actualizó la firma',
+  ACTUALIZAR_PREGUNTA_SEGURIDAD: 'Actualizó la pregunta de seguridad',
 };
 
 // Solo se incluyen datos operativos aptos para el historial. Los campos nuevos

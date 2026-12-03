@@ -1,12 +1,13 @@
 import React, { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Fingerprint } from 'lucide-react';
+import { Fingerprint, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { apiFetch } from '../lib/api.js';
 import { subirFotoPersonal } from '../lib/fotosPersonal.js';
 import { isWebAuthnSupported } from '../lib/webauthn.js';
 import HuellaModal from './HuellaModal.jsx';
 import NotificacionesPushCard from './NotificacionesPushCard.jsx';
+import PreguntaSeguridadModal from './PreguntaSeguridadModal.jsx';
 import SelectorFotoPersonal from './SelectorFotoPersonal.jsx';
 import { Button, Input, Modal, buttonClasses, useToast } from './ui.jsx';
 
@@ -20,6 +21,7 @@ export default function MiCuenta({ onClose }) {
   const [quitarFoto, setQuitarFoto] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [huellaAbierta, setHuellaAbierta] = useState(false);
+  const [preguntaAbierta, setPreguntaAbierta] = useState(false);
   const soportaHuella = isWebAuthnSupported();
   const subida = useRef(null);
   const cambios = nombre.trim() !== (profile?.full_name || '') || usuario.trim() !== (profile?.usuario || '')
@@ -49,6 +51,7 @@ export default function MiCuenta({ onClose }) {
   if (huellaAbierta) {
     return <HuellaModal onClose={() => setHuellaAbierta(false)} />;
   }
+  if (preguntaAbierta) return <PreguntaSeguridadModal onClose={() => setPreguntaAbierta(false)} />;
 
   return (
     <Modal open title="Mi cuenta" onClose={() => { if (!guardando) onClose(); }}
@@ -79,6 +82,10 @@ export default function MiCuenta({ onClose }) {
             {quitarFoto ? 'Conservar foto actual' : 'Quitar foto'}
           </Button>
         )}
+      </div>
+      <div className="mt-4">
+        <Button type="button" variant="outline" leftIcon={ShieldCheck} disabled={guardando}
+          onClick={() => setPreguntaAbierta(true)}>Pregunta de seguridad</Button>
       </div>
       <div className="mt-4">
         <NotificacionesPushCard />

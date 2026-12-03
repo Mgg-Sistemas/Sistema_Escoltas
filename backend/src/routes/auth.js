@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { config } from '../config.js';
 import { supabase } from '../lib/supabase.js';
@@ -18,6 +19,10 @@ const esquemaSecreto = z.object({
 });
 const esquemaAltaSecreto = esquemaSecreto.extend({ confirmacionRespuesta: z.string().max(120) })
   .refine((v) => v.respuesta === v.confirmacionRespuesta.trim(), { message: 'Las respuestas no coinciden.' });
+const esquemaEditarSecreto = esquemaSecreto.partial({ codigo: true }).extend({
+  confirmacionRespuesta: z.string().max(120),
+  claveActual: z.string().min(1).max(128),
+}).refine((v) => v.respuesta === v.confirmacionRespuesta.trim(), { message: 'Las respuestas no coinciden.' });
 const esquemaRecuperacion = esquemaSecreto.extend({
   usuario: z.string().trim().min(1).max(120),
   clave: z.string().min(8).max(128),
@@ -25,7 +30,7 @@ const esquemaRecuperacion = esquemaSecreto.extend({
 }).refine((v) => v.clave === v.confirmacion, { message: 'Las contraseñas no coinciden.' });
 
 async function comprobarSecreto(usuarioId) {
-  const { data, error } = await supabase.from('recuperacion_seguridad').select('usado_at,codigo_hash')
+  const { data, error } = await supabase.from('recuperacion_seguridad').select('pregunta,sal,usado_at,codigo_hash')
     .eq('usuario_id', usuarioId).maybeSingle();
   if (error) throw mapSupabaseError(error, 'No se pudo consultar la configuración de recuperación.');
   return data;
@@ -132,7 +137,7 @@ authPublicRouter.post('/recuperar', validate(esquemaRecuperacion), asyncHandler(
 
   const { data: reservado, error: errorReserva } = await supabase.from('recuperacion_seguridad')
     .update({ usado_at: new Date().toISOString() }).eq('usuario_id', perfil.id)
-    .eq('codigo_hash', datos.codigo_hash).is('usado_at', null).select('usuario_id').maybeSingle();
+    .eq('codigo_hash', datos.codigo_hash).eq('sal', datos.sal).is('usado_at', null).select('usuario_id').maybeSingle();
   if (errorReserva) throw mapSupabaseError(errorReserva, 'No se pudo confirmar la recuperación.');
   if (!reservado) throw falla();
 
@@ -147,7 +152,40 @@ export const authRouter = Router();
 
 authRouter.get('/pregunta-seguridad', asyncHandler(async (req, res) => {
   const datos = await comprobarSecreto(req.user.id);
-  return ok(res, { requiereConfiguracion: !datos || Boolean(datos.usado_at) });
+  res.set('Cache-Control', 'no-store');
+  return ok(res, { requiereConfiguracion: !datos || Boolean(datos.usado_at), pregunta: datos?.pregunta ?? null });
+}));
+
+authRouter.patch('/pregunta-seguridad', validate(esquemaEditarSecreto), asyncHandler(async (req, res) => {
+  const { id, email, must_change_password } = req.user;
+  if (must_change_password || !email) throw new ApiError(403, 'Completa la configuración de tu cuenta primero.');
+
+  const { pregunta, respuesta, codigo, claveActual } = req.body;
+  const verificador = createClient(config.supabaseUrl, config.anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+  const { data: verificacion, error: errorClave } = await verificador.auth.signInWithPassword({ email, password: claveActual });
+  if (verificacion?.session) await verificador.auth.signOut({ scope: 'local' });
+  if (errorClave?.status === 429) throw new ApiError(429, 'Demasiados intentos. Intenta más tarde.');
+  if (errorClave && (!errorClave.status || errorClave.status >= 500)) throw new ApiError(503, 'No se pudo verificar la contraseña actual.');
+  if (errorClave || verificacion?.user?.id !== id) throw new ApiError(403, 'La contraseña actual es incorrecta.');
+
+  const previo = await comprobarSecreto(id);
+  const requiereCodigo = !previo || Boolean(previo.usado_at);
+  if (requiereCodigo !== Boolean(codigo)) throw new ApiError(409, 'La configuración cambió. Vuelve a abrir el formulario.');
+  const valores = { pregunta, ...await prepararRespuesta(respuesta), usado_at: null,
+    ...(codigo ? { codigo_hash: digest(normalizarCodigo(codigo)) } : {}) };
+  let consulta;
+  if (previo) {
+    consulta = supabase.from('recuperacion_seguridad').update(valores).eq('usuario_id', id).eq('sal', previo.sal);
+    consulta = previo.usado_at ? consulta.eq('usado_at', previo.usado_at) : consulta.is('usado_at', null);
+  } else {
+    consulta = supabase.from('recuperacion_seguridad').insert({ ...valores, usuario_id: id });
+  }
+  const { data, error } = await consulta.select('usuario_id').maybeSingle();
+  if (error || !data) throw new ApiError(409, 'No se pudo guardar la configuración. Vuelve a abrir el formulario.');
+  await audit({ tabla: 'profiles', operacion: 'ACTUALIZAR_PREGUNTA_SEGURIDAD', registro_id: id, usuario_id: id });
+  return ok(res, { configurada: true });
 }));
 
 authRouter.post('/pregunta-seguridad', validate(esquemaAltaSecreto), asyncHandler(async (req, res) => {
