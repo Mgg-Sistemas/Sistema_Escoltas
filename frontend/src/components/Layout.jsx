@@ -2,7 +2,6 @@ import MiCuenta from './MiCuenta.jsx';
 import FotoConCarga from './FotoConCarga.jsx';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import AccionesRapidas from './AccionesRapidas.jsx';
 import BarraNavegacionTelefono from './BarraNavegacionTelefono.jsx';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -38,7 +37,7 @@ import { hoyVE, infoDiaBancario } from '../lib/calendarioBancario.js';
 import HistorialTasasModal from './HistorialTasasModal.jsx';
 import NotificacionesAgrupadasModal from './NotificacionesAgrupadasModal.jsx';
 import './VistaTelefono.css';
-import { esTelefono, resolverVistasTelefono } from '../lib/vistasTelefono.js';
+import { esTelefono, INICIO_TELEFONO, resolverVistasTelefono } from '../lib/vistasTelefono.js';
 import { emitirWebPush } from '../lib/webpush.js';
 
 const SECCIONES_NAVEGACION = [
@@ -157,21 +156,7 @@ export default function Layout() {
   const cuenta = cuentaAbierta && <MiCuenta onClose={() => setCuentaAbierta(false)} />;
   const [tasas, setTasas] = useState(null);
   const [modalTasasAbierto, setModalTasasAbierto] = useState(false);
-  const [vistaMovilAbierta, setVistaMovilAbierta] = useState(false);
   const [notificacionesAbiertas, setNotificacionesAbiertas] = useState(false);
-  useEffect(() => {
-    if (!vistaMovilAbierta) return;
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const cerrarConEscape = (evento) => {
-      if (evento.key === 'Escape') setVistaMovilAbierta(false);
-    };
-    window.addEventListener('keydown', cerrarConEscape);
-    return () => {
-      document.body.style.overflow = overflow;
-      window.removeEventListener('keydown', cerrarConEscape);
-    };
-  }, [vistaMovilAbierta]);
 
 
   const infoSudebanHoy = useMemo(() => infoDiaBancario(hoyVE()), []);
@@ -328,7 +313,7 @@ export default function Layout() {
     const ruta = ['/distribucion', '/asistencias'].includes(location.pathname) ? '/permisos'
       : ['/rrhh', '/pagos'].includes(location.pathname) ? '/nomina' : location.pathname;
     if (!esInicio && !accesosTelefono.some(({ to }) => to === ruta)) {
-      return <Navigate replace to="/?telefono=1" />;
+      return <Navigate replace to={INICIO_TELEFONO} />;
     }
     return (
       <main className="telefono-con-navegacion mx-auto min-h-dvh w-full max-w-[668px]">
@@ -445,15 +430,14 @@ export default function Layout() {
               <span className="hidden sm:inline">{conectado ? 'En vivo' : estadoTiempoReal === 'reconectando' ? 'Reconectando' : 'Conectando'}</span>
             </span>
 
-            <button
-              type="button"
-              onClick={() => setVistaMovilAbierta(true)}
-              title="Previsualizar Vista Móvil / Teléfono"
+            <Link
+              to={INICIO_TELEFONO}
+              aria-label="Vista Teléfono"
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold text-[#ff8a00] bg-[#1c1f24] border border-[#ff8a00]/40 hover:bg-[#2b3038] transition-all shadow-sm"
             >
               <Smartphone className="h-4 w-4" />
               <span className="hidden xl:inline">Vista Teléfono</span>
-            </button>
+            </Link>
 
             {puede('ajustes') && (
               <NavLink
@@ -688,25 +672,6 @@ export default function Layout() {
         onClose={() => setNotificacionesAbiertas(false)}
       />
 
-      {vistaMovilAbierta && createPortal(
-        <div className="fixed inset-0 z-[105] flex items-center justify-center bg-black/80 p-3"
-          role="dialog" aria-modal="true" aria-label="Vista Teléfono"
-          onClick={() => setVistaMovilAbierta(false)}>
-          <div className="telefono-previsualizacion" onClick={(evento) => evento.stopPropagation()}>
-            <header className="telefono-barra">
-              <h2 className="flex-1 text-sm font-semibold">Vista Teléfono</h2>
-              <Button size="sm" variant="outline" leftIcon={Monitor} onClick={() => setVistaMovilAbierta(false)}>
-                Volver a vista PC
-              </Button>
-            </header>
-            <div className="telefono-previsualizacion__contenido">
-              <AccionesRapidas {...accesosDashboardTelefono} telefono alternativas={accesosTelefono}
-                alNavegar={() => setVistaMovilAbierta(false)} />
-            </div>
-          </div>
-        </div>,
-        document.body,
-      )}
     </div>
   );
 }

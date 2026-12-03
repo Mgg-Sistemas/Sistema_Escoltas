@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 
 import { apiFetch } from '../lib/api.js';
 import { PREGUNTAS_SEGURIDAD } from '../lib/recuperacionSeguridad.js';
+import { INICIO_TELEFONO } from '../lib/vistasTelefono.js';
 
 export function CampoClave({ etiqueta, valor, onChange, deshabilitado, autoComplete, placeholder = 'Mínimo 8 caracteres', maxLength = 128 }) {
   const [visible, setVisible] = useState(false);
@@ -91,7 +92,7 @@ export default function CambiarClave() {
       const mensaje = await cambiarClave(clave, confirmacion,
         requiereSeguridad ? { pregunta, respuesta, confirmacionRespuesta } : undefined);
       toast.success('Contraseña actualizada', mensaje);
-      navegar('/', { replace: true });
+      navegar(debeCambiarClave ? INICIO_TELEFONO : '/', { replace: true });
     } catch (errorCambio) {
       // Si falló la confirmación, la clave ya quedó guardada en Supabase:
       // ofrecemos reintentar solo ese paso sin pedir la clave otra vez.
@@ -108,7 +109,7 @@ export default function CambiarClave() {
     try {
       await confirmarClave();
       toast.success('Contraseña actualizada', 'La contraseña quedó confirmada. Ya puedes usar el sistema.');
-      navegar('/', { replace: true });
+      navegar(debeCambiarClave ? INICIO_TELEFONO : '/', { replace: true });
     } catch (errorConfirmacion) {
       setError(errorConfirmacion.message || 'No se pudo confirmar. Revisa el servidor e intenta de nuevo.');
     } finally {

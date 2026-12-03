@@ -153,24 +153,6 @@
   backdrop-filter: blur(12px);
 }
 
-.telefono-previsualizacion {
-  width: min(400px, 100%);
-  max-height: min(844px, calc(100dvh - 24px));
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--border-strong);
-  border-radius: 24px;
-  background: var(--bg-0);
-  box-shadow: var(--shadow-lg);
-}
-
-.telefono-previsualizacion__contenido {
-  min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-
 /* Ergonomía táctil en pantallas de teléfono (< 768px) */
 @media (max-width: 767px) {
   input:not([type="checkbox"]):not([type="radio"]),

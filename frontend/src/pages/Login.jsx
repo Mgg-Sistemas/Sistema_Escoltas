@@ -4,6 +4,7 @@ import { Eye, EyeOff, Fingerprint, Info, LockKeyhole, ShieldCheck, X } from 'luc
 import { Button, Input } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { supabaseConfigurado } from '../lib/supabase.js';
+import { INICIO_TELEFONO } from '../lib/vistasTelefono.js';
 import {
   hayHuellaEnEsteEquipo,
   huellaHint,
@@ -59,7 +60,7 @@ export default function Login() {
     try {
       setCargando(true);
       await signIn({ usuario, password: clave, mantenerSesion: true });
-      navigate('/', { replace: true });
+      navigate(INICIO_TELEFONO, { replace: true });
     } catch (errorIngreso) {
       setError(errorIngreso.message || 'No se pudo iniciar sesión. Intenta de nuevo.');
     } finally {
@@ -84,7 +85,7 @@ export default function Login() {
     setHuellaCargando(true);
     try {
       await signInConHuella({ usuario: objetivo, mantenerSesion: true });
-      navigate('/', { replace: true });
+      navigate(INICIO_TELEFONO, { replace: true });
     } catch (errHuella) {
       setError(errHuella?.message || 'No se pudo entrar con huella.');
     } finally {

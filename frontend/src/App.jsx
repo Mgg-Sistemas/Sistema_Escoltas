@@ -9,6 +9,7 @@ import { Button } from './components/ui.jsx';
 import { useAuth } from './context/AuthContext.jsx';
 import Login from './pages/Login.jsx';
 import RecuperarClave from './pages/RecuperarClave.jsx';
+import { INICIO_TELEFONO } from './lib/vistasTelefono.js';
 import CambiarClave from './pages/CambiarClave.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Escoltas from './pages/Escoltas.jsx';
@@ -81,7 +82,7 @@ export default function App() {
       <BannerActualizacion />
       <div className="flex-1">
         <Routes>
-          <Route path="/login" element={autenticado ? <Navigate to="/" replace /> : <Login />} />
+          <Route path="/login" element={autenticado ? <Navigate to={INICIO_TELEFONO} replace /> : <Login />} />
           <Route path="/verificar" element={<VerificarCarnet />} />
           <Route
             path="/recuperar-clave"

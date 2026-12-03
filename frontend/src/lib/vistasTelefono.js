@@ -1,3 +1,5 @@
+export const INICIO_TELEFONO = '/?telefono=1';
+
 export const VISTAS_TELEFONO = [
   { modulo: 'distribucion', ruta: '/distribucion', etiqueta: 'Turnos' },
   { modulo: 'permisos', ruta: '/permisos', etiqueta: 'Permisos' },
