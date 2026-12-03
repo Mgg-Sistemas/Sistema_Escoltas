@@ -13,6 +13,28 @@ async function verificarLecturaEscolta(modulo) {
   if (!permiso?.lectura && !permiso?.full) throw new ApiError(403, 'Tu rol no tiene acceso a esta sección.');
 }
 
+router.get('/directorio', requireRole('escolta'), asyncHandler(async (req, res) => {
+  await verificarLecturaEscolta('escoltas');
+  const directorio = [];
+  const pagina = 500;
+  for (let inicio = 0; ; inicio += pagina) {
+    const { data, error } = await supabase.from('escoltas')
+      .select('id,nombres,apellidos,codigo,notas')
+      .eq('estado', 'activo')
+      .order('nombres').order('apellidos').order('id').range(inicio, inicio + pagina - 1);
+    if (error) throw mapSupabaseError(error, 'No se pudo consultar el directorio de personal.');
+    for (const ficha of data) {
+      if (ficha.notas?.includes('[PAPELERA:true]')) continue;
+      const equipo = ficha.notas?.match(/\[CAT:([^\]]+)\]/)?.[1]
+        || (ficha.codigo?.startsWith('SEG') ? 'seguridad' : ficha.codigo?.startsWith('CHO') ? 'chofer' : 'escolta');
+      directorio.push({ id: ficha.id, nombre: [ficha.nombres, ficha.apellidos].filter(Boolean).join(' '), equipo });
+    }
+    if (data.length < pagina) break;
+  }
+  res.set('Cache-Control', 'no-store');
+  return ok(res, directorio);
+}));
+
 router.get('/turnos', requireRole('escolta'), asyncHandler(async (req, res) => {
   await verificarLecturaEscolta('distribucion');
   const { data, error } = await supabase.from('asignaciones')

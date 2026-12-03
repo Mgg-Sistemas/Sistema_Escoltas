@@ -3,7 +3,7 @@ import { reportePersonal } from '../reportes/fuentesReportes.js';
 import FotoConCarga from '../components/FotoConCarga.jsx';
 import ReporteModulo from "../components/ReporteModulo.jsx";
 import { useAccionRapida } from '../hooks/useAccionRapida.js';
-import { useOutletContext } from 'react-router-dom';
+import { Link, useOutletContext, useSearchParams } from 'react-router-dom';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import {
@@ -40,6 +40,7 @@ import DocumentosIdentidad from '../components/DocumentosIdentidad.jsx';
 import DatosPagoPersonal from '../components/DatosPagoPersonal.jsx';
 import CarnetPersonal from '../components/CarnetPersonal.jsx';
 import MatrizEquipos from '../components/MatrizEquipos.jsx';
+import DirectorioEscolta from '../components/DirectorioEscolta.jsx';
 import IconoEquipo, { ICONO_DRON } from '../components/IconoEquipo.jsx';
 import ModalMotivoCambio from '../components/ModalMotivoCambio.jsx';
 import HistorialRotacionModal from '../components/HistorialRotacionModal.jsx';
@@ -146,6 +147,21 @@ function FotoCedulaExpediente({ referencia, nombre }) {
 }
 
 export default function Escoltas() {
+  const { role } = useAuth();
+  const accesoPersonal = useOutletContext()?.accesoPersonal;
+  const [params] = useSearchParams();
+  if (role !== 'escolta') return <FichasPersonal />;
+  if (!accesoPersonal) return <p role="alert">Tu rol no tiene acceso a Personal.</p>;
+  if (params.get('vista') !== 'mi-ficha') return <DirectorioEscolta />;
+  const directorio = new URLSearchParams(params);
+  directorio.delete('vista');
+  return <>
+    <Link to={`?${directorio}`} className="mb-3 inline-flex min-h-10 items-center font-semibold text-orange-300">← Volver al directorio</Link>
+    <FichasPersonal />
+  </>;
+}
+
+function FichasPersonal() {
   const telefono = useOutletContext()?.telefono === true;
   const { role, user } = useAuth();
   const toast = useToast();
