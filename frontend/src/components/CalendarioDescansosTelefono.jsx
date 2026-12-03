@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronRight, ChevronLeft, UsersRound } from 'lucide-react';
 import { Button, Card, Input, Select, useToast } from './ui.jsx';
 import { categoriaEquipo, crearVarios, formatearFecha, hoyISO, nombreCompleto, TABLAS } from '../lib/data.js';
 import { estadoLabel } from '../lib/constants.js';
@@ -59,8 +59,8 @@ export default function CalendarioDescansosTelefono({
     if (!integrantesPorGrupo.has(id)) integrantesPorGrupo.set(id, []);
     integrantesPorGrupo.get(id).push(persona);
   }
-  const etiquetaGrupo = new Map(grupos.map(({ id, label }) => [id, label]));
-  const ordenDeGrupos = new Set([...etiquetaGrupo.keys(), ...integrantesPorGrupo.keys()]);
+  const grupoPorClave = new Map(grupos.map((grupo) => [grupo.id, grupo]));
+  const ordenDeGrupos = new Set([...grupoPorClave.keys(), ...integrantesPorGrupo.keys()]);
   const permisosDia = dia ? enFecha(dia) : [];
   const programados = dia ? personal.filter((e) => e.estado === 'activo' &&
     descansoProgramado(rotacion, e.id, dia) === true && !permisosDia.some((p) => p.escolta_id === e.id)) : [];
@@ -182,17 +182,22 @@ export default function CalendarioDescansosTelefono({
           <div className="space-y-2">
             {[...ordenDeGrupos].filter((id) => integrantesPorGrupo.has(id)).map((id) => {
               const integrantes = integrantesPorGrupo.get(id);
-              const abierto = gruposAbiertos[id] ?? (grupoId === id || Boolean(busqueda.trim()));
+              const abierto = Object.hasOwn(gruposAbiertos, id) ? gruposAbiertos[id] : Boolean(busqueda.trim());
               const seleccionados = marcados.filter((personaId) => grupoPorId.get(personaId) === id).length;
               const panel = `${idLista}-${id}`;
+              const grupo = grupoPorClave.get(id);
+              const nombreGrupo = grupo?.label || id;
+              const IconoGrupo = grupo?.icon || UsersRound;
               return <section key={id} className="overflow-hidden rounded-xl border border-slate-700">
                 <h4>
                   <button type="button" aria-expanded={abierto} aria-controls={panel}
+                    aria-label={`${abierto ? 'Ocultar' : 'Desplegar'} integrantes de ${nombreGrupo} (${integrantes.length})`}
                     onClick={() => setGruposAbiertos((actual) => ({ ...actual, [id]: !abierto }))}
-                    className="flex min-h-12 w-full items-center gap-2 bg-slate-900/40 px-3 text-left text-sm hover:bg-slate-800/70">
-                    <ChevronDown size={16} aria-hidden="true" className={abierto ? 'shrink-0' : '-rotate-90 shrink-0'} />
-                    <span className="flex-1 break-words font-semibold">{etiquetaGrupo.get(id) || id}</span>
-                    <span className="shrink-0 text-xs text-slate-400">{integrantes.length} {integrantes.length === 1 ? 'integrante' : 'integrantes'}</span>
+                    className="flex min-h-12 w-full items-center gap-2 bg-[#303640] px-3 text-left text-sm hover:bg-[#39414c] sm:px-4">
+                    <ChevronRight size={18} aria-hidden="true" className={`shrink-0 text-slate-300 ${abierto ? 'rotate-90' : ''}`} />
+                    <IconoGrupo size={16} aria-hidden="true" className="shrink-0 text-orange-300" />
+                    <span className="min-w-0 flex-1 break-words font-bold">{nombreGrupo}</span>
+                    <span className="min-w-7 shrink-0 rounded-full bg-sky-950 px-2 py-0.5 text-center text-xs font-bold text-sky-100">{integrantes.length}</span>
                     {seleccionados > 0 && <span className="shrink-0 text-xs text-amber-300">{seleccionados} {seleccionados === 1 ? 'marcado' : 'marcados'}</span>}
                   </button>
                 </h4>
