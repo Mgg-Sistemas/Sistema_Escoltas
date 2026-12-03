@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button, Card, Input, Select, useToast } from './ui.jsx';
 import { categoriaEquipo, crearVarios, formatearFecha, hoyISO, nombreCompleto, TABLAS } from '../lib/data.js';
 import { descansoProgramado } from '../lib/rotacion.js';
+import { tipoPermisoVigente } from '../lib/tiposPermiso.js';
 import { CUPO_PERMISOS_GRUPO, maximoOcupado, permisoEnConflicto, permisoVigenteParaFechas } from '../lib/permisosFechas.js';
 
 const semana = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -29,8 +30,8 @@ export default function CalendarioDescansosTelefono({
   const numeroMes = primero.getUTCMonth();
   const dias = new Date(Date.UTC(anio, numeroMes + 1, 0)).getUTCDate();
   const huecos = (primero.getUTCDay() + 6) % 7;
-  const tiposDescanso = tipos.filter(({ nombre, descripcion }) => /descanso/i.test(nombre || descripcion || ''));
-  const tipoElegido = tipo || tiposDescanso[0]?.id || '';
+  const tiposVigentes = tipos.filter(tipoPermisoVigente);
+  const tipoElegido = tiposVigentes.some(({ id }) => tipo === id) ? tipo : '';
   const personal = grupoId === 'todos' ? escoltas : escoltas.filter((e) => categoriaEquipo(e) === grupoId);
   const ids = new Set(personal.map(({ id }) => id));
   const vigentes = permisos.filter((p) => ids.has(p.escolta_id) && permisoVigenteParaFechas(p));
@@ -88,9 +89,9 @@ export default function CalendarioDescansosTelefono({
     try {
       await crearVarios(TABLAS.permisos, [...marcados].sort().map((id) => ({
         escolta_id: id, tipo_id: tipoElegido, fecha_inicio: inicio, fecha_fin: fin,
-        motivo: 'Descanso programado', estado: 'pendiente', solicitado_por: usuarioId,
+        motivo: 'Solicitud desde el calendario', estado: 'pendiente', solicitado_por: usuarioId,
       })));
-      toast.success(marcados.length === 1 ? 'Solicitud de descanso enviada' : marcados.length + ' solicitudes de descanso enviadas');
+      toast.success(marcados.length === 1 ? 'Solicitud de permiso enviada' : marcados.length + ' solicitudes de permiso enviadas');
       setMarcados([]);
       await alGuardar();
     } catch (error) {
@@ -136,7 +137,7 @@ export default function CalendarioDescansosTelefono({
           {permisosDia.map((permiso) => <Button key={permiso.id} size="sm" variant="outline" className="mr-1"
             onClick={() => alVerPermiso(permiso)}>{nombreCompleto(escoltas.find(({ id }) => id === permiso.escolta_id))} · {permiso.estado === 'aprobado' ? 'Aprobado' : 'Pendiente'}</Button>)}
           {programados.length > 0 && <p className="text-sm text-emerald-300">Descanso de rotación · {programados.map(nombreCompleto).join(', ')}</p>}
-          {puedeSolicitar && (tiposDescanso.length > 0 ? <>
+          {puedeSolicitar && (tiposVigentes.length > 0 ? <>
             <div className="grid min-w-0 gap-2 sm:grid-cols-2">
               <Input label="Fecha de inicio" type="date" required value={inicio} disabled={guardando}
                 onChange={(e) => cambiarInicio(e.target.value)} />
@@ -145,8 +146,8 @@ export default function CalendarioDescansosTelefono({
                 onChange={(e) => setFin(e.target.value)} />
             </div>
             <div>
-              <Select label="Tipo de descanso" value={tipoElegido} disabled={guardando}
-                options={tiposDescanso.map(({ id, nombre, descripcion }) => ({ value: id, label: nombre || descripcion }))}
+              <Select label="Tipo de permiso" value={tipoElegido} disabled={guardando}
+                options={[{ value: '', label: 'Selecciona un tipo' }, ...tiposVigentes.map(({ id, nombre }) => ({ value: id, label: nombre }))]}
                 onChange={(e) => setTipo(e.target.value)} />
             </div>
             <Input label="Buscar personal" type="search" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
@@ -168,10 +169,10 @@ export default function CalendarioDescansosTelefono({
               })}
             </ul>
             {!personas.length && <p className="text-sm text-slate-400">No hay personal activo que coincida con la búsqueda.</p>}
-            <Button fullWidth loading={guardando} disabled={!marcados.length || !inicio || !fin || fin < inicio || excesoCupo || marcados.some(conflicto)} onClick={guardar}>
-              Enviar {marcados.length} {marcados.length === 1 ? 'solicitud' : 'solicitudes'} de descanso
+            <Button fullWidth loading={guardando} disabled={!tipoElegido || !marcados.length || !inicio || !fin || fin < inicio || excesoCupo || marcados.some(conflicto)} onClick={guardar}>
+              Enviar {marcados.length} {marcados.length === 1 ? 'solicitud' : 'solicitudes'} de permiso
             </Button>
-          </> : <p className="text-sm text-slate-400">El catálogo no tiene tipos de descanso disponibles.</p>)}
+          </> : <p className="text-sm text-slate-400">El catálogo no tiene tipos de permiso disponibles.</p>)}
         </section>
       )}
     </div>

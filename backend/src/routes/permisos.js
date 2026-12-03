@@ -32,15 +32,15 @@ function rutasExtra(router) {
 
   async function verificarSoportes(req) {
     const { data, error } = await scopePermisos(supabase.from('permisos')
-      .select('id,tipos_permiso(nombre)').eq('id', req.params.id), req).maybeSingle();
+      .select('id,tipos_permiso(activo)').eq('id', req.params.id), req).maybeSingle();
     if (error) throw mapSupabaseError(error, 'No se pudo verificar el permiso.');
     if (!data) throw noEncontrado('No se encontró el permiso indicado.');
-    return /m[eé]dic/i.test(data.tipos_permiso?.nombre || '');
+    return data.tipos_permiso?.activo === true;
   }
 
   router.get('/:id/soportes', acceso, validate(esquemaId, 'params'), asyncHandler(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    if (!await verificarSoportes(req)) return ok(res, []);
+    await verificarSoportes(req);
     const { data, error } = await bucket.list(req.params.id, { limit: 20 });
     if (error) throw mapSupabaseError(error, 'No se pudieron consultar los soportes.');
     const archivos = data.map(({ name, metadata }) => name + '.' + formatos[metadata?.mimetype])
@@ -49,7 +49,7 @@ function rutasExtra(router) {
   }));
 
   router.post('/:id/soportes', acceso, validate(esquemaId, 'params'), recibir, asyncHandler(async (req, res) => {
-    if (!await verificarSoportes(req)) throw new ApiError(422, 'El permiso no admite reposos médicos.');
+    if (!await verificarSoportes(req)) throw new ApiError(422, 'Solo se pueden adjuntar soportes a tipos de permiso vigentes.');
     const tipo = req.get('content-type')?.split(';')[0];
     const extension = formatos[tipo];
     const bytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
@@ -77,7 +77,8 @@ function rutasExtra(router) {
 
   router.get('/:id/soportes/:archivo', acceso, asyncHandler(async (req, res) => {
     const { id, archivo } = req.params;
-    if (!patronSoporte.test(archivo) || !/^[a-f0-9-]{36}$/i.test(id) || !await verificarSoportes(req)) throw noEncontrado();
+    if (!patronSoporte.test(archivo) || !/^[a-f0-9-]{36}$/i.test(id)) throw noEncontrado();
+    await verificarSoportes(req);
     const { data, error } = await bucket.download(id + '/' + archivo.split('.')[0]);
     if (error) throw noEncontrado('No se encontró el soporte.');
     res.set({ 'Cache-Control': 'no-store', 'Content-Type': data.type, 'X-Content-Type-Options': 'nosniff' });

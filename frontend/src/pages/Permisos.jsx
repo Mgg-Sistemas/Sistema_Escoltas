@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import CalendarioDescansos from '../components/CalendarioDescansos.jsx';
 import CalendarioDescansosTelefono from '../components/CalendarioDescansosTelefono.jsx';
+import { FORMATOS_SOPORTE_PERMISO, tipoPermisoVigente } from '../lib/tiposPermiso.js';
 import DataTable from '../components/DataTable.jsx';
 import {
   SelectorBuscable,
@@ -50,8 +51,6 @@ const FORM_VACIO = {
   motivo: '',
 };
 
-const TIPOS_REPOSO = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
-const esMedico = (tipo) => /m[eé]dic/i.test(tipo?.nombre || '');
 
 const nombreTipo = (tipo) => tipo?.nombre || tipo?.descripcion || 'Tipo sin nombre';
 
@@ -251,7 +250,7 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
   const agregarSoportes = (archivos) => {
     const lote = [...soportes, ...archivos];
     const pdfs = lote.filter(({ type }) => type === 'application/pdf').length;
-    if (lote.some(({ type, size }) => !TIPOS_REPOSO.includes(type) || !size || size > 5 * 1024 * 1024)
+    if (lote.some(({ type, size }) => !FORMATOS_SOPORTE_PERMISO.includes(type) || !size || size > 5 * 1024 * 1024)
         || pdfs > 2 || lote.length - pdfs > 4) {
       toast.warning('Adjunta hasta 4 fotos JPG, PNG o WebP y 2 PDF de hasta 5 MB por archivo.');
       return;
@@ -263,7 +262,7 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
     if (guardando) return;
     const nuevosErrores = {};
     if (!formulario.escolta_id) nuevosErrores.escolta_id = 'Selecciona el escolta solicitante.';
-    if (!formulario.tipo_id) nuevosErrores.tipo_id = 'Selecciona el tipo de permiso.';
+    if (!solicitudConSoportes && !tipoPermisoVigente(mapas.tipos[formulario.tipo_id])) nuevosErrores.tipo_id = 'Selecciona un tipo de permiso vigente.';
     if (!formulario.fecha_inicio) nuevosErrores.fecha_inicio = 'Indica la fecha de inicio.';
     if (!formulario.motivo.trim()) nuevosErrores.motivo = 'Explica brevemente el motivo.';
     if (formulario.fecha_fin && formulario.fecha_inicio && formulario.fecha_fin < formulario.fecha_inicio) {
@@ -578,8 +577,8 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
                 <div className="min-w-0"><dt className="text-xs text-slate-400">Notas de revisión</dt>
                   <dd className="mt-1 whitespace-pre-wrap break-words">{permisoVigente.notas_revision || '—'}</dd></div>
               </dl>
-              {esMedico(tipoPermiso) && puedeSolicitar &&
-                <SoportesPermiso key={permisoVigente.id} permisoId={permisoVigente.id} />}
+              {puedeSolicitar &&
+                <SoportesPermiso key={permisoVigente.id} permisoId={permisoVigente.id} adjuntar={tipoPermisoVigente(tipoPermiso)} />}
               <div className="grid gap-2 sm:grid-cols-3">
                 <Button variant="outline" leftIcon={FileText} loading={exportando === 'pdf'}
                   disabled={guardando || Boolean(exportando)} onClick={() => exportarPermiso('pdf')}>PDF</Button>
@@ -658,12 +657,11 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
             label="¿Qué tipo de permiso necesitas?" required value={formulario.tipo_id} error={errores.tipo_id}
             onChange={(evento) => {
               cambiar('tipo_id', evento.target.value);
-              if (!esMedico(mapas.tipos[evento.target.value])) setSoportes([]);
             }}
             help={tipos.length ? undefined : 'Aún no hay tipos de permiso configurados.'}
           >
             <option value="">Selecciona un tipo</option>
-            {tipos.map((tipo) => (
+            {tipos.filter(tipoPermisoVigente).map((tipo) => (
               <option key={tipo.id} value={tipo.id}>{nombreTipo(tipo)}</option>
             ))}
           </Select>
@@ -696,9 +694,9 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
             placeholder="Explica por qué necesitas el permiso…"
           />
         </fieldset>
-        {esMedico(mapas.tipos[formulario.tipo_id]) && (
+        {(solicitudConSoportes || tipoPermisoVigente(mapas.tipos[formulario.tipo_id])) && (
           <section className="mt-4 space-y-2 rounded-xl border border-slate-700 p-3">
-            <Input label="Adjuntar reposo médico" type="file" multiple accept={TIPOS_REPOSO.join(',')}
+            <Input label="Adjuntar soportes (opcional)" type="file" multiple accept={FORMATOS_SOPORTE_PERMISO.join(',')}
               disabled={guardando || Boolean(solicitudConSoportes)} help="Hasta 4 fotos y 2 PDF, de 5 MB como máximo por archivo."
               onChange={(evento) => {
                 agregarSoportes(Array.from(evento.currentTarget.files));

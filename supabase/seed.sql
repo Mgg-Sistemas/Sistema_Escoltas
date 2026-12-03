@@ -26,10 +26,9 @@ ON CONFLICT (nombre) DO NOTHING;
 
 -- Tipos de permiso.
 INSERT INTO public.tipos_permiso (nombre, descripcion, requiere_comprobante, activo) VALUES
-  ('Vacaciones', 'Descanso programado de varios días.', false, true),
-  ('Permiso médico', 'Ausencia por consulta, tratamiento o incapacidad médica.', true, true),
-  ('Permiso personal', 'Ausencia por asunto personal breve.', false, true),
-  ('Licencia', 'Licencia formal remunerada o no remunerada.', true, true)
+  ('Extraordinario', 'Permiso extraordinario.', false, true),
+  ('Especial', 'Permiso especial.', false, true),
+  ('Navideño', 'Permiso navideño.', false, true)
 ON CONFLICT (nombre) DO NOTHING;
 
 -- Clientes de ejemplo.

@@ -232,7 +232,6 @@ export default function Escoltas() {
   const [pagina, setPagina] = useState(1);
 
   // Modales
-  const [fechasVacaciones, setFechasVacaciones] = useState({ fecha_inicio: '', fecha_fin: '' });
   const [formulario, setFormulario] = useState(FORM_VACIO);
   const [archivoFoto, setArchivoFoto] = useState(null);
   const fotoSubida = useRef(null);
@@ -521,7 +520,6 @@ export default function Escoltas() {
     });
     setErrores({});
     setModoAvanzado(false);
-    setFechasVacaciones({ fecha_inicio: '', fecha_fin: '' });
     setModalAbierto(true);
   };
 
@@ -583,7 +581,6 @@ export default function Escoltas() {
     });
     setErrores({});
     setModoAvanzado(false);
-    setFechasVacaciones({ fecha_inicio: '', fecha_fin: '' });
     setModalAbierto(true);
   };
 
@@ -599,7 +596,6 @@ export default function Escoltas() {
     };
   });
 
-  const registrarVacaciones = formulario.estado === 'vacaciones' && !editando?.vacacionesVigentes;
   const guardar = async () => {
     if (role === 'admin' && formulario.sueldo_base !== ''
       && (!/^\d+(?:\.\d{1,2})?$/.test(formulario.sueldo_base) || Number(formulario.sueldo_base) <= 0 || Number(formulario.sueldo_base) > 1_000_000_000)) {
@@ -619,13 +615,6 @@ export default function Escoltas() {
       ficha.id !== editando?.id && normalizarCedula(ficha.cedula) === cedula)) {
       nuevosErrores.cedula = 'Ya existe un integrante con esta cédula.';
     }
-    if (registrarVacaciones) {
-      if (!fechasVacaciones.fecha_inicio) nuevosErrores.vacacionesInicio = 'Indica el inicio de las vacaciones.';
-      if (!fechasVacaciones.fecha_fin || fechasVacaciones.fecha_fin < fechasVacaciones.fecha_inicio) {
-        nuevosErrores.vacacionesFin = 'Indica un fin igual o posterior al inicio.';
-      }
-    }
-
     if (formulario.vigencia_carnet && !/^\d{4}-\d{2}-\d{2}$/.test(formulario.vigencia_carnet)) {
       setModoAvanzado(true);
       nuevosErrores.vigencia_carnet = 'Indica una fecha de vigencia válida.';
@@ -679,20 +668,6 @@ export default function Escoltas() {
         ? await actualizar(TABLAS.escoltas, editando.id, valores)
         : await crear(TABLAS.escoltas, valores);
       const ficha = { ...formulario, ...guardado, foto_ci_url: fotoCiRef };
-      if (registrarVacaciones) {
-        try {
-          await apiFetch(`/escoltas/${ficha.id}/vacaciones`, { method: 'POST', body: fechasVacaciones });
-        } catch (error) {
-          abrirEdicion(ficha);
-          setFormulario((prev) => ({ ...prev, estado: 'vacaciones' }));
-          setFechasVacaciones(fechasVacaciones);
-          if (agregarPersonal.abierta) agregarPersonal.cerrar();
-          toast.error('La ficha se guardó. Falta registrar las vacaciones.', error.message);
-          await cargar();
-          return;
-        }
-      }
-
       if (esNuevo) {
         if (agregarPersonal.abierta) agregarPersonal.cerrar();
         abrirEdicion(ficha);
@@ -1405,20 +1380,10 @@ export default function Escoltas() {
           <Select
             label="Estado Operativo" value={formulario.estado}
             onChange={(e) => cambiarCampo('estado', e.target.value)}
-            options={OPCIONES_ESTADO_ESCOLTA}
+            options={OPCIONES_ESTADO_ESCOLTA.filter(({ value }) => value !== 'vacaciones' || formulario.estado === 'vacaciones')}
           />
           {editando?.vacacionesVigentes && (
             <p className="self-center text-sm">Vacaciones vigentes en Descansos y Permisos.</p>
-          )}
-          {registrarVacaciones && (
-            <fieldset className="grid gap-3 rounded-xl border border-slate-700 p-3 sm:col-span-2 sm:grid-cols-2">
-              <legend className="px-1 text-sm font-semibold">Período de vacaciones</legend>
-              <Input label="Inicio de vacaciones" type="date" required value={fechasVacaciones.fecha_inicio}
-                error={errores.vacacionesInicio} onChange={(e) => setFechasVacaciones((prev) => ({ ...prev, fecha_inicio: e.target.value }))} />
-              <Input label="Fin de vacaciones" type="date" required value={fechasVacaciones.fecha_fin}
-                min={fechasVacaciones.fecha_inicio || undefined} error={errores.vacacionesFin}
-                onChange={(e) => setFechasVacaciones((prev) => ({ ...prev, fecha_fin: e.target.value }))} />
-            </fieldset>
           )}
           <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
             <Button size="sm" variant={modoAvanzado ? 'outline' : 'primary'} aria-pressed={!modoAvanzado}
