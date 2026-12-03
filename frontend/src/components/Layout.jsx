@@ -4,6 +4,7 @@ import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import AccionesRapidas from './AccionesRapidas.jsx';
+import BarraNavegacionTelefono from './BarraNavegacionTelefono.jsx';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -324,23 +325,15 @@ export default function Layout() {
     if (!configuracion && !configTelefono?.error) return <p className="p-6">Cargando pantallas…</p>;
     if (configTelefono?.error) return <p className="p-6" role="alert">No se pudo cargar la configuración de teléfono.</p>;
 
-    if (soloTelefono && !vistaEscolta && esInicio && accesosTelefono.length === 1) {
-      return <Navigate replace to={accesosTelefono[0].to + '?telefono=1'} />;
-    }
     const ruta = ['/distribucion', '/asistencias'].includes(location.pathname) ? '/permisos'
       : ['/rrhh', '/pagos'].includes(location.pathname) ? '/nomina' : location.pathname;
     if (!esInicio && !accesosTelefono.some(({ to }) => to === ruta)) {
       return <Navigate replace to="/?telefono=1" />;
     }
     return (
-      <main className="mx-auto min-h-dvh w-full max-w-[668px] pb-[env(safe-area-inset-bottom)]">
+      <main className="telefono-con-navegacion mx-auto min-h-dvh w-full max-w-[668px]">
         {cuenta}
         <div className="telefono-barra">
-          {!esInicio && (vistaEscolta || accesosTelefono.length > 1 || !soloTelefono) && (
-            <Link className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#ff8a00]/40 bg-[#ff8a00]/10 px-3 text-sm font-semibold text-[#ffd07a]" to={soloTelefono ? '/?telefono=1' : '/'}>
-              ← {soloTelefono ? 'Mis pantallas' : 'Inicio'}
-            </Link>
-          )}
           <Button size="sm" variant="ghost" onClick={abrirCuenta}>Mi cuenta</Button>
           {solicitaTelefono && !desdeTelefono && !soloTelefono && (
             <Link replace to={{ pathname: location.pathname, search: parametrosVista.toString(), hash: location.hash }}
@@ -359,6 +352,7 @@ export default function Layout() {
             <Outlet context={{ ...accesosDashboardTelefono, telefono: true, abrirCuenta }} />
           </div>
         )}
+        <BarraNavegacionTelefono inicio={SECCIONES_NAVEGACION[0].items[0]} modulos={accesosTelefono} rutaActual={ruta} />
       </main>
     );
   }

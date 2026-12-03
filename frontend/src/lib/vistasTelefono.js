@@ -35,7 +35,9 @@ export function resolverVistasTelefono(items, configuracion, rol) {
     const item = items.find(({ to }) => to === ruta);
     return item && tienePantalla(modulo) ? [{ ...item, etiqueta }] : [];
   });
-  const auditoria = items.find(({ to }) => to === '/auditoria');
-  if (rol === 'admin' && !restringido && auditoria) vistas.push({ ...auditoria, etiqueta: 'Auditoría' });
+  if (!restringido) {
+    const incluidas = new Set(['/', ...vistas.map(({ to }) => to)]);
+    vistas.push(...items.filter(({ to, modulo }) => !incluidas.has(to) && modulo && tienePantalla(modulo)));
+  }
   return vistas;
 }
