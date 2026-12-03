@@ -74,6 +74,7 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
   const [permisos, setPermisos] = useState([]);
   const [tipos, setTipos] = useState([]);
   const [escoltas, setEscoltas] = useState([]);
+  const [errorPersonal, setErrorPersonal] = useState('');
   const [cargando, setCargando] = useState(true);
   const [busqueda, setBusqueda] = useState('');
   const [filtroEstado, setFiltroEstado] = useState('todos');
@@ -99,7 +100,8 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
         listar(TABLAS.escoltas, { ordenarPor: 'nombres', ascendente: true }),
       ]);
 
-      const escoltasCargadas = resultados[2].status === 'fulfilled' ? resultados[2].value : [];
+      const escoltasCargadas = resultados[2].status === 'fulfilled'
+        ? resultados[2].value.filter((item) => !item.notas?.includes('[PAPELERA:true]')) : [];
       if (resultados[0].status === 'fulfilled') {
         const datos = resultados[0].value;
         const propio = role === 'escolta' ? escoltasCargadas.find((item) => item.user_id === user?.id) : null;
@@ -110,6 +112,9 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
       if (resultados[1].status === 'fulfilled') setTipos(resultados[1].value);
       if (resultados[2].status === 'fulfilled') {
         setEscoltas(role === 'escolta' ? escoltasCargadas.filter((item) => item.user_id === user?.id) : escoltasCargadas);
+        setErrorPersonal('');
+      } else {
+        setErrorPersonal(resultados[2].reason?.message || 'No se pudo cargar la lista.');
       }
     } finally {
       setCargando(false);
@@ -228,8 +233,9 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
       setGuardando(false);
     }
   };
-  const calendario = (!cargando || escoltas.length > 0) && (telefono || proximosDescansos.abierta
+  const calendario = telefono || proximosDescansos.abierta
     ? <CalendarioDescansosTelefono escoltas={escoltas} permisos={permisos} tipos={tipos} rotacion={rotacion}
+      errorPersonal={errorPersonal} cargandoPersonal={cargando && !escoltas.length}
       grupoId={grupoId} grupos={grupos} onGrupo={onGrupo} usuarioId={user?.id} puedeSolicitar={puedeSolicitar}
       puedeVerCupo={puedeRevisar} alGuardar={cargar}
       mes={filtrosCalendario.mes} onMes={(mes) => onFiltrosCalendario((filtros) => ({ ...filtros, mes }))}
@@ -237,8 +243,8 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
         if (proximosDescansos.abierta) proximosDescansos.cerrar();
         abrirDetalle(permiso);
       }} />
-    : <CalendarioDescansos escoltas={escoltas} permisos={permisos} tiposPermiso={mapas.tipos} grupoId={grupoId} grupos={grupos} onGrupo={onGrupo} rotacion={rotacion}
-      alElegir={seleccionarDia} soloConsultar={!puedeSolicitar} filtrosCalendario={filtrosCalendario} onFiltrosCalendario={onFiltrosCalendario} alMover={puedeRevisar ? moverPermiso : undefined} />);
+    : (!cargando || escoltas.length > 0) && <CalendarioDescansos escoltas={escoltas} permisos={permisos} tiposPermiso={mapas.tipos} grupoId={grupoId} grupos={grupos} onGrupo={onGrupo} rotacion={rotacion}
+      alElegir={seleccionarDia} soloConsultar={!puedeSolicitar} filtrosCalendario={filtrosCalendario} onFiltrosCalendario={onFiltrosCalendario} alMover={puedeRevisar ? moverPermiso : undefined} />;
 
   const [soportes, setSoportes] = useState([]);
   const [solicitudConSoportes, setSolicitudConSoportes] = useState(null);

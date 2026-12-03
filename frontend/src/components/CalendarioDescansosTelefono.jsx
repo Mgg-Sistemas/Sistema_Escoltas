@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button, Card, Input, Select, useToast } from './ui.jsx';
 import { categoriaEquipo, crearVarios, formatearFecha, hoyISO, nombreCompleto, TABLAS } from '../lib/data.js';
+import { estadoLabel } from '../lib/constants.js';
 import { descansoProgramado } from '../lib/rotacion.js';
 import { tipoPermisoVigente } from '../lib/tiposPermiso.js';
 import { CUPO_PERMISOS_GRUPO, maximoOcupado, permisoEnConflicto, permisoVigenteParaFechas } from '../lib/permisosFechas.js';
@@ -11,7 +12,8 @@ const mesTexto = new Intl.DateTimeFormat('es-VE', { month: 'long', year: 'numeri
 const normalizar = (valor) => valor.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('es').trim();
 
 export default function CalendarioDescansosTelefono({
-  escoltas, permisos, tipos, mes, onMes, rotacion, grupoId, grupos, onGrupo, usuarioId, puedeSolicitar, puedeVerCupo, alGuardar, alVerPermiso,
+  escoltas, permisos, tipos, mes, onMes, rotacion, grupoId, grupos, onGrupo, usuarioId,
+  puedeSolicitar, puedeVerCupo, alGuardar, alVerPermiso, errorPersonal, cargandoPersonal,
 }) {
   const toast = useToast();
   const [dia, setDia] = useState('');
@@ -36,7 +38,7 @@ export default function CalendarioDescansosTelefono({
   const ids = new Set(personal.map(({ id }) => id));
   const vigentes = permisos.filter((p) => ids.has(p.escolta_id) && permisoVigenteParaFechas(p));
   const enFecha = (fecha) => vigentes.filter((p) => p.fecha_inicio <= fecha && (p.fecha_fin || p.fecha_inicio) >= fecha);
-  const conflicto = (id) => vigentes.find((p) => p.escolta_id === id && permisoEnConflicto(p, inicio, fin));
+  const conflicto = (id) => inicio && fin && vigentes.find((p) => p.escolta_id === id && permisoEnConflicto(p, inicio, fin));
   const grupoPorId = new Map(personal.map((persona) => [persona.id, categoriaEquipo(persona)]));
   const cupos = new Map();
   if (puedeVerCupo && inicio && fin >= inicio) {
@@ -47,12 +49,15 @@ export default function CalendarioDescansosTelefono({
     }
   }
   const excesoCupo = [...cupos.values()].some(({ disponibles, seleccionados }) => seleccionados > disponibles);
-  const personas = personal.filter((e) => e.estado === 'activo' &&
+  const personas = personal.filter((e) =>
     normalizar([nombreCompleto(e), e.codigo, e.cedula].filter(Boolean).join(' ')).includes(normalizar(busqueda)));
   const permisosDia = dia ? enFecha(dia) : [];
   const programados = dia ? personal.filter((e) => e.estado === 'activo' &&
     descansoProgramado(rotacion, e.id, dia) === true && !permisosDia.some((p) => p.escolta_id === e.id)) : [];
   const hoy = hoyISO();
+  const puedeMarcar = Boolean(dia && puedeSolicitar);
+  const activos = new Set(personal.filter((persona) => persona.estado === 'activo').map((persona) => persona.id));
+  const seleccionInvalida = marcados.some((id) => !activos.has(id) || conflicto(id));
 
   function elegir(fecha) {
     setDia(fecha);
@@ -76,13 +81,13 @@ export default function CalendarioDescansosTelefono({
   }
 
   async function guardar() {
-    if (guardando || !puedeSolicitar || !marcados.length || !tipoElegido || !inicio || !fin || fin < inicio) return;
+    if (guardando || errorPersonal || !puedeSolicitar || !marcados.length || !tipoElegido || !inicio || !fin || fin < inicio) return;
     if (excesoCupo) {
       toast.warning('Reduce la selección a cuatro permisos simultáneos por grupo.');
       return;
     }
-    if (marcados.some(conflicto)) {
-      toast.warning('Quita a quienes ya tienen un permiso solapado o consecutivo.');
+    if (seleccionInvalida) {
+      toast.warning('Quita a quienes ya no están disponibles para el período.');
       return;
     }
     setGuardando(true);
@@ -131,13 +136,13 @@ export default function CalendarioDescansosTelefono({
           </button>;
         })}
       </div>
-      {!dia ? <p className="text-sm text-slate-400">Toca un día para ver los descansos o solicitar uno.</p> : (
-        <section ref={detalle} className="scroll-mt-3 space-y-3 border-t border-slate-700 pt-3" aria-label="Descansos del día">
-          <h3 className="font-semibold">{formatearFecha(dia)}</h3>
+        <section ref={detalle} className="scroll-mt-3 space-y-3 border-t border-slate-700 pt-3" aria-label="Descansos y personal">
+          {dia ? <h3 className="font-semibold">{formatearFecha(dia)}</h3>
+            : <p className="text-sm text-slate-400">Toca un día para consultar o marcar a quienes solicitarán permiso.</p>}
           {permisosDia.map((permiso) => <Button key={permiso.id} size="sm" variant="outline" className="mr-1"
             onClick={() => alVerPermiso(permiso)}>{nombreCompleto(escoltas.find(({ id }) => id === permiso.escolta_id))} · {permiso.estado === 'aprobado' ? 'Aprobado' : 'Pendiente'}</Button>)}
           {programados.length > 0 && <p className="text-sm text-emerald-300">Descanso de rotación · {programados.map(nombreCompleto).join(', ')}</p>}
-          {puedeSolicitar && (tiposVigentes.length > 0 ? <>
+          {puedeMarcar && <>
             <div className="grid min-w-0 gap-2 sm:grid-cols-2">
               <Input label="Fecha de inicio" type="date" required value={inicio} disabled={guardando}
                 onChange={(e) => cambiarInicio(e.target.value)} />
@@ -150,31 +155,41 @@ export default function CalendarioDescansosTelefono({
                 options={[{ value: '', label: 'Selecciona un tipo' }, ...tiposVigentes.map(({ id, nombre }) => ({ value: id, label: nombre }))]}
                 onChange={(e) => setTipo(e.target.value)} />
             </div>
-            <Input label="Buscar personal" type="search" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
             <p className="text-xs text-slate-400">Hasta cuatro integrantes del mismo grupo por día, incluidos los permisos pendientes y aprobados.</p>
             {excesoCupo && <p role="alert" className="text-sm text-amber-300">La selección supera el cupo de algún grupo. Desmarca integrantes para continuar.</p>}
-            <ul className="max-h-64 divide-y divide-slate-700 overflow-y-auto">
+          </>}
+          <h3 className="font-semibold">Personal del grupo</h3>
+          {cargandoPersonal ? <p role="status" className="text-sm text-slate-400">Cargando personal…</p>
+            : errorPersonal ? <div role="alert" className="space-y-2 text-sm">
+            <p>No se pudo cargar el personal. {errorPersonal}</p>
+            <Button size="sm" variant="outline" onClick={alGuardar}>Reintentar</Button>
+          </div> : <>
+          <Input label="Buscar personal" type="search" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+          <ul className="max-h-64 divide-y divide-slate-700 overflow-y-auto">
               {personas.map((persona) => {
                 const marcado = marcados.includes(persona.id);
                 const bloqueado = Boolean(conflicto(persona.id));
                 const cupo = cupos.get(grupoPorId.get(persona.id));
                 const sinCupo = cupo && cupo.seleccionados >= cupo.disponibles;
+                const activo = persona.estado === 'activo';
                 return <li key={persona.id}><label className="flex min-h-11 items-center gap-3 py-2 text-sm">
-                  <input type="checkbox" checked={marcado} disabled={guardando || !marcado && (bloqueado || sinCupo)}
-                    onChange={() => setMarcados((actual) => marcado ? actual.filter((id) => id !== persona.id) : [...actual, persona.id])} />
-                  <span>{nombreCompleto(persona)}{bloqueado
+                  {puedeMarcar && <input type="checkbox" checked={marcado} disabled={guardando || !marcado && (!activo || bloqueado || sinCupo)}
+                    onChange={() => setMarcados((actual) => marcado ? actual.filter((id) => id !== persona.id) : [...actual, persona.id])} />}
+                  <span>{nombreCompleto(persona)}{!activo
+                    ? <span className="block text-xs text-slate-400">{estadoLabel(persona.estado)}</span> : bloqueado
                     ? <span className="block text-xs text-amber-300">Tiene un permiso solapado o consecutivo.</span>
                     : sinCupo && !marcado && <span className="block text-xs text-amber-300">Sin cupo disponible para su grupo en este rango.</span>}</span>
                 </label></li>;
               })}
             </ul>
-            {!personas.length && <p className="text-sm text-slate-400">No hay personal activo que coincida con la búsqueda.</p>}
-            <Button fullWidth loading={guardando} disabled={!tipoElegido || !marcados.length || !inicio || !fin || fin < inicio || excesoCupo || marcados.some(conflicto)} onClick={guardar}>
+            {!personas.length && <p className="text-sm text-slate-400">{busqueda.trim() ? 'No hay coincidencias para esta búsqueda.' : 'No hay personal disponible para el grupo seleccionado.'}</p>}
+          </>}
+          {puedeMarcar && (tiposVigentes.length > 0 ?
+            <Button fullWidth loading={guardando} disabled={Boolean(errorPersonal) || !tipoElegido || !marcados.length || !inicio || !fin || fin < inicio || excesoCupo || seleccionInvalida} onClick={guardar}>
               Enviar {marcados.length} {marcados.length === 1 ? 'solicitud' : 'solicitudes'} de permiso
             </Button>
-          </> : <p className="text-sm text-slate-400">El catálogo no tiene tipos de permiso disponibles.</p>)}
+          : <p className="text-sm text-slate-400">El catálogo no tiene tipos de permiso disponibles.</p>)}
         </section>
-      )}
     </div>
   </Card>;
 }
