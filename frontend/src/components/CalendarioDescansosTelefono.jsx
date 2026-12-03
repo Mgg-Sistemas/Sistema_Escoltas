@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button, Card, Input, Select, useToast } from './ui.jsx';
 import { categoriaEquipo, crearVarios, formatearFecha, hoyISO, nombreCompleto, TABLAS } from '../lib/data.js';
 import { estadoLabel } from '../lib/constants.js';
@@ -20,6 +20,8 @@ export default function CalendarioDescansosTelefono({
   const [inicio, setInicio] = useState('');
   const [fin, setFin] = useState('');
   const [busqueda, setBusqueda] = useState('');
+  const [gruposAbiertos, setGruposAbiertos] = useState({});
+  const idLista = useId();
   const [marcados, setMarcados] = useState([]);
   const [tipo, setTipo] = useState('');
   const [guardando, setGuardando] = useState(false);
@@ -51,6 +53,14 @@ export default function CalendarioDescansosTelefono({
   const excesoCupo = [...cupos.values()].some(({ disponibles, seleccionados }) => seleccionados > disponibles);
   const personas = personal.filter((e) =>
     normalizar([nombreCompleto(e), e.codigo, e.cedula].filter(Boolean).join(' ')).includes(normalizar(busqueda)));
+  const integrantesPorGrupo = new Map();
+  for (const persona of personas) {
+    const id = grupoPorId.get(persona.id);
+    if (!integrantesPorGrupo.has(id)) integrantesPorGrupo.set(id, []);
+    integrantesPorGrupo.get(id).push(persona);
+  }
+  const etiquetaGrupo = new Map(grupos.map(({ id, label }) => [id, label]));
+  const ordenDeGrupos = new Set([...etiquetaGrupo.keys(), ...integrantesPorGrupo.keys()]);
   const permisosDia = dia ? enFecha(dia) : [];
   const programados = dia ? personal.filter((e) => e.estado === 'activo' &&
     descansoProgramado(rotacion, e.id, dia) === true && !permisosDia.some((p) => p.escolta_id === e.id)) : [];
@@ -112,6 +122,7 @@ export default function CalendarioDescansosTelefono({
         options={grupos.map(({ id, label }) => ({ value: id, label }))} onChange={(e) => {
           onGrupo(e.target.value);
           setMarcados([]);
+          setGruposAbiertos({});
         }} />
       <div className="flex items-center justify-between gap-2">
         <Button size="sm" variant="outline" aria-label="Mes anterior" disabled={guardando} onClick={() => cambiarMes(-1)}><ChevronLeft size={16} /></Button>
@@ -164,24 +175,47 @@ export default function CalendarioDescansosTelefono({
             <p>No se pudo cargar el personal. {errorPersonal}</p>
             <Button size="sm" variant="outline" onClick={alGuardar}>Reintentar</Button>
           </div> : <>
-          <Input label="Buscar personal" type="search" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
-          <ul className="max-h-64 divide-y divide-slate-700 overflow-y-auto">
-              {personas.map((persona) => {
-                const marcado = marcados.includes(persona.id);
-                const bloqueado = Boolean(conflicto(persona.id));
-                const cupo = cupos.get(grupoPorId.get(persona.id));
-                const sinCupo = cupo && cupo.seleccionados >= cupo.disponibles;
-                const activo = persona.estado === 'activo';
-                return <li key={persona.id}><label className="flex min-h-11 items-center gap-3 py-2 text-sm">
-                  {puedeMarcar && <input type="checkbox" checked={marcado} disabled={guardando || !marcado && (!activo || bloqueado || sinCupo)}
-                    onChange={() => setMarcados((actual) => marcado ? actual.filter((id) => id !== persona.id) : [...actual, persona.id])} />}
-                  <span>{nombreCompleto(persona)}{!activo
-                    ? <span className="block text-xs text-slate-400">{estadoLabel(persona.estado)}</span> : bloqueado
-                    ? <span className="block text-xs text-amber-300">Tiene un permiso solapado o consecutivo.</span>
-                    : sinCupo && !marcado && <span className="block text-xs text-amber-300">Sin cupo disponible para su grupo en este rango.</span>}</span>
-                </label></li>;
-              })}
-            </ul>
+          <Input label="Buscar personal" type="search" value={busqueda} onChange={(e) => {
+            setBusqueda(e.target.value);
+            setGruposAbiertos({});
+          }} />
+          <div className="space-y-2">
+            {[...ordenDeGrupos].filter((id) => integrantesPorGrupo.has(id)).map((id) => {
+              const integrantes = integrantesPorGrupo.get(id);
+              const abierto = gruposAbiertos[id] ?? (grupoId === id || Boolean(busqueda.trim()));
+              const seleccionados = marcados.filter((personaId) => grupoPorId.get(personaId) === id).length;
+              const panel = `${idLista}-${id}`;
+              return <section key={id} className="overflow-hidden rounded-xl border border-slate-700">
+                <h4>
+                  <button type="button" aria-expanded={abierto} aria-controls={panel}
+                    onClick={() => setGruposAbiertos((actual) => ({ ...actual, [id]: !abierto }))}
+                    className="flex min-h-12 w-full items-center gap-2 bg-slate-900/40 px-3 text-left text-sm hover:bg-slate-800/70">
+                    <ChevronDown size={16} aria-hidden="true" className={abierto ? 'shrink-0' : '-rotate-90 shrink-0'} />
+                    <span className="flex-1 break-words font-semibold">{etiquetaGrupo.get(id) || id}</span>
+                    <span className="shrink-0 text-xs text-slate-400">{integrantes.length} {integrantes.length === 1 ? 'integrante' : 'integrantes'}</span>
+                    {seleccionados > 0 && <span className="shrink-0 text-xs text-amber-300">{seleccionados} {seleccionados === 1 ? 'marcado' : 'marcados'}</span>}
+                  </button>
+                </h4>
+                <ul id={panel} hidden={!abierto} className="divide-y divide-slate-700 px-3">
+                  {integrantes.map((persona) => {
+                    const marcado = marcados.includes(persona.id);
+                    const bloqueado = Boolean(conflicto(persona.id));
+                    const cupo = cupos.get(grupoPorId.get(persona.id));
+                    const sinCupo = cupo && cupo.seleccionados >= cupo.disponibles;
+                    const activo = persona.estado === 'activo';
+                    return <li key={persona.id}><label className="flex min-h-11 items-center gap-3 py-2 text-sm">
+                      {puedeMarcar && <input type="checkbox" checked={marcado} disabled={guardando || !marcado && (!activo || bloqueado || sinCupo)}
+                        onChange={() => setMarcados((actual) => marcado ? actual.filter((id) => id !== persona.id) : [...actual, persona.id])} />}
+                      <span>{nombreCompleto(persona)}{!activo
+                        ? <span className="block text-xs text-slate-400">{estadoLabel(persona.estado)}</span> : bloqueado
+                        ? <span className="block text-xs text-amber-300">Tiene un permiso solapado o consecutivo.</span>
+                        : sinCupo && !marcado && <span className="block text-xs text-amber-300">Sin cupo disponible para su grupo en este rango.</span>}</span>
+                    </label></li>;
+                  })}
+                </ul>
+              </section>;
+            })}
+          </div>
             {!personas.length && <p className="text-sm text-slate-400">{busqueda.trim() ? 'No hay coincidencias para esta búsqueda.' : 'No hay personal disponible para el grupo seleccionado.'}</p>}
           </>}
           {puedeMarcar && (tiposVigentes.length > 0 ?
