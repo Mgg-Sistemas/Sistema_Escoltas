@@ -6,8 +6,3 @@ export const PREGUNTAS_SEGURIDAD = [
   { value: 'mascota', label: 'Nombre de su mascota' },
   { value: 'futbol', label: 'Equipo de futbol' },
 ];
-
-export function generarCodigoRecuperacion() {
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0'))
-    .join('').toUpperCase().match(/.{4}/g).join('-');
-}

@@ -9,7 +9,7 @@ import { PREGUNTAS_SEGURIDAD } from '../lib/recuperacionSeguridad.js';
 
 export default function RecuperarClave() {
   const { recuperarClave } = useAuth();
-  const [datos, setDatos] = useState({ usuario: '', pregunta: '', respuesta: '', codigo: '', clave: '', confirmacion: '' });
+  const [datos, setDatos] = useState({ usuario: '', pregunta: '', respuesta: '', clave: '', confirmacion: '' });
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState('');
   const [resultado, setResultado] = useState('');
@@ -25,7 +25,7 @@ export default function RecuperarClave() {
     try {
       setCargando(true);
       setResultado(await recuperarClave(datos));
-      setDatos({ usuario: '', pregunta: '', respuesta: '', codigo: '', clave: '', confirmacion: '' });
+      setDatos({ usuario: '', pregunta: '', respuesta: '', clave: '', confirmacion: '' });
     } catch (errorEnvio) {
       setError(errorEnvio.message || 'No se pudo recuperar la contraseña.');
     } finally {
@@ -48,7 +48,7 @@ export default function RecuperarClave() {
         <div className="rounded-2xl border border-slate-700/60 bg-[#161b22] p-6 shadow-panel sm:p-8">
           <h1 className="text-2xl font-bold text-slate-100">Recupera tu contraseña</h1>
           <p className="mt-2 text-sm leading-relaxed text-slate-400">
-            Ingresa tu usuario, responde la pregunta que elegiste y usa el código que guardaste al configurar la recuperación.
+            Ingresa tu usuario, responde la pregunta de seguridad que elegiste y escribe tu nueva contraseña.
           </p>
 
           {resultado ? (
@@ -70,14 +70,12 @@ export default function RecuperarClave() {
                 options={[{ value: '', label: 'Escoge tu pregunta' }, ...PREGUNTAS_SEGURIDAD]} disabled={cargando} />
               <CampoClave etiqueta="Respuesta secreta" valor={datos.respuesta} onChange={cambiar('respuesta')}
                 placeholder="Escribe tu respuesta" maxLength={120} autoComplete="off" deshabilitado={cargando} />
-              <CampoClave etiqueta="Código de recuperación" valor={datos.codigo} onChange={cambiar('codigo')}
-                placeholder="Código guardado" maxLength={80} autoComplete="off" deshabilitado={cargando} />
               <CampoClave etiqueta="Nueva contraseña" valor={datos.clave} onChange={cambiar('clave')}
                 autoComplete="new-password" deshabilitado={cargando} />
               <CampoClave etiqueta="Confirma la nueva contraseña" valor={datos.confirmacion} onChange={cambiar('confirmacion')}
                 autoComplete="new-password" deshabilitado={cargando} />
               <Button type="submit" size="lg" fullWidth loading={cargando} leftIcon={KeyRound}>Cambiar contraseña</Button>
-              <p className="text-xs text-slate-400">Si aún no configuraste la recuperación o perdiste el código, contacta al administrador.</p>
+              <p className="text-xs text-slate-400">Si aún no configuraste la recuperación u olvidaste la respuesta, contacta al administrador.</p>
             </form>
           )}
 

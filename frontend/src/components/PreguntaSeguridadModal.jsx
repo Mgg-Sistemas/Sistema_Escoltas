@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useState } from 'react';
 import { apiFetch } from '../lib/api.js';
-import { generarCodigoRecuperacion, PREGUNTAS_SEGURIDAD } from '../lib/recuperacionSeguridad.js';
+import { PREGUNTAS_SEGURIDAD } from '../lib/recuperacionSeguridad.js';
 import { CampoClave } from '../pages/CambiarClave.jsx';
 import { Button, Modal, Select, useToast } from './ui.jsx';
 
@@ -9,29 +9,26 @@ const ruta = '/auth/pregunta-seguridad';
 export default function PreguntaSeguridadModal({ onClose }) {
   const toast = useToast();
   const formulario = useId();
-  const [configuracion, setConfiguracion] = useState(null);
+  const [configuracion, setConfiguracion] = useState(false);
   const [pregunta, setPregunta] = useState('');
   const [respuesta, setRespuesta] = useState('');
   const [confirmacionRespuesta, setConfirmacion] = useState('');
   const [claveActual, setClaveActual] = useState('');
-  const [codigoGuardado, setCodigoGuardado] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     const consulta = new AbortController();
-    apiFetch(ruta, { senal: consulta.signal }).then(({ pregunta, requiereConfiguracion }) => {
+    apiFetch(ruta, { senal: consulta.signal }).then(({ pregunta }) => {
       if (consulta.signal.aborted) return;
       setPregunta(pregunta || '');
-      setConfiguracion({ codigo: requiereConfiguracion ? generarCodigoRecuperacion() : null });
+      setConfiguracion(true);
     }).catch((err) => { if (!consulta.signal.aborted) setError(err.message); });
     return () => consulta.abort();
   }, []);
 
-  const codigo = configuracion?.codigo;
   const coincide = respuesta.trim() === confirmacionRespuesta.trim();
-  const listo = configuracion && pregunta && respuesta.trim().length >= 2 && coincide && claveActual
-    && (!codigo || codigoGuardado);
+  const listo = configuracion && pregunta && respuesta.trim().length >= 2 && coincide && claveActual;
 
   async function guardar(evento) {
     evento.preventDefault();
@@ -40,7 +37,7 @@ export default function PreguntaSeguridadModal({ onClose }) {
     setError('');
     try {
       await apiFetch(ruta, { method: 'PATCH', body: {
-        pregunta, respuesta, confirmacionRespuesta, claveActual, ...(codigo ? { codigo } : {}),
+        pregunta, respuesta, confirmacionRespuesta, claveActual,
       } });
       toast.success('Pregunta de seguridad actualizada');
       onClose();
@@ -72,14 +69,6 @@ export default function PreguntaSeguridadModal({ onClose }) {
         {confirmacionRespuesta && !coincide && <p className="text-sm text-rose-300">Las respuestas deben coincidir.</p>}
         <CampoClave etiqueta="Contraseña actual" valor={claveActual} autoComplete="current-password"
           placeholder="Confirma tu identidad" deshabilitado={guardando} onChange={(e) => setClaveActual(e.target.value)} />
-        {codigo && <div className="space-y-2 rounded-xl border border-slate-700 p-3">
-          <p className="text-sm">Guarda este código de un solo uso. Lo necesitarás para recuperar tu cuenta.</p>
-          <p className="select-all break-all rounded-lg bg-slate-900/60 p-2 font-mono text-sm text-brand-200">{codigo}</p>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" required checked={codigoGuardado} disabled={guardando}
-              onChange={(e) => setCodigoGuardado(e.target.checked)} /> Guardé mi código de recuperación
-          </label>
-        </div>}
       </form>}
     </div>
   </Modal>;
