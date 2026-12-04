@@ -372,8 +372,8 @@ export default function Layout() {
     <div className="min-h-screen bg-[#1c1f24] text-[#e7ecf3]">
       {cuenta}
       {/* Barra superior oscura carbón */}
-      <header className={`sticky top-0 z-30 border-b border-[#333944] bg-[#23272e]/95 backdrop-blur shadow-sm ${esInicio ? "hidden md:block" : ""}`}>
-        <div className="mx-auto flex h-16 max-w-[1600px] items-center gap-3 px-4 sm:px-6">
+      <header className="sticky top-0 z-30 border-b border-[#333944] bg-[#23272e]/95 backdrop-blur shadow-sm">
+        <div className="mx-auto flex min-h-16 max-w-[1600px] flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5 md:h-16 md:flex-nowrap md:py-0 xl:gap-x-3 xl:px-6">
           <button
             type="button"
             aria-label="Abrir menú"
@@ -383,7 +383,7 @@ export default function Layout() {
             <Menu className="h-6 w-6" aria-hidden="true" />
           </button>
 
-          <div className="flex min-w-0 items-center gap-3">
+          <div className="flex shrink-0 items-center gap-2">
             <div className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#2b3038] border border-[#ff8a00]/30 shadow-inner">
               <img
                 src="/logo-escoltas.png"
@@ -391,16 +391,16 @@ export default function Layout() {
                 className="h-8 w-8 object-contain"
               />
             </div>
-            <div className="min-w-0">
+            <div>
               <div className="flex items-center gap-2">
-                <p className="truncate text-sm font-extrabold leading-tight sm:text-base text-metalico">
+                <p className="whitespace-nowrap text-sm font-extrabold leading-tight text-metalico">
                   ESCOLTAS
                 </p>
-                <span className="hidden sm:inline-flex items-center gap-1 rounded-full badge-cromo px-2 py-0.5 text-[10px] font-bold text-[#ff8a00]">
+                <span className="hidden whitespace-nowrap items-center gap-1 rounded-full badge-cromo px-2 py-0.5 text-[10px] font-bold text-[#ff8a00] 2xl:inline-flex">
                   <Moon className="h-2.5 w-2.5 text-oro" /> Seguridad y Vigilancia
                 </span>
               </div>
-              <p className="hidden text-xs text-[#9aa6b5] sm:block">Control de Personal, Servicios, Turnos y Nómina</p>
+              <p className="hidden whitespace-nowrap text-xs text-[#9aa6b5] 2xl:block">Control de Personal, Servicios, Turnos y Nómina</p>
             </div>
           </div>
 
@@ -409,7 +409,7 @@ export default function Layout() {
             type="button"
             onClick={() => setModalTasasAbierto('tasas')}
             title={`Clic para ver historial de tasas, editar manualmente o ver el calendario bancario SUDEBAN${esBancarioHoy ? ` · HOY ES DÍA BANCARIO (${motivoBancarioHoy || 'No hábil'})` : ''}`}
-            className="hidden md:flex items-center gap-2 rounded-xl bg-[#1c1f24] border border-[#333944] hover:border-[#ff8a00] hover:bg-[#242831] px-3 py-1.5 shadow-inner ml-2 transition cursor-pointer"
+            className="hidden shrink-0 items-center gap-2 whitespace-nowrap rounded-xl bg-[#1c1f24] border border-[#333944] hover:border-[#ff8a00] hover:bg-[#242831] px-2 py-1.5 shadow-inner transition cursor-pointer md:flex"
           >
             <span className={`h-2 w-2 rounded-full shrink-0 ${esBancarioHoy ? 'bg-amber-400' : 'bg-[#29c081]'} animate-pulse`} />
             <div className="flex items-center gap-2.5 font-mono text-[11px]">
@@ -417,24 +417,24 @@ export default function Layout() {
                 <span className="text-slate-400 font-sans font-semibold mr-1">BCV:</span>
                 <strong className="text-slate-100">Bs. {tasas ? Number(tasas.bcv_usd).toFixed(2) : '924.35'}</strong>
               </span>
-              <span className="text-[#333944]">|</span>
+              <span className="hidden xl:inline text-[#333944]">|</span>
               <span className="hidden xl:inline" title="Euro Oficial Banco Central de Venezuela">
                 <span className="text-slate-400 font-sans font-semibold mr-1">EUR:</span>
                 <strong className="text-oro">Bs. {tasas ? Number(tasas.bcv_eur).toFixed(2) : '1,011.73'}</strong>
               </span>
               <span className="hidden xl:inline text-[#333944]">|</span>
-              <span title="Promedio Ponderado Binance P2P USDT/VES">
+              <span className="hidden xl:inline" title="Promedio Ponderado Binance P2P USDT/VES">
                 <span className="text-slate-400 font-sans font-semibold mr-1">Binance:</span>
                 <strong className="text-amber-400">Bs. {tasas ? Number(tasas.pmp_binance).toFixed(2) : '1,094.00'}</strong>
               </span>
               {tasas?.fuente === 'manual' && (
-                <span className="rounded bg-amber-500/20 border border-amber-500/40 px-1.5 py-0.5 font-sans text-[10px] font-bold text-amber-300">
+                <span className="hidden rounded bg-amber-500/20 border border-amber-500/40 px-1.5 py-0.5 font-sans text-[10px] font-bold text-amber-300 lg:inline">
                   Manual
                 </span>
               )}
               {esBancarioHoy && (
                 <span
-                  className="rounded bg-amber-500/20 border border-amber-500/50 px-1.5 py-0.5 font-sans text-[10px] font-bold text-amber-300"
+                  className="hidden rounded bg-amber-500/20 border border-amber-500/50 px-1.5 py-0.5 font-sans text-[10px] font-bold text-amber-300 lg:inline"
                   title={`Día Bancario SUDEBAN (${motivoBancarioHoy || 'No hábil'}): fecha valor BCV ${tasas?.diaEfectivoNombre || infoSudebanHoy.diaEfectivoNombre} ${tasas?.fecha_valor || infoSudebanHoy.fechaEfectivaBcv}`}
                 >
                   🏛 Bancario
@@ -443,10 +443,10 @@ export default function Layout() {
             </div>
           </button>
 
-          <div className="ml-auto flex items-center gap-2 sm:gap-3">
+          <div className="ml-auto flex shrink-0 items-center gap-1 xl:gap-3">
             {selectorModo}
             <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium border ${
+              className={`hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium border md:inline-flex ${
                 conectado
                   ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
                   : 'bg-amber-500/10 text-amber-400 border-amber-500/30'
@@ -454,7 +454,7 @@ export default function Layout() {
               title={`Tiempo real: ${estadoTiempoReal}`}
             >
               <span className={`h-2 w-2 rounded-full ${conectado ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-              <span className="hidden sm:inline">{conectado ? 'En vivo' : estadoTiempoReal === 'reconectando' ? 'Reconectando' : 'Conectando'}</span>
+              <span className="hidden xl:inline">{conectado ? 'En vivo' : estadoTiempoReal === 'reconectando' ? 'Reconectando' : 'Conectando'}</span>
             </span>
 
             <Link
@@ -463,7 +463,7 @@ export default function Layout() {
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold text-[#ff8a00] bg-[#1c1f24] border border-[#ff8a00]/40 hover:bg-[#2b3038] transition-all shadow-sm"
             >
               <Smartphone className="h-4 w-4" />
-              <span className="hidden xl:inline">Vista Teléfono</span>
+              <span className="hidden whitespace-nowrap 2xl:inline">Vista Teléfono</span>
             </Link>
 
             {puede('ajustes') && (
@@ -497,7 +497,7 @@ export default function Layout() {
             </NavLink>
 
             <div className="hidden items-center gap-2 border-l border-[#333944] pl-3 md:flex">
-              <div className="text-right">
+              <div className="hidden text-right 2xl:block">
                 <p className="max-w-[160px] truncate text-sm font-semibold text-[#e7ecf3]">
                   {profile?.full_name || profile?.usuario || 'Usuario'}
                 </p>
