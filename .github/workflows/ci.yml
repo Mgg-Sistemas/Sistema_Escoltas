@@ -2,7 +2,7 @@ name: CI & Build Check
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, codex/calendario-bancario]
   pull_request:
     branches: [main]
 
@@ -27,5 +27,47 @@ jobs:
       - name: Build frontend
         run: npm run build
 
+      - name: Verify calendar contract and package upgrade
+        run: |
+          npm run test:calendario
+          npm run verificar:version-calendario
+
       - name: Syntax check backend
         run: node -c backend/src/server.js
+
+  docker:
+    name: Docker · ${{ matrix.imagen }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - imagen: escoltas
+            dockerfile: Dockerfile
+            verificacion: backend
+          - imagen: escoltas-api
+            dockerfile: deploy/Dockerfile.backend
+            verificacion: backend
+          - imagen: escoltas-web
+            dockerfile: deploy/Dockerfile.frontend
+            verificacion: web
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construir imagen con configuración local
+        run: >
+          docker build --file "${{ matrix.dockerfile }}" --tag "${{ matrix.imagen }}:ci"
+          --build-arg SUPABASE_URL=http://127.0.0.1:54321
+          --build-arg SUPABASE_ANON_KEY=ci-sintetica
+          --build-arg VITE_SUPABASE_URL=http://127.0.0.1:54321
+          --build-arg VITE_SUPABASE_ANON_KEY=ci-sintetica
+          --build-arg VITE_API_URL=http://127.0.0.1:4000 .
+      - name: Verificar paquete en el contenedor sin red
+        if: matrix.verificacion == 'backend'
+        run: |
+          docker run --rm --network none --workdir /app/backend --entrypoint node "${{ matrix.imagen }}:ci" \
+            --input-type=module -e "import { infoDiaBancario } from './src/lib/calendarioBancario.js'; if(infoDiaBancario('2026-11-21').fechaEfectivaBcv !== '2026-11-24') process.exit(1)"
+      - name: Verificar frontend estático en el contenedor sin red
+        if: matrix.verificacion == 'web'
+        run: |
+          docker run --rm --network none --entrypoint sh "${{ matrix.imagen }}:ci" -ec \
+            'test -s /usr/share/nginx/html/index.html && grep -Rl "2026-11-23" /usr/share/nginx/html/assets'

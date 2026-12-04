@@ -5,10 +5,11 @@ FROM node:20-alpine
 RUN apk add --no-cache postgresql17-client
 
 ENV NODE_ENV=production
-WORKDIR /app
+WORKDIR /app/backend
 
 # Instalar dependencias primero para aprovechar la caché de Docker
 COPY backend/package*.json ./
+COPY packages/releases/ /app/packages/releases/
 RUN npm install --omit=dev --no-audit --no-fund
 
 COPY backend/ ./

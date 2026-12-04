@@ -1,0 +1,11 @@
+{
+  "name": "@sistemas/calendario-bancario",
+  "version": "1.0.0",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "exports": {
+    ".": { "types": "./index.d.ts", "default": "./index.js" },
+    "./feriados-ve": { "types": "./feriados-ve.d.ts", "default": "./feriados-ve.js" }
+  },
+  "files": ["index.js", "index.d.ts", "feriados-ve.js", "feriados-ve.d.ts", "README.md", "CHANGELOG.md"]
+}

@@ -13,6 +13,7 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@sistemas/calendario-bancario": "file:../packages/releases/sistemas-calendario-bancario-1.0.0.tgz",
     "@simplewebauthn/server": "^13.3.3",
     "@supabase/supabase-js": "^2.49.0",
     "cors": "^2.8.5",

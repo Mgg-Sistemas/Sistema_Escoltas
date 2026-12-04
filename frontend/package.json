@@ -10,6 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@sistemas/calendario-bancario": "file:../packages/releases/sistemas-calendario-bancario-1.0.0.tgz",
     "@simplewebauthn/browser": "^13.3.0",
     "@supabase/supabase-js": "^2.45.4",
     "@vitejs/plugin-react": "^4.3.1",

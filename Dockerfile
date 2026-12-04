@@ -3,6 +3,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY backend/package.json backend/package.json
 COPY frontend/package.json frontend/package.json
+COPY packages/releases/ packages/releases/
 RUN npm ci --ignore-scripts
 COPY frontend/ frontend/
 ARG SOURCE_COMMIT
@@ -17,6 +18,7 @@ RUN apk add --no-cache postgresql17-client && pg_dump --version
 ENV NODE_ENV=production PORT=8080
 WORKDIR /app
 COPY backend/package.json backend/package-lock.json backend/
+COPY packages/releases/ packages/releases/
 RUN npm ci --prefix backend --omit=dev --ignore-scripts
 COPY backend/ backend/
 COPY --from=build /app/frontend/dist/ frontend/dist/
