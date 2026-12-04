@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useOutletContext } from 'react-router-dom';
 import {
   ArrowRight,
   ChevronDown,
@@ -97,6 +97,8 @@ function normalizar(texto) {
 }
 
 export default function Ayuda() {
+  const { modoInterfaz, telefono } = useOutletContext() || {};
+  const lite = modoInterfaz === 'lite';
   const { puede } = useAuth();
   const [busqueda, setBusqueda] = useState('');
   const termino = normalizar(busqueda);
@@ -108,11 +110,10 @@ export default function Ayuda() {
     <div className="mx-auto max-w-4xl space-y-6">
       <header className="border-b border-slate-800 pb-4">
         <h1 className="text-2xl font-bold text-slate-100 sm:text-3xl">Manual de usuario</h1>
-        <p className="mt-1 text-sm text-slate-300">Mapa visual de procesos y guía paso a paso del sistema.</p>
+        <p className="mt-1 text-sm text-slate-300">{lite ? 'Busca una tarea para ver sus pasos.' : 'Mapa visual de procesos y guía paso a paso del sistema.'}</p>
       </header>
 
-      {/* Diagramas visuales estilo Lacanterra */}
-      <section aria-label="Diagramas de flujo del sistema" className="grid gap-3 md:grid-cols-3">
+      {!lite && <section aria-label="Diagramas de flujo del sistema" className="grid gap-3 md:grid-cols-3">
         {FLUJOS_VISUALES.map(({ titulo, icono: Icono, color, pasos }) => (
           <div key={titulo} className="rounded-2xl border border-slate-700/80 bg-[#141820] p-4 shadow-sm">
             <div className="mb-3 flex items-center gap-2">
@@ -134,7 +135,7 @@ export default function Ayuda() {
             </ol>
           </div>
         ))}
-      </section>
+      </section>}
 
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-3.5 h-5 w-5 text-brand-400" aria-hidden="true" />
@@ -164,7 +165,7 @@ export default function Ayuda() {
               </ol>
               {ruta && (
                 <Link
-                  to={ruta}
+                  to={telefono ? `${ruta}${ruta.includes('?') ? '&' : '?'}telefono=1` : ruta}
                   className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#ff8a00]/40 bg-[#ff8a00]/10 px-3 text-xs font-semibold text-[#ffd07a] hover:bg-[#ff8a00]/20"
                 >
                   Ir a {destino || titulo} <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

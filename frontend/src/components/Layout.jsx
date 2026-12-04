@@ -354,7 +354,7 @@ export default function Layout() {
           )}
           <button type="button" className="ml-auto min-h-11 rounded-xl border border-slate-700/70 px-3 text-sm font-semibold text-slate-300 hover:bg-slate-800" onClick={cerrarSesion} disabled={cerrandoSesion}>Cerrar sesión</button>
         </div>
-        {esInicio ? (
+        {esInicio && modoInterfaz === 'lite' ? (
           <div className="px-4 py-4">
             <AccionesRapidas {...accesosDashboardTelefono} telefono alternativas={accesosTelefono} />
           </div>
@@ -655,7 +655,9 @@ export default function Layout() {
               </React.Fragment>
             ))}
           </nav>
-          <Outlet context={{ ...accesosDashboard, abrirCuenta, modoInterfaz }} />
+          {esInicio && modoInterfaz === 'lite'
+            ? <AccionesRapidas {...accesosDashboard} alternativas={todosLosItems.filter(({ to }) => to !== '/')} />
+            : <Outlet context={{ ...accesosDashboard, abrirCuenta, modoInterfaz }} />}
         </div>
       </main>
 

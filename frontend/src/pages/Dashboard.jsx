@@ -1,25 +1,19 @@
 import { asignacionEnFecha, permisoEnFecha } from '../lib/rotacion.js';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { catalogoEquipos } from '../lib/equipos.js';
+import AccionesRapidas from '../components/AccionesRapidas.jsx';
 import DisponibilidadEscoltas from '../components/DisponibilidadEscoltas.jsx';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
-import { Link, useNavigate, useOutletContext } from 'react-router-dom';
+import { Link, useOutletContext } from 'react-router-dom';
 import {
   ArrowRight,
   Bed,
-  Bell,
-  Calendar,
-  CalendarRange,
   ChevronDown,
-  Clock,
   DollarSign,
-  MapPin,
   RefreshCw,
-  Sparkles,
   UsersRound,
-  WalletCards,
 } from 'lucide-react';
-import { Button, Modal, useToast } from '../components/ui.jsx';
+import { Button, Card, Modal, useToast } from '../components/ui.jsx';
 import { api, apiFetch } from '../lib/api.js';
 import {
   categoriaEquipo,
@@ -31,10 +25,10 @@ import {
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function Dashboard() {
-  const { role, roleLabel, user, profile, puede } = useAuth();
+  const { role, roleLabel, profile } = useAuth();
   const toast = useToast();
-  const navigate = useNavigate();
   const accesos = useOutletContext();
+  const rutaVista = (ruta) => accesos?.telefono ? `${ruta}${ruta.includes('?') ? '&' : '?'}telefono=1` : ruta;
   const [cargando, setCargando] = useState(true);
   const [resumen, setResumen] = useState(null);
   const [gruposDisponibilidad, setGruposDisponibilidad] = useState({ turno: [], descanso: [], disponibles: [] });
@@ -52,9 +46,6 @@ export default function Dashboard() {
     }
     return [...porGrupo.values()];
   }, [categorias, personalActivo]);
-
-  // Estado de disponibilidad personal (para rol escolta / vigilante)
-  const [disponibilidadPersonal, setDisponibilidadPersonal] = useState(true);
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -97,10 +88,11 @@ export default function Dashboard() {
   }, [toast]);
 
   useEffect(() => {
-    cargar();
-  }, [cargar]);
+    if (role !== 'escolta') cargar();
+  }, [cargar, role]);
 
   useRealtimeRecarga(cargar, {
+    enabled: role !== 'escolta',
     tablas: ['escoltas', 'asignaciones', 'permisos', 'nomina_detalles', 'periodos_nomina', 'ajustes_sistema'],
   });
 
@@ -110,180 +102,12 @@ export default function Dashboard() {
   const totalPersonal = enTurnoHoy + enDescansoHoy + gruposDisponibilidad.disponibles.length;
   const porcentajeDescanso = totalPersonal > 0 ? Math.round((enDescansoHoy / totalPersonal) * 100) : 0;
 
-  // VISTA MÓVIL DEDICADA PARA ESCOLTAS / VIGILANTES (Según maqueta 2 del usuario)
   if (role === 'escolta') {
     return (
-      <div className="mx-auto max-w-lg space-y-5 pb-10">
-        {/* Cabecera Móvil del Escolta */}
-        <div className="rounded-2xl border border-[#333944] bg-[#23272e] p-5 shadow-panel">
-          <div className="flex items-center gap-4">
-            <div className="relative">
-              <div className="inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-[#2b3038] border border-[#ff8a00]/40 text-xl font-bold text-[#ff8a00] shadow">
-                {profile?.nombres?.[0] || profile?.usuario?.[0]?.toUpperCase() || 'E'}
-              </div>
-              <span className={`absolute -bottom-1 -right-1 h-4 w-4 rounded-full border-2 border-[#23272e] ${disponibilidadPersonal ? 'bg-[#29c081]' : 'bg-[#ef4f5e]'}`} />
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <p className="text-xs uppercase font-bold text-slate-400 tracking-wider">Hola,</p>
-              <h1 className="truncate text-xl font-extrabold text-slate-100 text-metalico">
-                {profile?.full_name || profile?.nombres ? `${profile?.nombres} ${profile?.apellidos || ''}` : 'Carlos Méndez'}
-              </h1>
-              <p className="text-xs text-[#9aa6b5]">Escolta / Seguridad Operativa</p>
-              <div className="mt-1 flex items-center gap-2">
-                <span className="font-mono text-[11px] text-[#ff8a00] font-semibold">ID: ESC-0147</span>
-                <span className="rounded-full bg-[#29c081]/15 border border-[#29c081]/30 px-2 py-0.5 text-[10px] font-bold text-[#29c081]">
-                  {disponibilidadPersonal ? '● Disponible' : '● No disponible'}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Acciones Rápidas Móviles */}
-        <div className="grid grid-cols-4 gap-2">
-          <button
-            type="button"
-            onClick={() => navigate('/nomina')}
-            className="flex flex-col items-center justify-center gap-1 rounded-xl border border-[#ff8a00]/40 bg-[#ff8a00] p-3 text-white shadow hover:brightness-110"
-          >
-            <WalletCards className="h-5 w-5" />
-            <span className="text-[11px] font-bold">Nómina</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate('/permisos?vista=distribucion')}
-            className="flex flex-col items-center justify-center gap-1 rounded-xl border border-[#333944] bg-[#23272e] p-3 text-slate-200 hover:bg-[#2b3038]"
-          >
-            <CalendarRange className="h-5 w-5 text-[#ff8a00]" />
-            <span className="text-[11px] font-semibold">Turnos</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate('/permisos')}
-            className="flex flex-col items-center justify-center gap-1 rounded-xl border border-[#333944] bg-[#23272e] p-3 text-slate-200 hover:bg-[#2b3038]"
-          >
-            <Bed className="h-5 w-5 text-oro" />
-            <span className="text-[11px] font-semibold">Descanso</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate('/escoltas')}
-            className="flex flex-col items-center justify-center gap-1 rounded-xl border border-[#333944] bg-[#23272e] p-3 text-slate-200 hover:bg-[#2b3038]"
-          >
-            <UsersRound className="h-5 w-5 text-slate-400" />
-            <span className="text-[11px] font-semibold">Personal</span>
-          </button>
-        </div>
-
-        {/* Tarjeta Mi Nómina */}
-        <div className="rounded-2xl border border-[#ff8a00]/30 bg-gradient-to-r from-[#23272e] to-[#2b3038] p-5 shadow-panel">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
-              <WalletCards className="h-4 w-4 text-[#ff8a00]" />
-              <span>Mi Nómina Activa</span>
-            </div>
-            <span className="text-xs text-slate-400">01 – 15 Nov 2026</span>
-          </div>
-          <div className="mt-3 flex items-baseline justify-between">
-            <div>
-              <p className="text-xs text-slate-400">Monto neto quincenal</p>
-              <p className="text-2xl font-black text-slate-100">Bs. 14.850,00</p>
-              <p className="text-xs font-medium text-oro">$ 350.00 USD (Tasa BCV)</p>
-            </div>
-            <Button size="sm" variant="outline" onClick={() => navigate('/nomina')}>
-              Ver Detalle
-            </Button>
-          </div>
-        </div>
-
-        {/* Próximo Turno y Próximo Descanso (Dual Cards) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="rounded-xl border border-[#333944] bg-[#23272e] p-4 shadow">
-            <div className="flex items-center gap-2 text-xs font-bold text-[#ff8a00]">
-              <Calendar className="h-4 w-4" />
-              <span>Próximo Turno</span>
-            </div>
-            <p className="mt-2 text-sm font-bold text-slate-100">Lun, 17 Nov 2026</p>
-            <p className="text-xs text-slate-400 flex items-center gap-1 mt-0.5">
-              <Clock className="h-3 w-3" /> 08:00 – 20:00 (Diurno)
-            </p>
-            <p className="text-xs text-slate-400 flex items-center gap-1 mt-0.5">
-              <MapPin className="h-3 w-3" /> Planta Principal
-            </p>
-            <Link to="/permisos?vista=distribucion" className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#ff8a00] hover:underline">
-              Ver Turnos <ArrowRight className="h-3 w-3" />
-            </Link>
-          </div>
-
-          <div className="rounded-xl border border-[#333944] bg-[#23272e] p-4 shadow">
-            <div className="flex items-center gap-2 text-xs font-bold text-oro">
-              <Bed className="h-4 w-4" />
-              <span>Próximo Descanso</span>
-            </div>
-            <p className="mt-2 text-sm font-bold text-slate-100">Mar, 18 Nov 2026</p>
-            <p className="text-xs text-slate-400 flex items-center gap-1 mt-0.5">
-              <Clock className="h-3 w-3" /> 24 Horas reglamentarias
-            </p>
-            <p className="text-xs text-slate-400 flex items-center gap-1 mt-0.5">
-              <Sparkles className="h-3 w-3 text-emerald-400" /> Post-guardia programada
-            </p>
-            <Link to="/permisos" className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-oro hover:underline">
-              Ver Calendario <ArrowRight className="h-3 w-3" />
-            </Link>
-          </div>
-        </div>
-
-        {/* Toggle de Disponibilidad del Escolta */}
-        <div className="rounded-xl border border-[#333944] bg-[#23272e] p-4 flex items-center justify-between shadow">
-          <div>
-            <span className="text-xs text-slate-400 block font-semibold uppercase">Estado de Disponibilidad</span>
-            <span className={`text-sm font-extrabold ${disponibilidadPersonal ? 'text-[#29c081]' : 'text-slate-400'}`}>
-              {disponibilidadPersonal ? 'DISPONIBLE PARA SERVICIO' : 'NO DISPONIBLE / EN REPOSO'}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setDisponibilidadPersonal((v) => !v);
-              toast.success(disponibilidadPersonal ? 'Estado cambiado a No disponible.' : 'Estado cambiado a Disponible.');
-            }}
-            className={`relative inline-flex h-7 w-14 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${disponibilidadPersonal ? 'bg-[#29c081]' : 'bg-slate-700'}`}
-          >
-            <span
-              className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${disponibilidadPersonal ? 'translate-x-7' : 'translate-x-0'}`}
-            />
-          </button>
-        </div>
-
-        {/* Feed de Notificaciones Operativas */}
-        <div className="rounded-2xl border border-[#333944] bg-[#23272e] p-4 shadow">
-          <div className="flex items-center justify-between pb-3 border-b border-[#333944]">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
-              <Bell className="h-4 w-4 text-[#ff8a00]" />
-              <span>Notificaciones Operativas</span>
-            </div>
-            <span className="rounded-full bg-[#ef4f5e] px-2 py-0.5 text-[10px] font-bold text-white">3</span>
-          </div>
-
-          <div className="divide-y divide-[#333944] text-xs">
-            <div className="py-2.5">
-              <p className="font-semibold text-slate-200">Cambio de turno confirmado</p>
-              <p className="text-slate-400 mt-0.5">Tu turno del 20 Nov fue actualizado a Diurno (Planta Principal).</p>
-              <span className="text-[10px] text-slate-500">Hace 12 min</span>
-            </div>
-            <div className="py-2.5">
-              <p className="font-semibold text-slate-200">Nómina disponible para consulta</p>
-              <p className="text-slate-400 mt-0.5">El recibo de pago de la quincena actual ya está procesado.</p>
-              <span className="text-[10px] text-slate-500">Hace 1 hora</span>
-            </div>
-            <div className="py-2.5">
-              <p className="font-semibold text-slate-200">Revisión de equipamiento y dotación</p>
-              <p className="text-slate-400 mt-0.5">Inspección de chalecos y radios en guardia matutina.</p>
-              <span className="text-[10px] text-slate-500">Hace 3 horas</span>
-            </div>
-          </div>
-        </div>
+      <div className="space-y-5">
+        <Card title={profile?.full_name || profile?.usuario || 'Mi cuenta'} subtitle={roleLabel}
+          actions={<Button size="sm" variant="outline" onClick={accesos?.abrirCuenta}>Mi cuenta</Button>} />
+        <AccionesRapidas {...accesos} />
       </div>
     );
   }
@@ -323,8 +147,9 @@ export default function Dashboard() {
       {/* FILA 1: 4 INDICADORES CLAVE (KPIs EXACTOS DE LA MAQUETA) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {/* KPI 1: Personal Activo */}
+        {accesos?.accesoPersonal ? <>
         <Link
-          to="/escoltas"
+          to={rutaVista('/escoltas')}
           className="group block rounded-2xl border border-[#333944] bg-[#23272e] p-5 shadow-panel transition hover:border-[#ff8a00] hover:bg-[#282d35] hover:scale-[1.02] cursor-pointer"
         >
           <div className="flex items-center justify-between">
@@ -354,10 +179,12 @@ export default function Dashboard() {
           <p className="mt-2 text-3xl font-black text-slate-100">{equipos.length}</p>
           <p className="mt-1 flex items-center gap-1 text-xs text-slate-400">Ver grupos e integrantes <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" /></p>
         </button>
+        </> : null}
 
         {/* KPI 3: En Descanso */}
+        {accesos?.seccionesDescansos?.length ? <>
         <Link
-          to="/permisos"
+          to={rutaVista('/permisos')}
           className="group block rounded-2xl border border-[#333944] bg-[#23272e] p-5 shadow-panel transition hover:border-blue-400 hover:bg-[#282d35] hover:scale-[1.02] cursor-pointer"
         >
           <div className="flex items-center justify-between">
@@ -372,10 +199,12 @@ export default function Dashboard() {
           </div>
           <p className="mt-1 text-xs text-slate-400">Rotación y descanso compensatorio</p>
         </Link>
+        </> : null}
 
         {/* KPI 4: Nómina del Período */}
+        {accesos?.seccionesNomina?.includes('nomina') ? <>
         <Link
-          to="/nomina"
+          to={rutaVista('/nomina')}
           className="group block rounded-2xl border border-[#333944] bg-[#23272e] p-5 shadow-panel transition hover:border-emerald-400 hover:bg-[#282d35] hover:scale-[1.02] cursor-pointer"
         >
           <div className="flex items-center justify-between">
@@ -396,6 +225,7 @@ export default function Dashboard() {
             {resumen?.periodo_abierto ? (resumen.periodo_abierto.nombre || `Período ${resumen.periodo_abierto.fecha_inicio} a ${resumen.periodo_abierto.fecha_fin}`) : 'Sin período de nómina abierto'}
           </p>
         </Link>
+        </> : null}
       </div>
 
       <Modal open={mostrarGrupos} onClose={() => setMostrarGrupos(false)} title="Grupos de Personal" size="lg">
@@ -423,8 +253,8 @@ export default function Dashboard() {
           ))}
         </div>
       </Modal>
-      <DisponibilidadEscoltas grupos={gruposDisponibilidad}
-        cargando={cargando} />
+      {accesos?.accesoPersonal && <DisponibilidadEscoltas grupos={gruposDisponibilidad}
+        cargando={cargando} />}
     </div>
   );
 }

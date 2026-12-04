@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase.js';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useOutletContext } from 'react-router-dom';
 import { reporteRrhh } from '../reportes/fuentesReportes.js';
 import { catalogoEquipos } from '../lib/equipos.js';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
@@ -53,6 +53,7 @@ const FORM_PERSONAL_INICIAL = {
 };
 
 export default function Rrhh({ soloPersonal = false }) {
+  const lite = useOutletContext()?.modoInterfaz === 'lite';
   const cargarReporte = useMemo(() => reporteRrhh(soloPersonal), [soloPersonal]);
   const toast = useToast();
   const navegar = useNavigate();
@@ -363,8 +364,8 @@ export default function Rrhh({ soloPersonal = false }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <ReporteModulo archivo={soloPersonal ? 'fichas-administrativas' : 'anticipos-prestamos'}
-            cargarAmbitos={cargarReporte} />
+          {!lite && <ReporteModulo archivo={soloPersonal ? 'fichas-administrativas' : 'anticipos-prestamos'}
+            cargarAmbitos={cargarReporte} />}
           {soloPersonal && (
           <Button
             variant="primary"
@@ -439,7 +440,7 @@ export default function Rrhh({ soloPersonal = false }) {
         <Card bodyClassName="space-y-4">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-semibold text-slate-100">Préstamos y anticipos</h2>
-            <Button
+            {!lite && <Button
               type="button"
               size="sm"
               variant="outline"
@@ -448,10 +449,28 @@ export default function Rrhh({ soloPersonal = false }) {
               onClick={verConsolidadoAnticipos}
             >
               Consolidado PDF
-            </Button>
+            </Button>}
           </div>
 
-          <div className="overflow-x-auto">
+          {lite ? (
+            anticipos.length ? <ul className="divide-y divide-slate-800">
+              {anticipos.map((ant) => (
+                <li key={ant.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div className="min-w-0">
+                    <p className="break-words font-medium">{ant.personal?.nombre} {ant.personal?.apellido}</p>
+                    <p className="text-sm capitalize text-slate-400">{ant.tipo} · {ant.estado}</p>
+                    <p className="text-sm text-amber-300">Saldo pendiente: {formatoDinero(ant.saldo_pendiente)} USD</p>
+                  </div>
+                  <Button type="button" size="sm" variant="outline" leftIcon={Download}
+                    disabled={exportandoAnticipos} onClick={() => verFichaAnticipo(ant)}>Ficha PDF</Button>
+                </li>
+              ))}
+            </ul> : <p role={errorAnticipos ? 'alert' : 'status'} className="text-sm text-slate-400">
+              {cargando ? 'Consultando anticipos…' : errorAnticipos
+                ? `No se pudieron consultar los anticipos. ${errorAnticipos}`
+                : 'No hay anticipos ni préstamos registrados.'}
+            </p>
+          ) : <div className="overflow-x-auto">
             <table className="w-full text-left text-sm text-slate-300">
               <thead className="bg-slate-800/80 text-xs uppercase text-slate-400 border-b border-slate-700">
                 <tr>
@@ -505,7 +524,7 @@ export default function Rrhh({ soloPersonal = false }) {
                 )}
               </tbody>
             </table>
-          </div>
+          </div>}
         </Card>
       )}
 

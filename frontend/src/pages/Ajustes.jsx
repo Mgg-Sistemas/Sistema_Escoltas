@@ -37,7 +37,8 @@ const PALETAS = [
 
 export default function Ajustes() {
   const { user, profile, role, roleLabel } = useAuth();
-  const { abrirCuenta } = useOutletContext() || {};
+  const { abrirCuenta, modoInterfaz } = useOutletContext() || {};
+  const lite = modoInterfaz === 'lite';
   const [vistaAjustes, setVistaAjustes] = useState("general");
   const puedeVerDocumentacion = ["admin", "supervisor"].includes(role);
   const toast = useToast();
@@ -165,7 +166,7 @@ export default function Ajustes() {
     <div className="space-y-4">
       <h1 className="text-2xl font-bold">Ajustes y Configuración</h1>
       {vistasConfiguracion}
-      <Documentacion editable={role === 'admin'} />
+      <Documentacion editable={role === 'admin'} lite={lite} />
     </div>
   );
 
@@ -404,8 +405,8 @@ export default function Ajustes() {
             )}
           </Card>
 
-          {role === 'admin' && <DescargarRespaldo />}
-          {role === 'admin' && (
+          {!lite && role === 'admin' && <DescargarRespaldo />}
+          {!lite && role === 'admin' && (
             <Card className="border-rose-500/40 bg-rose-950/15" bodyClassName="space-y-4">
               <div className="flex items-center gap-2 text-rose-400 font-bold text-sm">
                 <RotateCcw className="h-4 w-4 shrink-0" />

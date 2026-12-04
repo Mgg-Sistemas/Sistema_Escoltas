@@ -3,7 +3,7 @@ import FotoConCarga from '../components/FotoConCarga.jsx';
 import MatrizRoles, { normalizarNiveles } from "../components/MatrizRoles.jsx";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { VISTAS_TELEFONO } from '../lib/vistasTelefono.js';
-import { useSearchParams } from 'react-router-dom';
+import { useOutletContext, useSearchParams } from 'react-router-dom';
 import {
   CheckCheck,
   KeyRound,
@@ -59,16 +59,19 @@ const FORMULARIO_VACIO = {
 };
 
 export default function Usuarios() {
+  const lite = useOutletContext()?.modoInterfaz === 'lite';
   const { user: usuarioActual } = useAuth();
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const tabActual = searchParams.get('tab');
 
-  const [vista, setVista] = useState(() => {
+  const [vistaPro, setVista] = useState(() => {
     if (tabActual === 'roles') return 'roles';
     if (tabActual === 'autorizados') return 'autorizados';
     return 'usuarios';
   });
+
+  const vista = lite ? 'usuarios' : vistaPro;
 
   useEffect(() => {
     if (tabActual === 'roles' || tabActual === 'autorizados' || tabActual === 'usuarios') {
@@ -78,7 +81,9 @@ export default function Usuarios() {
 
   const cambiarVista = (nuevaVista) => {
     setVista(nuevaVista);
-    setSearchParams({ tab: nuevaVista });
+    const parametros = new URLSearchParams(searchParams);
+    parametros.set('tab', nuevaVista);
+    setSearchParams(parametros);
   };
   const [perfiles, setPerfiles] = useState([]);
   const [escoltas, setEscoltas] = useState([]);
@@ -522,7 +527,7 @@ export default function Usuarios() {
       </div>
 
       {/* Selector de subvista */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-700/60 pb-3">
+      {!lite && <div className="flex flex-wrap gap-2 border-b border-slate-700/60 pb-3">
         <button
           type="button"
           onClick={() => cambiarVista('usuarios')}
@@ -561,7 +566,7 @@ export default function Usuarios() {
           <ShieldCheck className="h-4 w-4" />
           <span>Usuarios autorizados</span>
         </button>
-      </div>
+      </div>}
 
       {/* VISTA 1: USUARIOS */}
       {vista === 'usuarios' && (

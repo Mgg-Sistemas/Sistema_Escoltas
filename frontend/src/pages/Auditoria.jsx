@@ -1,3 +1,4 @@
+import { useOutletContext } from 'react-router-dom';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import ReporteModulo from "../components/ReporteModulo.jsx";
 import BotonRestablecerModulo from "../components/BotonRestablecerModulo.jsx";
@@ -117,6 +118,7 @@ const moduloDe = (reg) => reg.descripcion?.modulo || 'Otros';
 const accionDe = (reg) => reg.descripcion?.titulo || 'Actividad registrada';
 
 export default function Auditoria() {
+  const lite = useOutletContext()?.modoInterfaz === 'lite';
   const toast = useToast();
   const [registros, setRegistros] = useState([]);
   const [cargando, setCargando] = useState(true);
@@ -355,16 +357,18 @@ export default function Auditoria() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" size="sm" variant="outline" leftIcon={FileText}
-            loading={generandoPdf} disabled={cargando || !periodoValido || !ambitos.some(({ filas }) => filas.length)}
-            onClick={previsualizarPdf}>Vista previa PDF</Button>
-          <ReporteModulo archivo={`auditoria-${desde}-${hasta}`} ambitos={ambitos} deshabilitado={cargando || !periodoValido} />
-          <BotonRestablecerModulo
-            modulo="auditoria"
-            size="md"
-            label="Restablecer Bitácora"
-            onRestablecido={cargar}
-          />
+          {!lite && <>
+            <Button type="button" size="sm" variant="outline" leftIcon={FileText}
+              loading={generandoPdf} disabled={cargando || !periodoValido || !ambitos.some(({ filas }) => filas.length)}
+              onClick={previsualizarPdf}>Vista previa PDF</Button>
+            <ReporteModulo archivo={`auditoria-${desde}-${hasta}`} ambitos={ambitos} deshabilitado={cargando || !periodoValido} />
+            <BotonRestablecerModulo
+              modulo="auditoria"
+              size="md"
+              label="Restablecer Bitácora"
+              onRestablecido={cargar}
+            />
+          </>}
           <Button size="md" variant="outline" leftIcon={RefreshCw} onClick={() => {
             void cargar();
             setRefrescarPresencia((n) => n + 1);
@@ -447,7 +451,7 @@ export default function Auditoria() {
               </ul>}
       </section>}
 
-      {periodoValido && enDetalle && filtroActor !== 'sistema' && (
+      {!lite && periodoValido && enDetalle && filtroActor !== 'sistema' && (
         actividadDiaria?.error ? <p role="alert" className="text-sm text-amber-300">{actividadDiaria.error}</p>
           : !actividadDiaria ? <p role="status">Cargando actividad diaria…</p>
             : <ResumenBarras titulo="Tiempo activo por día" filas={diasActividad.map((r) => ({
@@ -455,7 +459,7 @@ export default function Auditoria() {
             }))} formato={duracion} />
       )}
 
-      {periodoValido && !enDetalle && <div className="grid gap-4 lg:grid-cols-2">
+      {!lite && periodoValido && !enDetalle && <div className="grid gap-4 lg:grid-cols-2">
         <ResumenBarras titulo="Tiempo activo por usuario" filas={tiempos} formato={duracion} alSeleccionar={seleccionarActor} verde />
         <ResumenBarras titulo="Acciones por usuario" filas={actores} alSeleccionar={seleccionarActor} />
         <ResumenBarras titulo="Acciones por módulo" filas={contarPor(registros, moduloDe)}

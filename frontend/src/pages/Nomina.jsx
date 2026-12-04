@@ -228,7 +228,7 @@ const FORM_PAGO = {
 
 export default function Nomina({ pestanaActiva }) {
   const cargarReporte = useMemo(() => reporteNomina(pestanaActiva === 'recibos'), [pestanaActiva]);
-  const telefono = useOutletContext()?.telefono === true;
+  const lite = useOutletContext()?.modoInterfaz === 'lite';
   const { role } = useAuth();
   const toast = useToast();
   const puedeEditar = ['admin', 'contador'].includes(role);
@@ -1035,10 +1035,10 @@ export default function Nomina({ pestanaActiva }) {
               </p>
             </div>
           </div>
-          <ReporteModulo key={pestanaActiva} archivo="nomina" cargarAmbitos={cargarReporte} />
+          {!lite && <ReporteModulo key={pestanaActiva} archivo="nomina" cargarAmbitos={cargarReporte} />}
         </div>
 
-        {((puedeEditar && pestanaActiva === 'nomina') || role === 'admin') && (
+        {((puedeEditar && pestanaActiva === 'nomina') || (!lite && role === 'admin')) && (
           <div role="group" aria-label="Acciones de nómina" className="grid gap-2 sm:flex sm:flex-wrap sm:items-center">
             {puedeEditar && pestanaActiva === 'nomina' && (
               <>
@@ -1053,26 +1053,26 @@ export default function Nomina({ pestanaActiva }) {
                 <Button variant="outline" leftIcon={Plus} disabled={cargando || guardando} onClick={abrirNuevoDetalle}>
                   Agregar Individual
                 </Button>
-                <Button variant="outline" leftIcon={FileSpreadsheet}
+                {!lite && <Button variant="outline" leftIcon={FileSpreadsheet}
                   disabled={cargando || guardando || !['abierto', 'cerrado'].includes(periodoActivo?.estado)
                     || !detallesDelPeriodo.some((d) => d.estado !== 'pagado')}
                   onClick={() => setImportacion(periodoActivo)}>
                   Importar Excel
-                </Button>
-                {periodoActivo?.estado === 'cerrado' && (
+                </Button>}
+                {!lite && periodoActivo?.estado === 'cerrado' && (
                   <Button variant="success" leftIcon={Banknote} onClick={() => abrirPagoLote(periodoActivo)}
                     loading={consultaLote} disabled={cargando || guardando || !detallesDelPeriodo.some((d) => d.estado !== 'pagado')}>
                     Pagar período en lote
                   </Button>
                 )}
-                <Button variant="outline" leftIcon={Printer}
+                {!lite && <Button variant="outline" leftIcon={Printer}
                   disabled={preparandoPdf || !detallesVisibles.length}
                   onClick={() => verPdfRecibos(detallesVisibles, `recibos-lote-${periodoActivo?.nombre || 'nomina'}.pdf`)}>
                   Imprimir recibos en lote ({detallesVisibles.length})
-                </Button>
+                </Button>}
               </>
             )}
-            {role === 'admin' && (
+            {!lite && role === 'admin' && (
               <div className="sm:ml-auto">
                 <BotonRestablecerModulo
                   modulo="nomina"
@@ -1090,7 +1090,6 @@ export default function Nomina({ pestanaActiva }) {
         )}
       </header>
 
-      {/* Vista resumida de acción rápida para teléfonos */}
       {pestanaActiva !== 'historial' && (
         <nav aria-label="Equipos del período" className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-800 bg-[#0e1217] p-1.5">
           {equiposVisibles.map(({ id, label, icon: Icono, emoji }) => {
@@ -1112,7 +1111,7 @@ export default function Nomina({ pestanaActiva }) {
         </nav>
       )}
 
-      <div className={pestanaActiva === 'recibos' || pestanaActiva === 'historial' ? 'hidden' : telefono ? 'space-y-3' : 'space-y-3 md:hidden'}>
+      {lite && pestanaActiva === 'nomina' && <div className="space-y-3">
         <div className="rounded-2xl border border-slate-800 bg-[#161a22] p-4 shadow-md space-y-3">
           <div className="flex items-center justify-between border-b border-slate-800 pb-2">
             <div className="flex items-center gap-2">
@@ -1126,31 +1125,19 @@ export default function Nomina({ pestanaActiva }) {
             )}
           </div>
 
-          <div className="flex items-center justify-between">
+          <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
+            <SelectorPeriodoNomina label="Período activo" periodos={periodos} valor={periodoId} onChange={setPeriodoId} />
             <div>
-              <span className="text-[10px] text-slate-400 font-bold uppercase block">
-                {periodoActivo?.nombre || 'Periodo en curso'}
-              </span>
-              <strong className="text-lg font-black text-white">
-                {formatearMoneda(totalVisibleNomina)}
-              </strong>
+              <span className="block text-xs text-slate-400">Total visible</span>
+              <strong className="text-lg font-black text-white">{formatearMoneda(totalVisibleNomina)}</strong>
             </div>
-            {puedeEditar && (
-              <div className="flex items-center gap-1.5">
-                <Button size="sm" variant="primary" leftIcon={UsersRound} onClick={() => abrirCargaMasiva()} disabled={cargando || guardando || !periodoActivo || periodoActivo.estado !== 'abierto'}>
-                  Cargar
-                </Button>
-                <Button size="sm" variant="outline" leftIcon={Plus} onClick={abrirNuevoDetalle} disabled={cargando || guardando}>
-                  Agregar
-                </Button>
-              </div>
-            )}
           </div>
         </div>
 
         {/* Botón para desplegar desglose completo bajo demanda en teléfonos */}
         <button
           type="button"
+          aria-expanded={mostrarDesgloseMobile}
           onClick={() => setMostrarDesgloseMobile((prev) => !prev)}
           className="w-full flex items-center justify-between p-3.5 rounded-xl border border-slate-800 bg-[#14171c] hover:bg-slate-800/80 text-xs font-bold text-slate-200 shadow-sm transition-all"
         >
@@ -1158,12 +1145,11 @@ export default function Nomina({ pestanaActiva }) {
             <FileSpreadsheet className="h-4 w-4 text-[#ff8a00]" />
             {mostrarDesgloseMobile ? 'Ocultar desglose de nómina' : `Ver desglose y recibos (${detallesVisibles.length} integrantes)`}
           </span>
-          <span className="text-slate-400 font-mono text-xs">{mostrarDesgloseMobile ? '▲ Ocultar' : '▼ Expandir'}</span>
+          <span aria-hidden="true" className="text-slate-400 font-mono text-xs">{mostrarDesgloseMobile ? '▲ Ocultar' : '▼ Expandir'}</span>
         </button>
-      </div>
+      </div>}
 
-      {/* Contenedor completo: visible en desktop (md:block) o bajo demanda en móvil */}
-      <div className={pestanaActiva === 'recibos' || pestanaActiva === 'historial' || mostrarDesgloseMobile ? 'space-y-6 block' : (telefono ? 'hidden' : 'hidden md:block') + ' space-y-6'}>
+      <div className={lite && pestanaActiva === 'nomina' && !mostrarDesgloseMobile ? 'hidden' : 'space-y-6'}>
       {/* VISTA 1: CÁLCULO Y PERIODOS DE NÓMINA */}
       {pestanaActiva === 'nomina' && (
         <div className="space-y-6">
@@ -1171,7 +1157,7 @@ export default function Nomina({ pestanaActiva }) {
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-4">
             <Card className="p-4 lg:col-span-2">
               <div className="space-y-3">
-                <SelectorPeriodoNomina label="Período activo" periodos={periodos} valor={periodoId} onChange={setPeriodoId} />
+                {!lite && <SelectorPeriodoNomina label="Período activo" periodos={periodos} valor={periodoId} onChange={setPeriodoId} />}
                 {periodoActivo?.estado === 'abierto' && puedeEditar && (
                   <Button
                     variant="outline"
@@ -1298,8 +1284,8 @@ export default function Nomina({ pestanaActiva }) {
         <div className="space-y-6">
           <Card
             title="Emisión de Recibos de Nómina"
-            subtitle="Selecciona el período y el equipo para imprimir sus recibos juntos o abrirlos individualmente."
-            actions={<Button size="sm" leftIcon={Printer} onClick={verLoteRecibos}
+            subtitle={lite ? 'Selecciona el período y el equipo para consultar sus recibos.' : 'Selecciona el período y el equipo para imprimir sus recibos juntos o abrirlos individualmente.'}
+            actions={!lite && <Button size="sm" leftIcon={Printer} onClick={verLoteRecibos}
               disabled={cargando || !detallesVisibles.length} loading={preparandoPdf}>Ver lote para imprimir</Button>}
           >
             <div className="mb-4 max-w-2xl">

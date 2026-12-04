@@ -10,9 +10,10 @@ const base = '/documentacion';
 const formatos = 'application/pdf,image/jpeg,image/png,image/webp';
 const formatosTexto = 'PDF, JPG, PNG o WebP · Hasta 10 MB';
 
-export default function Documentacion({ editable }) {
+export default function Documentacion({ editable, lite = false }) {
   const toast = useToast();
-  const [vista, setVista] = useState('archivos');
+  const [vistaPro, setVista] = useState('archivos');
+  const vista = lite ? 'archivos' : vistaPro;
   const [datos, setDatos] = useState({ archivos: [], categorias: [] });
   const [criterio, setCriterio] = useState('');
   const [categoria, setCategoria] = useState('');
@@ -109,7 +110,7 @@ export default function Documentacion({ editable }) {
   const coincide = (...v) => v.filter(Boolean).join(' ').toLocaleLowerCase('es').includes(criterio.trim().toLocaleLowerCase('es'));
   const filas = datos[vista].filter((fila) => {
     if (vista === 'archivos') return (!categoria || fila.categoria_id === categoria)
-      && (!vigencia || estadoArchivo(fila) === vigencia) && coincide(fila.titulo, fila.referencia, fila.notas);
+      && (lite || !vigencia || estadoArchivo(fila) === vigencia) && coincide(fila.titulo, fila.referencia, fila.notas);
     return coincide(fila.nombre);
   });
   const opcionesCategorias = datos.categorias.map(({ id, nombre }) => ({ value: id, label: nombre }));
@@ -120,25 +121,25 @@ export default function Documentacion({ editable }) {
   return (
     <Card title="Documentación">
       <div className="space-y-4">
-        <div role="group" aria-label="Apartados de documentación" className="flex flex-wrap gap-2">
+        {!lite && <div role="group" aria-label="Apartados de documentación" className="flex flex-wrap gap-2">
           {[['archivos', 'Documentos'], ['categorias', 'Categorías']].map(([id, texto]) => (
             <Button key={id} size="sm" variant={vista === id ? 'primary' : 'outline'} aria-pressed={vista === id}
               onClick={() => { setVista(id); setCriterio(''); }}>{texto}</Button>
           ))}
-        </div>
+        </div>}
         <div className="flex flex-wrap items-end gap-3">
           <Input label="Buscar" type="search" value={criterio} onChange={(e) => setCriterio(e.target.value)} />
           {vista === 'archivos' && <>
             <Select label="Categoría" value={categoria} onChange={(e) => setCategoria(e.target.value)}
               options={[{ value: '', label: 'Todas' }, ...opcionesCategorias]} />
-            <Select label="Vencimiento" value={vigencia} onChange={(e) => setVigencia(e.target.value)}
-              options={['', 'Vigente', 'Por vencer', 'Vencido', 'Sin vencimiento'].map((v) => ({ value: v, label: v || 'Todos' }))} />
+            {!lite && <Select label="Vencimiento" value={vigencia} onChange={(e) => setVigencia(e.target.value)}
+              options={['', 'Vigente', 'Por vencer', 'Vencido', 'Sin vencimiento'].map((v) => ({ value: v, label: v || 'Todos' }))} />}
           </>}
           {editable && <Button leftIcon={Plus} className="ml-auto" disabled={cargando} onClick={() => abrir(vista)}>
             {vista === 'archivos' ? 'Nuevo documento' : 'Nueva categoría'}
           </Button>}
         </div>
-        {editable && vista === 'archivos' && <ImportarCarpetaDocumentos categorias={opcionesCategorias}
+        {!lite && editable && vista === 'archivos' && <ImportarCarpetaDocumentos categorias={opcionesCategorias}
           categoriaInicial={categoria} onImportado={() => cargar()} />}
         {error && <div role="alert" className="flex items-center gap-2"><span>{error}</span><Button size="sm" onClick={() => cargar()}>Reintentar</Button></div>}
         {cargando ? <p role="status">Cargando documentación…</p> : !error && (
