@@ -148,11 +148,11 @@ function FotoCedulaExpediente({ referencia, nombre }) {
 
 export default function Escoltas() {
   const { role } = useAuth();
-  const accesoPersonal = useOutletContext()?.accesoPersonal;
+  const { accesoPersonal, modoInterfaz } = useOutletContext() || {};
   const [params] = useSearchParams();
   if (role !== 'escolta') return <FichasPersonal />;
   if (!accesoPersonal) return <p role="alert">Tu rol no tiene acceso a Personal.</p>;
-  if (params.get('vista') !== 'mi-ficha') return <DirectorioEscolta />;
+  if (params.get('vista') !== 'mi-ficha') return <DirectorioEscolta pro={modoInterfaz === 'pro'} />;
   const directorio = new URLSearchParams(params);
   directorio.delete('vista');
   return <>
@@ -162,7 +162,7 @@ export default function Escoltas() {
 }
 
 function FichasPersonal() {
-  const telefono = useOutletContext()?.telefono === true;
+  const lite = useOutletContext()?.modoInterfaz === 'lite';
   const { role, user } = useAuth();
   const toast = useToast();
   const puedeEditar = ['admin', 'supervisor'].includes(role);
@@ -274,7 +274,6 @@ function FichasPersonal() {
   const [guardando, setGuardando] = useState(false);
   const [errores, setErrores] = useState({});
   const [confirmarEliminar, setConfirmarEliminar] = useState(null);
-  const [mostrarDirectorioMobile, setMostrarDirectorioMobile] = useState(false);
 
   // Cargar datos exclusivamente desde Supabase
   const cargar = useCallback(async () => {
@@ -429,9 +428,9 @@ function FichasPersonal() {
         [p.nombres, p.apellidos, p.codigo, p.cedula, p.telefono, p.cargo, p.area, p.direccion, gradosPorId[p.grado_id]].some((val) =>
           normalizar(val).includes(texto),
         );
-      return coincideEstado && coincideGrado && coincideArea && coincideVigencia && coincideTexto;
+      return coincideTexto && (lite || (coincideEstado && coincideGrado && coincideArea && coincideVigencia));
     });
-  }, [personal, filtroEstado, filtroGrado, filtroArea, filtroVigencia, busqueda, gradosPorId]);
+  }, [personal, filtroEstado, filtroGrado, filtroArea, filtroVigencia, busqueda, gradosPorId, lite]);
 
   const filtrados = useMemo(() => {
     return filtradosMatriz.filter((p) => categoriaActiva === 'todos' || (p.categoria || 'escolta') === categoriaActiva);
@@ -516,11 +515,12 @@ function FichasPersonal() {
 
   useEffect(() => {
     setPagina(1);
-  }, [busqueda, categoriaActiva, filtroEstado]);
+  }, [busqueda, categoriaActiva, filtroEstado, filtroGrado, filtroArea, filtroVigencia, lite]);
 
   const porPagina = 12;
   const totalPaginas = Math.max(1, Math.ceil(filtrados.length / porPagina));
-  const visibles = filtrados.slice((pagina - 1) * porPagina, pagina * porPagina);
+  const paginaVisible = Math.min(pagina, totalPaginas);
+  const visibles = filtrados.slice((paginaVisible - 1) * porPagina, paginaVisible * porPagina);
 
   const abrirNuevo = () => {
     setArchivoFoto(null);
@@ -842,32 +842,34 @@ function FichasPersonal() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-center">
-          <ReporteModulo archivo="personal" cargarAmbitos={reportePersonal} />
-          <Button type="button" size="sm" variant="outline" leftIcon={History} onClick={() => setHistorialRotacionAbierto(true)}>
-            Histórico de rotación
-          </Button>
-          <BotonRestablecerModulo
-            modulo="personal"
-            size="md"
-            label="Restablecer"
-            onRestablecido={cargar}
-          />
-          {/* Botón Papelera */}
-          <Button
-            variant="outline"
-            size="md"
-            leftIcon={Trash2}
-            onClick={() => setModalPapelera(true)}
-            className="relative"
-          >
-            Papelera
-            {papelera.length > 0 && (
-              <span className="ml-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-rose-500/20 text-rose-300 text-[10px] font-black border border-rose-500/40">
-                {papelera.length}
-              </span>
-            )}
-          </Button>
+          {!lite && <>
+            <ReporteModulo archivo="personal" cargarAmbitos={reportePersonal} />
+            <Button type="button" size="sm" variant="outline" leftIcon={History} onClick={() => setHistorialRotacionAbierto(true)}>
+              Histórico de rotación
+            </Button>
+            <BotonRestablecerModulo
+              modulo="personal"
+              size="md"
+              label="Restablecer"
+              onRestablecido={cargar}
+            />
+            {/* Botón Papelera */}
+            <Button
+              variant="outline"
+              size="md"
+              leftIcon={Trash2}
+              onClick={() => setModalPapelera(true)}
+              className="relative"
+            >
+              Papelera
+              {papelera.length > 0 && (
+                <span className="ml-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-rose-500/20 text-rose-300 text-[10px] font-black border border-rose-500/40">
+                  {papelera.length}
+                </span>
+              )}
+            </Button>
 
+          </>}
           {puedeEditar && (
             <Button size="md" variant="primary" leftIcon={UserPlus} onClick={abrirNuevo}>
               Registrar Personal
@@ -877,55 +879,35 @@ function FichasPersonal() {
       </header>
 
 
-      {/* Vista resumida de acción rápida para teléfonos */}
-      <div className={telefono ? 'space-y-3' : 'space-y-3 md:hidden'}>
-        <div className="rounded-2xl border border-slate-800 bg-[#161a22] p-4 shadow-md space-y-3">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-[#ff8a00]" />
-              <span className="text-xs font-black uppercase text-slate-200">Personal Operativo</span>
-            </div>
-            <span className="text-xs font-mono font-bold text-slate-400">
-              {personal.filter((persona) => persona.estado === 'activo').length} activos
-            </span>
+      {lite ? (
+        <Card title="Directorio de personal" subtitle={`${filtrados.length} integrantes`}>
+          <div className="mb-4 grid gap-3 sm:grid-cols-2">
+            <Input label="Buscar personal" type="search" value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)} placeholder="Nombre, código o cédula" />
+            <Select label="Equipo" value={categoriaActiva} onChange={(e) => seleccionarTabCategoria(e.target.value)}>
+              {categorias.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+            </Select>
           </div>
-
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex flex-wrap gap-1.5 text-xs">
-              <span className="px-2 py-1 rounded bg-slate-900 border border-slate-800 text-slate-300">
-                LANCERO: <strong className="text-white">{conteoPorCategoria.escolta || 0}</strong>
-              </span>
-              <span className="px-2 py-1 rounded bg-slate-900 border border-slate-800 text-slate-300">
-                KAIBIL: <strong className="text-white">{conteoPorCategoria.seguridad || 0}</strong>
-              </span>
-              <span className="px-2 py-1 rounded bg-slate-900 border border-slate-800 text-slate-300">
-                PACHACUTE: <strong className="text-white">{conteoPorCategoria.chofer || 0}</strong>
-              </span>
-            </div>
-            {puedeEditar && (
-              <Button size="sm" variant="primary" leftIcon={UserPlus} onClick={abrirNuevo}>
-                Nuevo
-              </Button>
-            )}
-          </div>
-        </div>
-
-        {/* Botón para desplegar directorio completo bajo demanda en teléfonos */}
-        <button
-          type="button"
-          onClick={() => setMostrarDirectorioMobile((prev) => !prev)}
-          className="w-full flex items-center justify-between p-3.5 rounded-xl border border-slate-800 bg-[#14171c] hover:bg-slate-800/80 text-xs font-bold text-slate-200 shadow-sm transition-all"
-        >
-          <span className="flex items-center gap-2">
-            <UsersRound className="h-4 w-4 text-[#ff8a00]" />
-            {mostrarDirectorioMobile ? 'Ocultar directorio de personal' : `Ver lista completa (${filtrados.length})`}
-          </span>
-          <span className="text-slate-400 font-mono text-xs">{mostrarDirectorioMobile ? '▲ Ocultar' : '▼ Expandir'}</span>
-        </button>
-      </div>
-
-      {/* Contenedor completo: visible en desktop (md:block) o bajo demanda en móvil */}
-      <div className={mostrarDirectorioMobile ? 'space-y-6 block' : (telefono ? 'hidden' : 'hidden md:block') + ' space-y-6'}>
+          {cargando && !personal.length ? <p role="status">Cargando personal…</p>
+            : !visibles.length ? <p className="text-sm text-slate-400">No hay integrantes que coincidan.</p>
+              : <ul className="divide-y divide-slate-700">
+                {visibles.map((fila) => (
+                  <li key={fila.id}>
+                    <button type="button" onClick={() => setPerfilFicha(fila)}
+                      className="flex min-h-14 w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-2 py-2 text-left hover:bg-slate-800">
+                      <span className="min-w-0 flex-1 break-words">
+                        <span className="block font-semibold">{nombreCompleto(fila)}</span>
+                        {fila.codigo && <span className="block text-xs text-slate-400">{fila.codigo}</span>}
+                      </span>
+                      <Badge tone={estadoTone(fila.estado)}>{estadoLabel(fila.estado)}</Badge>
+                      <IdCard className="h-4 w-4 shrink-0 text-orange-300" aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>}
+          <Pagination page={paginaVisible} totalPages={totalPaginas} totalItems={filtrados.length} onChange={setPagina} />
+        </Card>
+      ) : <div className="space-y-6">
         {/* Pestañas de Selección de Categoría */}
       <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl border border-slate-800 bg-[#0e1217]">
         {categorias.map((cat) => {
@@ -1140,12 +1122,12 @@ function FichasPersonal() {
             />
 
             <div className="mt-4">
-              <Pagination page={pagina} totalPages={totalPaginas} totalItems={filtrados.length} onChange={setPagina} />
+          <Pagination page={paginaVisible} totalPages={totalPaginas} totalItems={filtrados.length} onChange={setPagina} />
             </div>
           </>
         )}
       </Card>
-      </div>
+      </div>}
 
       {/* Modal Ficha Técnica y Carnet Oficial */}
       <Modal open={Boolean(categoriaEditando)} title={categoriaEditando?.id ? 'Editar equipo' : 'Crear equipo'}

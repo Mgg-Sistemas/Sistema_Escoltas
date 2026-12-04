@@ -4,15 +4,16 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useRealtimeRecarga } from '../hooks/useRealtime.js';
 import { apiFetch } from '../lib/api.js';
 import { catalogoEquipos } from '../lib/equipos.js';
-import { Badge, Button, Card, Input, buttonClasses } from './ui.jsx';
+import { Badge, Button, Card, Input, Select, buttonClasses } from './ui.jsx';
 
 const normalizar = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').trim().toLocaleLowerCase('es');
 
-export default function DirectorioEscolta() {
+export default function DirectorioEscolta({ pro = false }) {
   const [params] = useSearchParams();
   const [personal, setPersonal] = useState(null);
   const [equipos, setEquipos] = useState([]);
   const [busqueda, setBusqueda] = useState('');
+  const [equipoId, setEquipoId] = useState('');
   const [error, setError] = useState('');
   const cargar = useCallback(async (senal) => {
     try {
@@ -47,7 +48,8 @@ export default function DirectorioEscolta() {
   }, [personal, equipos]);
 
   const filtro = normalizar(busqueda);
-  const visibles = agrupados.map((grupo) => ({
+  const equipoActivo = pro && agrupados.some(({ id }) => id === equipoId) ? equipoId : '';
+  const visibles = agrupados.filter(({ id }) => !equipoActivo || id === equipoActivo).map((grupo) => ({
     ...grupo,
     personas: normalizar(grupo.nombre).includes(filtro) ? grupo.personas : grupo.personas.filter((p) => normalizar(p.nombre).includes(filtro)),
   })).filter(({ personas }) => personas.length);
@@ -61,9 +63,15 @@ export default function DirectorioEscolta() {
     {error ? <div className="space-y-2"><p role="alert">{error}</p><Button size="sm" variant="outline" onClick={() => cargar()}>Reintentar</Button></div>
       : !personal ? <p role="status">Cargando personal…</p>
         : <div className="space-y-3">
-          <Input label="Buscar por nombre o grupo" type="search" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
-          {!visibles.length && <p className="text-sm text-slate-400">{filtro ? 'No hay coincidencias.' : 'No hay personal activo.'}</p>}
-          {visibles.map(({ id, nombre, personas }) => <details key={`${id}-${filtro}`} open={Boolean(filtro)}
+          <div className={pro ? 'grid gap-3 sm:grid-cols-2' : undefined}>
+            <Input label="Buscar por nombre o grupo" type="search" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+            {pro && <Select label="Equipo" value={equipoActivo} onChange={(e) => setEquipoId(e.target.value)}>
+              <option value="">Todos los equipos</option>
+              {agrupados.map(({ id, nombre }) => <option key={id} value={id}>{nombre}</option>)}
+            </Select>}
+          </div>
+          {!visibles.length && <p className="text-sm text-slate-400">{filtro || equipoActivo ? 'No hay coincidencias.' : 'No hay personal activo.'}</p>}
+          {visibles.map(({ id, nombre, personas }) => <details key={`${id}-${filtro}-${equipoActivo}`} open={Boolean(filtro || equipoActivo)}
             className="group overflow-hidden rounded-xl border border-slate-700">
             <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 bg-[#303640] px-3 py-2 text-sm [&::-webkit-details-marker]:hidden">
               <ChevronRight size={18} aria-hidden="true" className="shrink-0 group-open:rotate-90" />
