@@ -184,6 +184,14 @@ export default function Layout() {
     setDrawerAbierto(false);
   }, [location.pathname]);
 
+  const [modoPreferido, setModoPreferido] = useState(() => {
+    try {
+      const guardado = localStorage.getItem('escoltas:modo-interfaz');
+      return guardado === 'lite' || guardado === 'pro' ? guardado : null;
+    } catch {
+      return null;
+    }
+  });
   const [revisionTelefono, setRevisionTelefono] = useState(0);
   const [configTelefono, setConfigTelefono] = useState(null);
 
@@ -277,6 +285,23 @@ export default function Layout() {
   const parametrosVista = new URLSearchParams(location.search);
   const solicitaTelefono = parametrosVista.get('telefono') === '1';
   parametrosVista.delete('telefono');
+  const vistaTelefono = soloTelefono || solicitaTelefono || desdeTelefono;
+  const modoInterfaz = modoPreferido ?? (vistaTelefono ? 'lite' : 'pro');
+  const selectorModo = (
+    <div role="group" aria-label="Modo de interfaz" className="inline-flex shrink-0 gap-1 rounded-xl border border-slate-700 p-0.5">
+      {[['lite', 'Lite'], ['pro', 'Pro']].map(([modo, etiqueta]) => (
+        <button key={modo} type="button" aria-pressed={modoInterfaz === modo}
+          className={`min-h-10 rounded-lg px-2.5 text-sm font-semibold ${modoInterfaz === modo
+            ? 'bg-[#ff8a00] text-black' : 'text-slate-300 hover:bg-slate-800'}`}
+          onClick={() => {
+            setModoPreferido(modo);
+            try { localStorage.setItem('escoltas:modo-interfaz', modo); } catch { /* Preferencia en memoria */ }
+          }}>
+          {etiqueta}
+        </button>
+      ))}
+    </div>
+  );
   const esInicio = location.pathname === '/';
   const segmentos = location.pathname.split('/').filter(Boolean);
   const migas = [
@@ -306,7 +331,7 @@ export default function Layout() {
     todosLosItems.find((item) => item.to === '/nomina') || todosLosItems.find((item) => item.to === '/usuarios'),
   ].filter(Boolean);
 
-  if (soloTelefono || solicitaTelefono || desdeTelefono) {
+  if (vistaTelefono) {
     if (!configuracion && !configTelefono?.error) return <p className="p-6">Cargando pantallas…</p>;
     if (configTelefono?.error) return <p className="p-6" role="alert">No se pudo cargar la configuración de teléfono.</p>;
 
@@ -320,6 +345,7 @@ export default function Layout() {
         {cuenta}
         <div className="telefono-barra">
           <Button size="sm" variant="ghost" onClick={abrirCuenta}>Mi cuenta</Button>
+          {selectorModo}
           {solicitaTelefono && !desdeTelefono && !soloTelefono && (
             <Link replace to={{ pathname: location.pathname, search: parametrosVista.toString(), hash: location.hash }}
               className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#ff8a00]/40 bg-[#ff8a00]/10 px-3 text-sm font-semibold text-[#ffd07a]">
@@ -334,7 +360,7 @@ export default function Layout() {
           </div>
         ) : (
           <div className="min-w-0 px-4 py-4">
-            <Outlet context={{ ...accesosDashboardTelefono, telefono: true, abrirCuenta }} />
+            <Outlet context={{ ...accesosDashboardTelefono, telefono: true, abrirCuenta, modoInterfaz }} />
           </div>
         )}
         <BarraNavegacionTelefono inicio={SECCIONES_NAVEGACION[0].items[0]} modulos={accesosTelefono} rutaActual={ruta} />
@@ -418,6 +444,7 @@ export default function Layout() {
           </button>
 
           <div className="ml-auto flex items-center gap-2 sm:gap-3">
+            {selectorModo}
             <span
               className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium border ${
                 conectado
@@ -628,7 +655,7 @@ export default function Layout() {
               </React.Fragment>
             ))}
           </nav>
-          <Outlet context={{ ...accesosDashboard, abrirCuenta }} />
+          <Outlet context={{ ...accesosDashboard, abrirCuenta, modoInterfaz }} />
         </div>
       </main>
 

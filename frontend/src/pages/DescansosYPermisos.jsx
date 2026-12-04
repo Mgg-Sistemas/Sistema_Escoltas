@@ -25,7 +25,8 @@ export function RedirigirOperacion({ vista }) {
 }
 
 export default function DescansosYPermisos() {
-  const { seccionesDescansos = [], telefono = false } = useOutletContext() || {};
+  const { seccionesDescansos = [], modoInterfaz = 'pro' } = useOutletContext() || {};
+  const lite = modoInterfaz === 'lite';
   const { role, user } = useAuth();
   const [parametros] = useSearchParams();
   const [revisionRotacion, setRevisionRotacion] = useState(0);
@@ -76,7 +77,7 @@ export default function DescansosYPermisos() {
     <section className="min-w-0 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold sm:text-3xl">Descansos y Permisos</h1>
-        <div className="flex flex-wrap items-center gap-2">
+        {!lite && <div className="flex flex-wrap items-center gap-2">
           <ReporteModulo
             archivo="descansos-y-permisos"
             cargarAmbitos={cargarReporte}
@@ -91,7 +92,7 @@ export default function DescansosYPermisos() {
             setRefreshKey((k) => k + 1);
           }}
         />
-        </div>
+        </div>}
       </div>
       {verPermisos && (
         <nav aria-label="Vistas de Descansos y Permisos"
@@ -115,9 +116,9 @@ export default function DescansosYPermisos() {
         <Select label="Grupo de Personal" value={grupoId} onChange={(evento) => setGrupoId(evento.target.value)}
           options={grupos.map(({ id, label }) => ({ value: id, label }))} />
       </div>}
-      {!mostrarSolicitudes && <MatrizRotacion key={`rot-${refreshKey}`} alGuardar={setRotacion} />}
+      {!lite && !mostrarSolicitudes && <MatrizRotacion key={`rot-${refreshKey}`} alGuardar={setRotacion} />}
       {verPermisos && <Permisos key={`perm-${refreshKey}`} mostrarSolicitudes={mostrarSolicitudes} rotacion={planActivo} onPendientes={setSolicitudesPendientes} grupoId={grupoId} grupos={grupos}
-        telefono={telefono} onGrupo={setGrupoId} filtrosCalendario={filtrosCalendario} onFiltrosCalendario={setFiltrosCalendario} />}
+        lite={lite} onGrupo={setGrupoId} filtrosCalendario={filtrosCalendario} onFiltrosCalendario={setFiltrosCalendario} />}
     </section>
   );
 }

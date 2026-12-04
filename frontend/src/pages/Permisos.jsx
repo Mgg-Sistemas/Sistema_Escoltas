@@ -65,7 +65,7 @@ function finPermiso(inicio, duracion) {
   return fechaRotacion(fecha.toISOString().slice(0, 10), dia > ultimoDia ? 0 : -1);
 }
 
-export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, grupoId = "todos", grupos = [], onGrupo, filtrosCalendario, onFiltrosCalendario, telefono = false }) {
+export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, grupoId = "todos", grupos = [], onGrupo, filtrosCalendario, onFiltrosCalendario, lite = false }) {
   const { role, user } = useAuth();
   const toast = useToast();
   const puedeRevisar = ['admin', 'supervisor'].includes(role);
@@ -233,7 +233,7 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
       setGuardando(false);
     }
   };
-  const calendario = telefono || proximosDescansos.abierta
+  const calendario = lite
     ? <CalendarioDescansosTelefono escoltas={escoltas} permisos={permisos} tipos={tipos} rotacion={rotacion}
       errorPersonal={errorPersonal} cargandoPersonal={cargando && !escoltas.length}
       grupoId={grupoId} grupos={grupos} onGrupo={onGrupo} usuarioId={user?.id} puedeSolicitar={puedeSolicitar}
@@ -451,7 +451,14 @@ export default function Permisos({ rotacion, mostrarSolicitudes, onPendientes, g
           onClose={proximosDescansos.cerrar} onBack={proximosDescansos.volver}>
           {calendario || <p role="status">Cargando calendario…</p>}
         </Modal>
-      ) : !mostrarSolicitudes && calendario}
+      ) : !mostrarSolicitudes && (
+        <>
+          {lite && puedeSolicitar && <Button leftIcon={Plus} disabled={cargando} onClick={abrirSolicitud}>
+            Solicitar permiso
+          </Button>}
+          {calendario}
+        </>
+      )}
 
       {mostrarSolicitudes && <div className="space-y-6">
         <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-end">
