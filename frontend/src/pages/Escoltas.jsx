@@ -613,7 +613,7 @@ function FichasPersonal() {
   });
 
   const guardar = async () => {
-    if (role === 'admin' && formulario.sueldo_base !== ''
+    if (!lite && role === 'admin' && formulario.sueldo_base !== ''
       && (!/^\d+(?:\.\d{1,2})?$/.test(formulario.sueldo_base) || Number(formulario.sueldo_base) <= 0 || Number(formulario.sueldo_base) > 1_000_000_000)) {
       toast.warning('Indica un sueldo base mayor que cero y con hasta dos decimales.');
       return;
@@ -631,7 +631,7 @@ function FichasPersonal() {
       ficha.id !== editando?.id && normalizarCedula(ficha.cedula) === cedula)) {
       nuevosErrores.cedula = 'Ya existe un integrante con esta cédula.';
     }
-    if (formulario.vigencia_carnet && !/^\d{4}-\d{2}-\d{2}$/.test(formulario.vigencia_carnet)) {
+    if (!lite && formulario.vigencia_carnet && !/^\d{4}-\d{2}-\d{2}$/.test(formulario.vigencia_carnet)) {
       setModoAvanzado(true);
       nuevosErrores.vigencia_carnet = 'Indica una fecha de vigencia válida.';
     }
@@ -651,13 +651,15 @@ function FichasPersonal() {
       nombres: formulario.nombres.trim(),
       apellidos: formulario.apellidos.trim(),
       cedula,
-      telefono: formulario.telefono.trim() || null,
-      direccion: formulario.direccion.trim() || null,
-      fecha_ingreso: formulario.fecha_ingreso || null,
-      grado_id: formulario.grado_id || null,
+      ...(!lite || !editando ? {
+        telefono: formulario.telefono.trim() || null,
+        direccion: formulario.direccion.trim() || null,
+        fecha_ingreso: formulario.fecha_ingreso || null,
+        grado_id: formulario.grado_id || null,
+      } : {}),
       estado: formulario.estado === 'vacaciones' ? 'activo' : formulario.estado || 'activo',
       foto_url: formulario.foto_url.trim() || null,
-      ...(role === 'admin' && formulario.sueldo_base !== '' ? { sueldo_base: Number(formulario.sueldo_base) } : {}),
+      ...(!lite && role === 'admin' && formulario.sueldo_base !== '' ? { sueldo_base: Number(formulario.sueldo_base) } : {}),
       notas: '',
     };
 
@@ -677,7 +679,10 @@ function FichasPersonal() {
         fotoCiRef = fotoCiSubida.current.referencia;
       }
       const fotoCiTag = fotoCiRef ? ' [FOTO_CI:' + fotoCiRef + ']' : '';
-      valores.notas = `${notasLimpias} [CAT:${formulario.categoria}] [CARGO:${formulario.cargo}] [AREA:${formulario.area}] [TURNO:${formulario.turno}]${vigencia}${fotoCiTag}`.trim();
+      const notasFicha = lite && editando
+        ? (editando.notas || '').replace(/\[(CAT|FOTO_CI):[^\]]*\]/g, '').trim()
+        : `${notasLimpias} [CARGO:${formulario.cargo}] [AREA:${formulario.area}] [TURNO:${formulario.turno}]${vigencia}`;
+      valores.notas = `${notasFicha} [CAT:${formulario.categoria}]${fotoCiTag}`.trim();
 
       const esNuevo = !editando;
       const guardado = editando
@@ -1383,13 +1388,13 @@ function FichasPersonal() {
           {editando?.vacacionesVigentes && (
             <p className="self-center text-sm">Vacaciones vigentes en Descansos y Permisos.</p>
           )}
-          <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+          {!lite && <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
             <Button size="sm" variant={modoAvanzado ? 'outline' : 'primary'} aria-pressed={!modoAvanzado}
               onClick={() => setModoAvanzado(false)}>Simple</Button>
             <Button size="sm" variant={modoAvanzado ? 'primary' : 'outline'} aria-pressed={modoAvanzado}
               onClick={() => setModoAvanzado(true)}>Avanzado</Button>
-          </div>
-          <fieldset hidden={!modoAvanzado} className="sm:col-span-2">
+          </div>}
+          {!lite && <fieldset hidden={!modoAvanzado} className="sm:col-span-2">
             <legend className="mb-3 text-sm font-semibold">Datos operativos y de contacto</legend>
             <div className="grid gap-4 sm:grid-cols-2">
               <SelectorConCreacion
@@ -1468,8 +1473,8 @@ function FichasPersonal() {
                 placeholder="Cursos tácticos, manejo defensivo, porte de arma, etc."
               />
             </div>
-          </fieldset>
-          {role === 'admin' && <div className="sm:col-span-2">
+          </fieldset>}
+          {!lite && role === 'admin' && <div className="sm:col-span-2">
             {editando ? <DatosPagoPersonal key={editando.id} escoltaId={editando.id} />
               : <p className="text-sm text-slate-400">Guarda la ficha para añadir los datos de pago del integrante.</p>}
           </div>}

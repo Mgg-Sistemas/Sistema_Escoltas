@@ -286,7 +286,7 @@ export default function Layout() {
   const solicitaTelefono = parametrosVista.get('telefono') === '1';
   parametrosVista.delete('telefono');
   const vistaTelefono = soloTelefono || solicitaTelefono || desdeTelefono;
-  const modoInterfaz = modoPreferido ?? (vistaTelefono ? 'lite' : 'pro');
+  const modoInterfaz = modoPreferido ?? 'pro';
   const selectorModo = (
     <div role="group" aria-label="Modo de interfaz" className="inline-flex shrink-0 gap-1 rounded-xl border border-slate-700 p-0.5">
       {[['lite', 'Lite'], ['pro', 'Pro']].map(([modo, etiqueta]) => (
